@@ -82,12 +82,17 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   off; next three averaged) and closes it. On-change sensors (humidity,
   ambient temperature) may say nothing for minutes after opening, so they stay
   registered and each tick takes the latest value. A sensor that exists but
-  never answers shows NO READING — the Note 3's SHTC1 does exactly that.
+  never answers shows NO READING. The Note 3's SHTC1 (humidity + ambient
+  temperature) does exactly that: enabled, yet its kernel input device
+  (`temp_humidity_sensor`) emits nothing, while the light sensor's streams —
+  checked with `getevent`. Not fixable from an app.
 - **Gauge history runs on `elapsedRealtime`**, never wall time, and is in
   memory only: a restart loses it (the barometer trend then waits 30 min again).
 - **GPS needs the window to ask.** The permission is requested only from the
   tool's menu; the GPS gauge holds on screen-off by default, which also keeps
   it within Android's while-in-use location rules for a specialUse service.
+- **GPS time is UTC + 18 leap seconds** (`GpsTool.LEAP_S`, true since 2017).
+  Change it with the next leap second, if there ever is one.
 - **Effects run on time, not frame count.**
 - **`Locale.US`** for numbers formatted as data (readings, coordinates): the
   default locale can produce Eastern Arabic digits or comma decimals.
@@ -114,7 +119,7 @@ tool/             Tool, ToolType, ToolContext, ToolState + PowerPolicy (pure, te
                   Runtime (one instance per area, follows the desktop), ToolRegistry
 gauge/            GaugeTool (text / graph / icon views), History (pure, tested),
                   SensorSampler (timer reads of slow sensors)
-tools/            the tools: BatteryTool, PressureTool, HumidityTool, GpsTool, GForceTool
+tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool, GpsTool, GForceTool
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 docs/VISION.md    the design, decisions, Phase 1 order

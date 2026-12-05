@@ -41,7 +41,10 @@ Phase 1, steps 1–5: the shell, the desktop, the tool runtime and the gauges.
     altitude in the standard atmosphere.
   - **HUMIDITY** — relative humidity, and with a thermometer the temperature
     and dew point.
-  - **GPS** — position, altitude, accuracy, satellites, speed. Asks for the
+  - **LIGHT** — illuminance in lux, what it means (dark ... direct sun) and
+    the exposure value at ISO 100; the graph is logarithmic.
+  - **GPS** — position, altitude, accuracy, satellites, speed. A fourth view,
+    **NMEA**, shows the receiver's raw sentences with GPS week and time of week. Asks for the
     location permission only when you choose ALLOW LOCATION in its menu.
   - **G-FORCE** — accelerometer, peak, a ball that rolls downhill.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and

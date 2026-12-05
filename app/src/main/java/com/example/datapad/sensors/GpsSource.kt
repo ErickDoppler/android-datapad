@@ -8,6 +8,7 @@ import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.OnNmeaMessageListener
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -81,6 +82,19 @@ class GpsSource(context: Context, private val looper: Looper) : SharedSource<Gps
         }
     }
 
+    private val nmea = ArrayDeque<String>()
+
+    /** The last [NMEA_KEEP] NMEA sentences the receiver sent, oldest first. */
+    fun nmeaLines(): List<String> = synchronized(nmea) { nmea.toList() }
+
+    private val nmeaListener = OnNmeaMessageListener { message, _ ->
+        val line = message.trim()
+        if (line.isNotEmpty()) synchronized(nmea) {
+            nmea.addLast(line)
+            while (nmea.size > NMEA_KEEP) nmea.removeFirst()
+        }
+    }
+
     private fun push() = emit(GpsFix(enabled, location, sats))
 
     @SuppressLint("MissingPermission") // checked in [permitted]
@@ -91,6 +105,7 @@ class GpsSource(context: Context, private val looper: Looper) : SharedSource<Gps
             location = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, periodUs / 1000L, 0f, listener, looper)
             lm.registerGnssStatusCallback(gnss, handler)
+            lm.addNmeaListener(nmeaListener, handler)
             Log.i(TAG, "open at ${periodUs / 1000} ms, enabled=$enabled")
             handler.post { push() }
             true
@@ -103,11 +118,14 @@ class GpsSource(context: Context, private val looper: Looper) : SharedSource<Gps
     override fun close() {
         lm?.removeUpdates(listener)
         lm?.unregisterGnssStatusCallback(gnss)
+        lm?.removeNmeaListener(nmeaListener)
+        synchronized(nmea) { nmea.clear() }
         sats = emptyList()
         Log.i(TAG, "closed")
     }
 
     private companion object {
         const val TAG = "GpsSource"
+        const val NMEA_KEEP = 64
     }
 }

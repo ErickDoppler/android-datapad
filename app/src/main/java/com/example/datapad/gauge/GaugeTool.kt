@@ -23,9 +23,14 @@ import kotlin.math.pow
 
 /** How a gauge shows itself. Stored in the area's config as "view". */
 enum class GaugeView(val id: String, val label: String) {
-    TEXT("text", "TEXT"), GRAPH("graph", "GRAPH"), ICON("icon", "ICON");
+    TEXT("text", "TEXT"), GRAPH("graph", "GRAPH"), ICON("icon", "ICON"),
+
+    /** A tool's own extra view (GPS: the NMEA sentences). Named by [GaugeTool.rawLabel]. */
+    RAW("raw", "RAW");
 
     companion object {
+        val BASIC_VIEWS = listOf(GaugeView.TEXT, GaugeView.GRAPH, GaugeView.ICON)
+
         fun of(id: String?) = values().firstOrNull { it.id == id } ?: TEXT
     }
 }
@@ -59,6 +64,21 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
 
     /** Decimals for graph axis labels. */
     protected open val graphDecimals: Int = 0
+
+    /**
+     * Plot log10(1 + value): for quantities spanning decades (light). The
+     * range then snaps to whole decades and [graphMinRange] counts decades.
+     */
+    protected open val graphLog: Boolean = false
+
+    /**
+     * The views VIEW cycles through. A tool that offers [GaugeView.RAW]
+     * overrides this with a getter (it is read during construction) and draws
+     * it in [drawRaw].
+     */
+    protected open val views: List<GaugeView> get() = GaugeView.BASIC_VIEWS
+
+    protected open val rawLabel: String get() = "RAW"
 
     /** Shown instead of the value: "NO SENSOR", "WAITING", ... Null when [valueText] is live. */
     @Volatile
@@ -153,7 +173,8 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
     // ------------------------------------------------------------- the menu
 
     override fun menuItems(): List<Pair<String, String>> {
-        val items = arrayListOf("view" to "VIEW: ${view.label}")
+        if (view !in views) view = GaugeView.TEXT
+        val items = arrayListOf("view" to "VIEW: " + (if (view == GaugeView.RAW) rawLabel else view.label))
         if (view == GaugeView.GRAPH) items += "span" to "SPAN: ${SPANS[spanIdx].second.uppercase(Locale.US)}"
         return items + extraMenuItems()
     }
@@ -164,7 +185,8 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onMenu(id: String): Boolean = when (id) {
         "view" -> {
-            view = GaugeView.values()[(view.ordinal + 1) % GaugeView.values().size]
+            val vs = views
+            view = vs[(vs.indexOf(view) + 1) % vs.size]
             saveConfig()
             true
         }
@@ -191,8 +213,12 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
             GaugeView.TEXT -> drawText(c, r, s)
             GaugeView.GRAPH -> drawGraph(c, r, s)
             GaugeView.ICON -> drawIconView(c, r, s)
+            GaugeView.RAW -> if (GaugeView.RAW in views) drawRaw(c, r, s) else drawText(c, r, s)
         }
     }
+
+    /** The [GaugeView.RAW] view, for tools that list it in [views]. */
+    protected open fun drawRaw(c: Canvas, r: RectF, s: ToolStyle) = drawText(c, r, s)
 
     protected fun pad(s: ToolStyle) = s.text.textSize * 0.5f
 
@@ -247,6 +273,7 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         val key = "${history.version}/$n/${span.first}/${now / max(colMs, 1000L)}"
         if (key != cacheKey) {
             cache = history.series(now, span.first, n)
+            if (graphLog) for (i in cache.indices) cache[i] = log10(max(cache[i], 0f) + 1f)
             cacheKey = key
         }
         val data = cache
@@ -264,8 +291,8 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         }
         val (gLo, gHi) = graphRange(lo, hi)
         val dec = graphDecimals
-        c.drawText(fmt(gHi, dec), plot.left + pad * 0.4f, plot.top - s.dim.ascent() + pad * 0.2f, s.dim)
-        c.drawText(fmt(gLo, dec), plot.left + pad * 0.4f, plot.bottom - s.dim.descent() - pad * 0.2f, s.dim)
+        c.drawText(axisLabel(gHi, dec), plot.left + pad * 0.4f, plot.top - s.dim.ascent() + pad * 0.2f, s.dim)
+        c.drawText(axisLabel(gLo, dec), plot.left + pad * 0.4f, plot.bottom - s.dim.descent() - pad * 0.2f, s.dim)
 
         val stroke = strokeFor(s)
         val inset = stroke.strokeWidth * 2
@@ -299,7 +326,10 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
             graphMin?.let { if (a < it) { b += it - a; a = it } }
             graphMax?.let { if (b > it) { a -= b - it; b = it } }
         }
-        if (graphMin == null || graphMax == null) {
+        if (graphLog) {
+            a = floor(a) // whole decades, with headroom above the data
+            b = floor(b) + 1f
+        } else if (graphMin == null || graphMax == null) {
             // Round outwards to a readable step so the labels are tidy.
             val step = niceStep((b - a) / 4)
             if (graphMin == null) a = floor(a / step) * step
@@ -308,6 +338,9 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         if (b <= a) b = a + 1f
         return a to b
     }
+
+    private fun axisLabel(v: Float, decimals: Int): String =
+        if (graphLog) compact(10.0.pow(v.toDouble()).toFloat() - 1f) else fmt(v, decimals)
 
     private var strokeSrc: Paint? = null
     private var stroke = Paint()
@@ -364,6 +397,13 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         )
 
         fun fmt(v: Float, decimals: Int): String = String.format(Locale.US, "%.${decimals}f", v)
+
+        /** 950, 12K, 3.4M: for axis labels that span decades. */
+        fun compact(v: Float): String = when {
+            v >= 1e6f -> String.format(Locale.US, "%.3gM", v / 1e6f)
+            v >= 1e3f -> String.format(Locale.US, "%.3gK", v / 1e3f)
+            else -> String.format(Locale.US, "%.0f", v)
+        }
 
         /** 1, 2 or 5 times a power of ten, at least [raw]. */
         fun niceStep(raw: Float): Float {

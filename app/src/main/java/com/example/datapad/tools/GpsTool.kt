@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
 import com.example.datapad.gauge.GaugeTool
+import com.example.datapad.gauge.GaugeView
 import com.example.datapad.sensors.GpsFix
 import com.example.datapad.sensors.Sat
 import com.example.datapad.tool.Run
@@ -37,6 +38,13 @@ class GpsTool(ctx: ToolContext) : GaugeTool(ctx) {
     override val graphDecimals = 0
 
     private val gps = ctx.sensors.gps
+
+    override val views get() = GPS_VIEWS
+    override val rawLabel get() = "NMEA"
+
+    /** "WEEK 2400  TOW 345678" from the last fix, or null before one. */
+    @Volatile
+    private var gpsTime: String? = null
     private var lease: AutoCloseable? = null
 
     @Volatile
@@ -119,6 +127,10 @@ class GpsTool(ctx: ToolContext) : GaugeTool(ctx) {
             return
         }
         val kmh = if (l.hasSpeed()) l.speed * 3.6f else Float.NaN
+        val (week, tow) = gpsWeekTow(l.time)
+        gpsTime = String.format(Locale.US, "WEEK %d  TOW %d", week, tow)
+        ctx.publish("gpsWeek", week)
+        ctx.publish("tow", tow)
         ctx.publish("lat", l.latitude)
         ctx.publish("lon", l.longitude)
         if (l.hasAltitude()) ctx.publish("altM", l.altitude)
@@ -156,13 +168,69 @@ class GpsTool(ctx: ToolContext) : GaugeTool(ctx) {
         }
     }
 
+    override fun drawRaw(c: Canvas, r: RectF, s: ToolStyle) {
+        // The receiver's own words, newest at the bottom, as many as fit.
+        val pad = pad(s)
+        val x = r.left + pad
+        var y = r.top + pad - s.dim.ascent()
+        c.drawText("GPS NMEA", x, y, s.dim)
+        val t = gpsTime ?: "NO FIX - NO GPS TIME"
+        val tw = s.dim.measureText(t)
+        if (x + s.dim.measureText("GPS NMEA ") + tw <= r.right - pad) {
+            c.drawText(t, r.right - pad - tw, y, s.dim)
+        } else {
+            // Too narrow for one line: the time goes under the title.
+            y += s.dim.textSize * 1.2f
+            c.drawText(t, x, y, s.dim)
+        }
+        val small = nmeaPaint(s)
+        val lineH = small.textSize * 1.25f
+        val top = y + s.dim.descent() + pad * 0.5f
+        val lines = gps.nmeaLines()
+        if (lines.isEmpty()) {
+            c.drawText(if (lease == null) "GPS NOT RUNNING" else "NO SENTENCES YET", x, top - small.ascent(), s.text)
+            return
+        }
+        val fit = ((r.bottom - pad - top) / lineH).toInt().coerceAtLeast(1)
+        y = top - small.ascent()
+        for (line in lines.takeLast(fit)) {
+            c.drawText(line, x, y, small)
+            y += lineH
+        }
+    }
+
+    private var nmeaSrc: Paint? = null
+    private var nmeaP = Paint()
+
+    /** NMEA lines run to 82 characters: a smaller cut of the text paint. */
+    private fun nmeaPaint(s: ToolStyle): Paint {
+        if (nmeaSrc !== s.text) {
+            nmeaSrc = s.text
+            nmeaP = Paint(s.text).apply { textSize = s.text.textSize * 0.75f }
+        }
+        return nmeaP
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         lease?.close()
         lease = null
     }
 
-    private companion object {
+    companion object {
+        val GPS_VIEWS = listOf(GaugeView.TEXT, GaugeView.GRAPH, GaugeView.ICON, GaugeView.RAW)
+
+        /** GPS time runs ahead of UTC by the leap seconds since 1980: 18 since 2017. */
+        const val LEAP_S = 18L
+        const val GPS_EPOCH_MS = 315_964_800_000L // 1980-01-06 00:00 UTC
+        const val WEEK_S = 7 * 86_400L
+
+        /** GPS week number and time of week (seconds) for a UTC instant. */
+        fun gpsWeekTow(utcMs: Long): Pair<Int, Long> {
+            val s = (utcMs - GPS_EPOCH_MS) / 1000 + LEAP_S
+            return (s / WEEK_S).toInt() to s % WEEK_S
+        }
+
         /** A fix older than this is not "where we are". */
         const val STALE_S = 10L
 

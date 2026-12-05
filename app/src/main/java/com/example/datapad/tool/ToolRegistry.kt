@@ -5,6 +5,7 @@ import com.example.datapad.tools.BatteryTool
 import com.example.datapad.tools.GForceTool
 import com.example.datapad.tools.GpsTool
 import com.example.datapad.tools.HumidityTool
+import com.example.datapad.tools.LightTool
 import com.example.datapad.tools.PressureTool
 
 /** Every tool SELECT TOOL offers. Add a [ToolType] here and it appears there. */
@@ -27,6 +28,10 @@ object ToolRegistry {
             "humidity", "HUMIDITY", PowerClass.TIMER,
             defaultTriggers = emptySet(),
         ) { HumidityTool(it) },
+        ToolType(
+            "light", "LIGHT", PowerClass.TIMER,
+            defaultTriggers = emptySet(),
+        ) { LightTool(it) },
         ToolType(
             "gps", "GPS", PowerClass.REALTIME,
             // The receiver is the hungriest sensor there is.
