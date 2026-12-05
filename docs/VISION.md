@@ -261,7 +261,7 @@ Each step ends installable and runnable on a device with no sensors.
    `DesktopActivity`, keep-alive foreground service, boot receiver.
 2. ✅ (2026-12-05, with step 3) **Area model** — a cell grid at the global symbol size; an area is a set of
    cells (any shape); up to 32; Save All / Load All as one JSON blob.
-3. ✅ (2026-12-05; pinch brush not yet tried on a device) **Gestures** — 2 s hold → ring → swipe out → context menu; Draw Split
+3. ✅ (2026-12-05; pinch brush confirmed by hand) **Gestures** — 2 s hold → ring → swipe out → context menu; Draw Split
    (paint/unpaint cells, pinch brush size, 2 s press to apply); delete icon;
    per-area zoom; double/triple tap reserved for go-stop / halt.
 4. **Tool runtime** — tool interface with power class (sleepy / timer /
