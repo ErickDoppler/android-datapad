@@ -16,6 +16,11 @@ Early work in progress. See [docs/VISION.md](docs/VISION.md) for the plan.
 
 On Windows without a POSIX shell: `download-tools.cmd`, then `build.cmd`.
 
+## Contributing
+
+Anyone may clone, fork and download under the [MIT licence](LICENSE). Pull
+requests are welcome; merging into `main` needs the owner's approval.
+
 ## Status
 
 Phase 1, step 1: the shell. A black full-screen desktop and a foreground service
