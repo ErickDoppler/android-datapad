@@ -4,10 +4,13 @@
     <!-- The keep-alive service. specialUse is the honest type for "keep the
          datapad running": it is not media, location or a connected device.
          It is also allowed to start from BOOT_COMPLETED on Android 15, which
-         microphone / mediaPlayback / camera are not. Tools that need those
-         types will add them when they arrive. -->
+         microphone / mediaPlayback / camera are not. The microphone type is added
+         at run time while the mic is open; others will follow the same way. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Added to the running service only while a spectrum or waterfall has the mic open
+         (DatapadService.useMicrophone); the service never starts with it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -16,10 +19,14 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Spectrum and waterfall. Asked for only when the user chooses ALLOW MIC. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Nothing is required: the datapad must run on whatever the device has. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:name=".DatapadApp"
@@ -46,7 +53,7 @@
         <service
             android:name=".DatapadService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's datapad desktop and its background tools running until the user quits it." />

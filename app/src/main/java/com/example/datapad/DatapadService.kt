@@ -28,6 +28,7 @@ class DatapadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         // The tools live here, not in the window: they keep running with the desktop closed.
         (application as DatapadApp).runtime.start()
         Log.i(TAG, "created")
@@ -50,7 +51,7 @@ class DatapadService : Service() {
         try {
             ServiceCompat.startForeground(
                 this, NOTIFICATION_ID, buildNotification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                foregroundTypes(),
             )
         } catch (e: Exception) {
             // Android 12+ refuses a foreground start from some background
@@ -71,6 +72,7 @@ class DatapadService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         Log.i(TAG, "destroyed")
         super.onDestroy()
     }
@@ -124,11 +126,52 @@ class DatapadService : Service() {
             .build()
     }
 
+    // Main thread only: set by the microphone source when it opens and closes.
+    private var micInUse = false
+
+    /**
+     * Re-states the foreground types: specialUse always, microphone while the
+     * mic is open. Android 11+ hands a background app silence from the mic
+     * unless the service carries the microphone type, and Android 14+ grants
+     * that type only while the app is visible -- which it is, since the mic
+     * opens when the user puts a spectrum on screen.
+     */
+    private fun foregroundTypes() = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+        (if (micInUse) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+
+    private fun restate(): Boolean {
+        val types = foregroundTypes()
+        return try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), types)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "foreground types $types refused: $e")
+            false
+        }
+    }
+
     companion object {
         private const val TAG = "DatapadService"
         private const val CHANNEL_ID = "datapad"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_QUIT = "com.example.datapad.QUIT"
+
+        @Volatile
+        private var instance: DatapadService? = null
+
+        /**
+         * Adds or drops the microphone foreground type. False when it could not
+         * be added (no service, or refused): the mic may then hear silence
+         * while the desktop is closed. Main thread.
+         */
+        fun useMicrophone(on: Boolean): Boolean {
+            val s = instance ?: return false
+            if (s.micInUse == on) return true
+            s.micInUse = on
+            val ok = s.restate()
+            if (!ok && on) s.micInUse = false
+            return ok
+        }
 
         fun start(context: Context) {
             try {

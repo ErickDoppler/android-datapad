@@ -23,7 +23,8 @@ requests are welcome; merging into `main` needs the owner's approval.
 
 ## Status
 
-Phase 1, steps 1–5: the shell, the desktop, the tool runtime and the gauges.
+Phase 1, steps 1–6: the shell, the desktop, the tool runtime, the gauges and
+the microphone analysers.
 
 - **Hold 2 s** anywhere, then **swipe out of the ring** to open the menu (lift
   inside the ring to cancel).
@@ -47,6 +48,14 @@ Phase 1, steps 1–5: the shell, the desktop, the tool runtime and the gauges.
     **NMEA**, shows the receiver's raw sentences with GPS week and time of week. Asks for the
     location permission only when you choose ALLOW LOCATION in its menu.
   - **G-FORCE** — accelerometer, peak, a ball that rolls downhill.
+  - **SPECTRUM** — the microphone from 20 Hz to 22 kHz on a log axis, in dBFS,
+    with a peak-hold line and the strongest frequency named; **RANGE** sets
+    the bottom of the scale.
+  - **WATERFALL** — the same over time, newest on top, loudness as colour;
+    **SPEED** chooses about 11 s, 44 s or 3 min of history. Any number of
+    spectrum and waterfall areas share one microphone, which is open only
+    while one of them runs. Both ask for the microphone only when you choose
+    ALLOW MIC in their menu.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.

@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
+import com.example.datapad.audio.SpectrumSource
 
 /**
  * One [SharedSource] per Android sensor type, all delivering on a single
@@ -28,6 +29,9 @@ class SensorHub(context: Context) {
 
     /** The one GPS listener (location + satellites), on the same thread. */
     val gps: GpsSource by lazy { GpsSource(app, thread.looper) }
+
+    /** The one microphone and its spectrum analysis, on a thread of its own. */
+    val spectrum: SpectrumSource by lazy { SpectrumSource(app) }
 
     fun has(type: Int): Boolean = sm?.getDefaultSensor(type) != null
 

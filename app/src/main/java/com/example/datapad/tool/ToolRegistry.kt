@@ -7,6 +7,8 @@ import com.example.datapad.tools.GpsTool
 import com.example.datapad.tools.HumidityTool
 import com.example.datapad.tools.LightTool
 import com.example.datapad.tools.PressureTool
+import com.example.datapad.tools.SpectrumTool
+import com.example.datapad.tools.WaterfallTool
 
 /** Every tool SELECT TOOL offers. Add a [ToolType] here and it appears there. */
 object ToolRegistry {
@@ -41,6 +43,14 @@ object ToolRegistry {
             "gforce", "G-FORCE", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,
         ) { GForceTool(it) },
+        ToolType(
+            "spectrum", "SPECTRUM", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { SpectrumTool(it) },
+        ToolType(
+            "waterfall", "WATERFALL", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { WaterfallTool(it) },
     )
 
     fun byId(id: String?): ToolType? = types.firstOrNull { it.id == id }

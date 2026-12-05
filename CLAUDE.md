@@ -97,9 +97,21 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
 - **`Locale.US`** for numbers formatted as data (readings, coordinates): the
   default locale can produce Eastern Arabic digits or comma decimals.
 - Guard API-gated calls with `Build.VERSION.SDK_INT`.
-- Foreground-service type is `specialUse` for the keep-alive. Tools that need
-  `microphone`, `location` or `mediaPlayback` add those types when they arrive;
-  Android 15 forbids starting those from `BOOT_COMPLETED`.
+- Foreground-service type is `specialUse` for the keep-alive. **The microphone
+  type is added only while the mic is open** (`DatapadService.useMicrophone`,
+  called by `SpectrumSource`): without it Android 11+ hands a backgrounded app
+  silence, and Android 14+ grants it only while the app is visible, which it
+  is when the user puts a spectrum on screen. Never start the service with it:
+  Android 15 forbids that from `BOOT_COMPLETED`. `location` and
+  `mediaPlayback` follow the same pattern when they need to.
+- **dBFS means a full-scale sine reads 0** (`SpectrumAnalyzer`: Hann window,
+  power over (N/4)², peak refined by quadratic interpolation). A clipped
+  tone reads above 0 — the fundamental of a square wave is +2 dB — and that is
+  right, not a bug. Phone mics clip easily: the Note 3 does with its own
+  speaker playing a -9 dBFS tone.
+- **Mic tools do their per-frame work on the mic thread** (`onFrame`) under a
+  lock and only copy in `draw`; decay and peak hold advance by the frame's
+  duration, never by redraws.
 
 ## Layout
 
@@ -115,11 +127,13 @@ ui/               Look (colours/paints), ContextMenu, SplitEditor
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), SharedSource (pure,
                   tested), SensorHub (one listener per sensor, fastest rate wins),
                   GpsSource (one location + satellite listener)
+audio/            Fft, SpectrumAnalyzer (pure, tested), SpectrumSource (the one AudioRecord)
 tool/             Tool, ToolType, ToolContext, ToolState + PowerPolicy (pure, tested),
                   Runtime (one instance per area, follows the desktop), ToolRegistry
 gauge/            GaugeTool (text / graph / icon views), History (pure, tested),
                   SensorSampler (timer reads of slow sensors)
-tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool, GpsTool, GForceTool
+tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool, GpsTool, GForceTool,
+                  MicTool (base) + SpectrumTool, WaterfallTool
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 docs/VISION.md    the design, decisions, Phase 1 order
