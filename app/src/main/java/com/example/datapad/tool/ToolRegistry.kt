@@ -2,6 +2,12 @@ package com.example.datapad.tool
 
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.BatteryTool
+import com.example.datapad.tools.ClockTool
+import com.example.datapad.tools.CompassTool
+import com.example.datapad.tools.ForecastTool
+import com.example.datapad.tools.LevelTool
+import com.example.datapad.tools.MagnetTool
+import com.example.datapad.tools.SystemTool
 import com.example.datapad.tools.GForceTool
 import com.example.datapad.tools.GpsTool
 import com.example.datapad.tools.HumidityTool
@@ -17,6 +23,11 @@ object ToolRegistry {
     private val ALL_TRIGGERS = Trigger.values().toSet()
 
     val types: List<ToolType> = listOf(
+        ToolType(
+            "clock", "CLOCK", PowerClass.TIMER,
+            // One redraw a second: nothing worth sleeping for.
+            defaultTriggers = emptySet(),
+        ) { ClockTool(it) },
         ToolType(
             "battery", "BATTERY", PowerClass.TIMER,
             // Woken by the system's own battery broadcast: costs nothing to keep.
@@ -36,6 +47,19 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
         ) { LightTool(it) },
         ToolType(
+            "forecast", "FORECAST", PowerClass.TIMER,
+            // Like the barometer: the forecast is only as good as its unbroken history.
+            defaultTriggers = emptySet(),
+        ) { ForecastTool(it) },
+        ToolType(
+            "magnet", "MAGNET", PowerClass.TIMER,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { MagnetTool(it) },
+        ToolType(
+            "system", "SYSTEM", PowerClass.TIMER,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { SystemTool(it) },
+        ToolType(
             "gps", "GPS", PowerClass.REALTIME,
             // The receiver is the hungriest sensor there is.
             defaultTriggers = ALL_TRIGGERS,
@@ -44,6 +68,14 @@ object ToolRegistry {
             "gforce", "G-FORCE", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,
         ) { GForceTool(it) },
+        ToolType(
+            "compass", "COMPASS", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { CompassTool(it) },
+        ToolType(
+            "level", "LEVEL", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { LevelTool(it) },
         ToolType(
             "spectrum", "SPECTRUM", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,

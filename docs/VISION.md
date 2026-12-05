@@ -275,6 +275,9 @@ Each step ends installable and runnable on a device with no sensors.
    on the Note 3), G-hit trigger, triple tap halts it; and **SETTINGS** —
    main, background and frame colour and frame brightness, the first piece of
    step 8.
+   Also ahead of order (2026-12-05, Note 3): **CLOCK** with five faces,
+   **FORECAST** (Zambretti), **MAGNET**, **SYSTEM**, **COMPASS**, **LEVEL**, and
+   the launch screen listing every gesture.
 7. **Media** — player + playlist areas linked over the bus; built-in codecs
    first, tracker and wide-format support as a follow-up.
 8. **Add coolness** — scan lines, frames, tones, colours, background images,

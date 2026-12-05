@@ -39,6 +39,10 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
 - A foreground service keeps the datapad running until you choose **Quit** in
   its notification.
 - **Select Tool** puts a tool in an area:
+  - **CLOCK** — five faces, chosen with **FACE**: DIGITAL (as large as the
+    area allows, with the date), ANALOG, BINARY (a column of bits per digit),
+    WORDS ("IT IS TWENTY FIVE PAST TEN") and UTC (local and UTC, day of year,
+    ISO week, zone). **12H / 24H** and **SECONDS** in the menu.
   - **BATTERY** — level, charging, temperature, voltage.
   - **BAROMETER** — hPa, the three-hour trend (rising / steady / falling),
     altitude in the standard atmosphere.
@@ -46,10 +50,22 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
     and dew point.
   - **LIGHT** — illuminance in lux, what it means (dark ... direct sun) and
     the exposure value at ISO 100; the graph is logarithmic.
+  - **FORECAST** — a forecast for the next half day from the barometer alone
+    (the Zambretti rules: sea-level pressure and its three-hour trend). Waits
+    30 minutes for a trend; set **ALTITUDE** for anywhere above sea level.
+  - **MAGNET** — magnetic field strength in µT and what it means (Earth
+    field, iron nearby, magnet nearby).
+  - **SYSTEM** — memory in use, CPU clock and load (load where Android still
+    lets an app read it), what the datapad itself costs in CPU, uptime.
   - **GPS** — position, altitude, accuracy, satellites, speed. A fourth view,
     **NMEA**, shows the receiver's raw sentences with GPS week and time of week. Asks for the
     location permission only when you choose ALLOW LOCATION in its menu.
   - **G-FORCE** — accelerometer, peak, a ball that rolls downhill.
+  - **COMPASS** — magnetic heading with a turning card; flat it reads where
+    the top of the screen points, upright where the camera looks. Says when
+    the sensor wants a figure-8 calibration.
+  - **LEVEL** — a bubble level lying flat, an inclinometer stood on an edge;
+    **ZERO HERE** takes the current position as level.
   - **SPECTRUM** — the microphone from 20 Hz to 22 kHz on a log axis, in dBFS,
     with a peak-hold line and the strongest frequency named; **RANGE** sets
     the bottom of the scale.

@@ -118,6 +118,11 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   Back. Tool settings live there, not in the area: an area shows the tool.
 - **The launch screen lists every gesture and button** (`ui/SplashScreen.SECTIONS`).
   A new gesture, button or menu item that matters goes in that list too.
+- **The compass uses `ScreenAxes.remapUpright` when held upright**, whose 0 and
+  180 rotations are still unmeasured (see its comment). Check the FACING
+  heading in portrait against a real compass before trusting it there.
+- **SYSTEM never guesses**: whole-device CPU load comes from `/proc/stat`,
+  closed to apps since Android 8, and shows LOAD N/A where it is closed.
 - **Every chrome colour derives from `desk/Theme`** (main, background, frame,
   frame brightness), saved in `desktop.json` as `"theme"`. `Look.apply`
   recolours the same `Paint` objects; never cache a colour from `Look` in a
@@ -155,6 +160,8 @@ tool/             Tool, ToolType, ToolContext, ToolState + PowerPolicy (pure, te
 gauge/            GaugeTool (text / graph / icon views), History (pure, tested),
                   SensorSampler (timer reads of slow sensors)
 tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool, GpsTool, GForceTool,
+                  ClockTool (+ ClockFaces, pure), ForecastTool (+ Zambretti, pure), MagnetTool,
+                  SystemTool, CompassTool (+ Heading, pure), LevelTool (+ Tilt, pure),
                   MicTool (base) + SpectrumTool, WaterfallTool, ZoodaTool
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector

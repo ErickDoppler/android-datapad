@@ -1,0 +1,232 @@
+package com.example.datapad.tools
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import com.example.datapad.sensors.DisplayRotation
+import com.example.datapad.sensors.ScreenAxes
+import com.example.datapad.sensors.SensorHub
+import com.example.datapad.tool.Run
+import com.example.datapad.tool.Tool
+import com.example.datapad.tool.ToolContext
+import com.example.datapad.tool.ToolState
+import com.example.datapad.tool.ToolStyle
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Magnetic compass. Lying flat, the heading is where the top of the screen
+ * points; held upright, where the back of the device (the camera) looks. The
+ * card turns so north on it is north in the world.
+ *
+ * Uses the fused rotation vector where there is a gyroscope behind it, and
+ * the accelerometer with the magnetometer where not. Magnetic north only: true
+ * north needs a position, and this tool asks for none.
+ *
+ * Publishes: heading (deg, magnetic), upright (1/0).
+ */
+class CompassTool(ctx: ToolContext) : Tool(ctx) {
+
+    private val leases = ArrayList<AutoCloseable>()
+    private val r = FloatArray(9)
+    private val out = FloatArray(9)
+    private val orient = FloatArray(3)
+    private val grav = FloatArray(3)
+    private val geo = FloatArray(3)
+    private var haveGrav = false
+    private var haveGeo = false
+
+    // Smoothed heading as a unit vector, so 359 -> 1 does not swing through 180.
+    @Volatile private var hx = 0f
+    @Volatile private var hy = 1f
+    @Volatile private var hasData = false
+    @Volatile private var upright = false
+    @Volatile private var accuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
+    @Volatile private var noSensor = false
+
+    override fun onState(old: ToolState, new: ToolState) {
+        if (new.run == Run.RUNNING && leases.isEmpty()) start()
+        else if (new.run != Run.RUNNING) stop()
+    }
+
+    private fun start() {
+        val hub = ctx.sensors
+        // The magnetometer is held either way: its accuracy is what says "calibrate me".
+        val mag = hub.acquire(Sensor.TYPE_MAGNETIC_FIELD, SensorHub.RATE_UI_US) { e ->
+            accuracy = e.accuracy
+            if (!hub.has(Sensor.TYPE_ROTATION_VECTOR)) {
+                e.values.copyInto(geo, 0, 0, 3)
+                haveGeo = true
+                fromAccelMag()
+            }
+        }
+        if (mag == null) {
+            noSensor = true
+            ctx.redraw(0)
+            return
+        }
+        leases += mag
+        val rv = hub.acquire(Sensor.TYPE_ROTATION_VECTOR, SensorHub.RATE_UI_US) { e ->
+            SensorManager.getRotationMatrixFromVector(r, e.values)
+            fromMatrix()
+        }
+        if (rv != null) {
+            leases += rv
+        } else {
+            hub.acquire(Sensor.TYPE_ACCELEROMETER, SensorHub.RATE_UI_US) { e ->
+                e.values.copyInto(grav, 0, 0, 3)
+                haveGrav = true
+            }?.let { leases += it }
+        }
+    }
+
+    private fun stop() {
+        for (l in leases) l.close()
+        leases.clear()
+        haveGrav = false
+        haveGeo = false
+    }
+
+    private fun fromAccelMag() {
+        if (!haveGrav || !haveGeo) return
+        if (SensorManager.getRotationMatrix(r, null, grav, geo)) fromMatrix()
+    }
+
+    /** [r] maps device to world (east, north, up); its last row is "up" in device axes. */
+    private fun fromMatrix() {
+        val flatness = abs(r[8])
+        val side = sqrt(r[6] * r[6] + r[7] * r[7])
+        // Hysteresis around 45 degrees so the reading does not flicker between modes.
+        val up = if (upright) flatness < side * 1.2f else flatness < side * 0.8f
+        upright = up
+        val rot = DisplayRotation.rotation
+        val axes = if (up) ScreenAxes.remapUpright(rot) else ScreenAxes.remapFlat(rot)
+        if (!SensorManager.remapCoordinateSystem(r, axes[0], axes[1], out)) return
+        SensorManager.getOrientation(out, orient)
+        val az = orient[0]
+        val nx = sin(az)
+        val ny = cos(az)
+        if (!hasData) {
+            hx = nx; hy = ny
+            hasData = true
+        } else {
+            hx += (nx - hx) * SMOOTH
+            hy += (ny - hy) * SMOOTH
+        }
+        ctx.publish("heading", Math.round(heading()))
+        ctx.publish("upright", if (up) 1 else 0)
+        ctx.redraw()
+    }
+
+    /** 0..360, 0 = magnetic north. */
+    private fun heading(): Float {
+        val d = Math.toDegrees(atan2(hx, hy).toDouble()).toFloat()
+        return (d + 360f) % 360f
+    }
+
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val tri = Path()
+
+    override fun draw(c: Canvas, rect: RectF, s: ToolStyle) {
+        val pad = s.text.textSize * 0.5f
+        val x = rect.left + pad
+        var y = rect.top + pad - s.dim.ascent()
+        if (noSensor) {
+            c.drawText("COMPASS", x, y, s.dim)
+            c.drawText("NO SENSOR", x, y + s.text.textSize * 1.4f, s.text)
+            return
+        }
+        c.drawText(if (upright) "COMPASS  FACING  MAG" else "COMPASS  FLAT  MAG", x, y, s.dim)
+        if (!hasData) return
+        val h = heading()
+        y += s.dim.descent() - s.big.ascent()
+        c.drawText(String.format(Locale.US, "%03d° %s", Math.round(h) % 360, Heading.cardinal(h)), x, y, s.big)
+        y += s.big.descent()
+        if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
+            y -= s.text.ascent()
+            c.drawText("CALIBRATE: WAVE IN A FIGURE 8", x, y, s.text)
+            y += s.text.descent()
+        }
+        drawCard(c, rect, s, y + pad, pad, h)
+    }
+
+    /** The card turned by the heading, under a fixed lubber line at the top. */
+    private fun drawCard(c: Canvas, rect: RectF, s: ToolStyle, top: Float, pad: Float, h: Float) {
+        val room = min(rect.width() - 2 * pad, rect.bottom - pad - top)
+        if (room < s.text.textSize * 4) return
+        val cx = rect.centerX()
+        val cy = top + room / 2
+        val rad = room / 2 - pad
+        stroke.color = s.fill.color
+        stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
+        c.drawCircle(cx, cy, rad, s.line)
+        for (k in 0 until 72) {
+            val deg = k * 5f
+            val a = Math.toRadians((deg - h - 90f).toDouble())
+            val len = when {
+                k % 18 == 0 -> 0.16f
+                k % 2 == 0 -> 0.09f
+                else -> 0.05f
+            }
+            val ux = cos(a).toFloat()
+            val uy = sin(a).toFloat()
+            c.drawLine(cx + ux * rad * (1 - len), cy + uy * rad * (1 - len), cx + ux * rad, cy + uy * rad,
+                if (k % 18 == 0) stroke else s.line)
+        }
+        val labels = arrayOf("N", "E", "S", "W")
+        for (k in 0 until 4) {
+            val a = Math.toRadians((k * 90f - h - 90f).toDouble())
+            val lr = rad * 0.68f
+            val lx = cx + cos(a).toFloat() * lr
+            val ly = cy + sin(a).toFloat() * lr
+            val p = if (k == 0) s.text else s.dim
+            c.drawText(labels[k], lx - p.measureText(labels[k]) / 2, ly - (p.ascent() + p.descent()) / 2, p)
+        }
+        // The north end of the needle, a filled triangle pointing at N on the card.
+        val an = Math.toRadians((-h - 90f).toDouble())
+        val ux = cos(an).toFloat()
+        val uy = sin(an).toFloat()
+        val w = rad * 0.08f
+        tri.reset()
+        tri.moveTo(cx + ux * rad * 0.45f, cy + uy * rad * 0.45f)
+        tri.lineTo(cx - uy * w, cy + ux * w)
+        tri.lineTo(cx + uy * w, cy - ux * w)
+        tri.close()
+        c.drawPath(tri, s.fill)
+        c.drawLine(cx, cy, cx - ux * rad * 0.45f, cy - uy * rad * 0.45f, s.line)
+        // Lubber line: the direction being read.
+        c.drawLine(cx, cy - rad - pad * 0.8f, cx, cy - rad * 0.8f, stroke)
+    }
+
+    override fun onDestroy() = stop()
+
+    private companion object {
+        const val SMOOTH = 0.1f
+    }
+}
+
+/** Names for directions. Pure, unit-tested. */
+object Heading {
+    private val POINTS = arrayOf(
+        "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+        "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+    )
+
+    /** The nearest of the 16 compass points. */
+    fun cardinal(deg: Float): String {
+        val d = ((deg % 360f) + 360f) % 360f
+        return POINTS[((d + 11.25f) / 22.5f).toInt() % 16]
+    }
+}
