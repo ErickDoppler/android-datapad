@@ -16,6 +16,13 @@ import com.example.datapad.tools.PressureTool
 import com.example.datapad.tools.SpectrumTool
 import com.example.datapad.tools.WaterfallTool
 import com.example.datapad.tools.ZoodaTool
+import com.example.datapad.tools.BluetoothTool
+import com.example.datapad.tools.KeypadTool
+import com.example.datapad.tools.NotepadTool
+import com.example.datapad.tools.SensorsTool
+import com.example.datapad.tools.SerialTool
+import com.example.datapad.tools.WeatherTool
+import com.example.datapad.tools.WifiTool
 
 /** Every tool SELECT TOOL offers. Add a [ToolType] here and it appears there. */
 object ToolRegistry {
@@ -52,6 +59,11 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
         ) { ForecastTool(it) },
         ToolType(
+            "weather", "WEATHER", PowerClass.TIMER,
+            // A fetch every half hour; nothing to do while the device sleeps face down.
+            defaultTriggers = ALL_TRIGGERS,
+        ) { WeatherTool(it) },
+        ToolType(
             "magnet", "MAGNET", PowerClass.TIMER,
             defaultTriggers = ALL_TRIGGERS,
         ) { MagnetTool(it) },
@@ -59,6 +71,18 @@ object ToolRegistry {
             "system", "SYSTEM", PowerClass.TIMER,
             defaultTriggers = ALL_TRIGGERS,
         ) { SystemTool(it) },
+        ToolType(
+            "sensors", "SENSORS", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { SensorsTool(it) },
+        ToolType(
+            "wifi", "WI-FI", PowerClass.TIMER,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { WifiTool(it) },
+        ToolType(
+            "bluetooth", "BLUETOOTH", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+        ) { BluetoothTool(it) },
         ToolType(
             "gps", "GPS", PowerClass.REALTIME,
             // The receiver is the hungriest sensor there is.
@@ -89,6 +113,22 @@ object ToolRegistry {
             // Always active: a warning that sleeps with the screen is no warning.
             defaultTriggers = emptySet(),
         ) { ZoodaTool(it) },
+        ToolType(
+            "notepad", "NOTEPAD", PowerClass.SLEEPY,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap is where the cursor goes
+        ) { NotepadTool(it) },
+        ToolType(
+            "keypad", "DTMF KEYPAD", PowerClass.SLEEPY,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // quick taps are key presses
+        ) { KeypadTool(it) },
+        ToolType(
+            "serial", "SERIAL", PowerClass.REALTIME,
+            // A terminal must not drop a link because the screen went off.
+            defaultTriggers = emptySet(),
+            desktopTaps = false,
+        ) { SerialTool(it) },
     )
 
     fun byId(id: String?): ToolType? = types.firstOrNull { it.id == id }

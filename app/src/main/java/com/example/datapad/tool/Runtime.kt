@@ -40,6 +40,13 @@ class Runtime(
     /** Set by the desktop view while it is shown: opens an area's tool panel. */
     var openPanel: ((Int) -> Boolean)? = null
 
+    /** Set by the desktop view while it is shown: gives an area the keyboard (true) or takes it back. */
+    var keyboard: ((Int, Boolean) -> Boolean)? = null
+
+    /** Top of the soft keyboard in view pixels, Float.MAX_VALUE when hidden or unknown. */
+    @Volatile
+    var keyboardTop = Float.MAX_VALUE
+
     /** The user answered a permission request: every tool re-checks. */
     fun permissionsChanged() {
         for (inst in instances.values.toList()) {
@@ -104,6 +111,8 @@ class Runtime(
                 storeConfig = { json -> storeConfig(id, json) },
                 permissionAsker = { perms -> askPermissions?.invoke(perms) ?: false },
                 panelOpener = { openPanel?.invoke(id) ?: false },
+                keyboardSetter = { show -> keyboard?.invoke(id, show) ?: false },
+                keyboardTopGetter = { keyboardTop },
             )
             val tool = try {
                 type.create(ctx)

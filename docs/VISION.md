@@ -278,6 +278,11 @@ Each step ends installable and runnable on a device with no sensors.
    Also ahead of order (2026-12-05, Note 3): **CLOCK** with five faces,
    **FORECAST** (Zambretti), **MAGNET**, **SYSTEM**, **COMPASS**, **LEVEL**, and
    the launch screen listing every gesture.
+   And (2026-12-05): **SENSORS** (telemetry: sensors), **WI-FI** and
+   **BLUETOOTH** monitors, **NOTEPAD**, **DTMF KEYPAD**, Internet **WEATHER**
+   (Open-Meteo / MET Norway / wttr.in, chosen in its settings, separate from
+   the barometer FORECAST) and a **SERIAL** terminal on USB-to-TTL adapters;
+   with them, keyboard input for every tool.
 7. **Media** — player + playlist areas linked over the bus; built-in codecs
    first, tracker and wide-format support as a follow-up.
 8. **Add coolness** — scan lines, frames, tones, colours, background images,

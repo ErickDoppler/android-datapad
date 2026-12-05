@@ -53,10 +53,26 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
   - **FORECAST** — a forecast for the next half day from the barometer alone
     (the Zambretti rules: sea-level pressure and its three-hour trend). Waits
     30 minutes for a trend; set **ALTITUDE** for anywhere above sea level.
+  - **WEATHER** — weather from the Internet, separate from FORECAST: now
+    (temperature, feels-like, humidity, pressure, wind and gusts) and the next
+    days. **WEATHER SETTINGS** chooses the source — **OPEN-METEO** (default),
+    **MET NORWAY** or **WTTR.IN**, all free with no key — the place (typed and
+    looked up, or the device's last known location; WTTR.IN can also locate
+    by network address), metric or imperial, and how often to refresh. The
+    position is sent rounded to two decimals (about 1 km). The last answer is
+    kept, so it still shows offline, with its age.
   - **MAGNET** — magnetic field strength in µT and what it means (Earth
     field, iron nearby, magnet nearby).
   - **SYSTEM** — memory in use, CPU clock and load (load where Android still
     lets an app read it), what the datapad itself costs in CPU, uptime.
+  - **SENSORS** — every sensor the device declares, with maker, power and
+    rate, and live readings from the main one of each type.
+  - **WI-FI** — the networks around: signal, channel, band, security, and the
+    one you are on. Android shows scans only with location allowed and on:
+    **ALLOW LOCATION** in its menu. **SORT** by signal, name or channel.
+  - **BLUETOOTH** — Bluetooth LE devices advertising nearby: name, maker,
+    address, signal, when last heard. Asks for nearby-devices (Android 12+)
+    or location permission from its menu; never switches the radio on itself.
   - **GPS** — position, altitude, accuracy, satellites, speed. A fourth view,
     **NMEA**, shows the receiver's raw sentences with GPS week and time of week. Asks for the
     location permission only when you choose ALLOW LOCATION in its menu.
@@ -89,6 +105,18 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
     while the area runs). **Triple tap** the area (HALT) to stop it firing;
     STOP in its menu or the time limit does too. It plays on the alarm
     stream, and by default no automatic hold trigger puts it to sleep.
+  - **NOTEPAD** — plain text, saved in the datapad's DOCS folder. Tap to
+    type with the on-screen keyboard or a USB / Bluetooth one; the tap puts the
+    cursor there. Drag scrolls. **CLEAR PAGE** asks twice.
+  - **DTMF KEYPAD** — the sixteen phone tones (0-9, *, #, A-D) from the
+    speaker, with their frequencies. **DIAL** hands the number to the phone's
+    dialer, which asks before calling; **REPLAY** plays it again.
+  - **SERIAL** — a terminal on a USB-to-TTL adapter over OTG (CH340, CP210x,
+    FTDI, PL2303 or any CDC-ACM device such as an Arduino or ESP32).
+    **SERIAL SETTINGS** picks the port and speed (300 – 921600, 8N1), what
+    Enter sends (CR, LF, CR+LF), local echo and a hex view. Tap to type; keys
+    go out as pressed, Ctrl+letter as control codes. Android asks once per
+    adapter before the datapad may use it.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.

@@ -50,6 +50,8 @@ class ToolContext(
     private val storeConfig: (String) -> Unit = {},
     private val permissionAsker: (Array<String>) -> Boolean = { false },
     private val panelOpener: () -> Boolean = { false },
+    private val keyboardSetter: (Boolean) -> Boolean = { false },
+    private val keyboardTopGetter: () -> Float = { Float.MAX_VALUE },
 ) {
     private var lastRedraw = 0L
 
@@ -78,6 +80,26 @@ class ToolContext(
      * False when no desktop window is open.
      */
     fun openPanel(): Boolean = panelOpener()
+
+    /**
+     * Gives this tool the keyboard: the soft keyboard opens, and typing (soft or
+     * a USB / Bluetooth keyboard) arrives as [Tool.onText] and [Tool.onKey]
+     * until another area takes it, the menu opens, or [hideKeyboard]. Main
+     * thread. False when no desktop window is open.
+     */
+    fun showKeyboard(): Boolean = keyboardSetter(true)
+
+    /** Lets go of the keyboard, if this tool has it. Main thread. */
+    fun hideKeyboard() {
+        keyboardSetter(false)
+    }
+
+    /**
+     * Where the soft keyboard begins, in screen pixels (the same frame as the
+     * area's rectangle), or Float.MAX_VALUE when none is showing or it cannot
+     * be told (Android 9 and 10). A text tool keeps its cursor above it.
+     */
+    val keyboardTop: Float get() = keyboardTopGetter()
 
     /** Publish a value under this area, for other areas and BASIC. */
     fun publish(name: String, value: Any) = bus.publish(areaId, name, value)
@@ -156,6 +178,23 @@ abstract class Tool(protected val ctx: ToolContext) {
 
     /** The panel was closed (close box, Back, a touch outside it). */
     open fun onPanelClosed() {}
+
+    /**
+     * Text typed while this tool holds the keyboard ([ToolContext.showKeyboard]):
+     * printable characters only, never a newline. Main thread.
+     */
+    open fun onText(text: String) {}
+
+    /**
+     * An editing key while this tool holds the keyboard: KeyEvent.KEYCODE_ENTER,
+     * DEL (backspace), FORWARD_DEL, DPAD_LEFT / RIGHT / UP / DOWN, MOVE_HOME /
+     * END, PAGE_UP / DOWN, TAB, ESCAPE, or any key with [ctrl] held (Ctrl+C).
+     * Return true if used; an unused Ctrl key then arrives as text. Main thread.
+     */
+    open fun onKey(keyCode: Int, ctrl: Boolean): Boolean = false
+
+    /** The keyboard was taken away: another area, the menu, Back. Main thread. */
+    open fun onKeyboardClosed() {}
 
     /** The user answered a permission request; re-check and re-acquire. Main thread. */
     open fun onPermissionsChanged() {}

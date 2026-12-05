@@ -11,6 +11,15 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
+import android.os.Build
+import android.text.InputType
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -69,6 +78,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             if (mode == Mode.MENU && layout?.area(menu.areaId) == null) leaveMode()
             if (mode == Mode.PANEL && panelArea >= 0 && runtime.tool(panelArea) == null) leaveMode()
+            if (keyArea >= 0 && runtime.tool(keyArea) == null) dropKeyboard()
         }
     }
 
@@ -96,12 +106,15 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             post { openPanel(id) } // after the menu that asked has closed
             true
         }
+        runtime.keyboard = { id, show -> setKeyboard(id, show) }
     }
 
     override fun onDetachedFromWindow() {
         desktop.removeListener(desktopChanged)
         runtime.onRedraw = null
         runtime.openPanel = null
+        dropKeyboard()
+        runtime.keyboard = null
         removeCallbacks(tapDecide)
         super.onDetachedFromWindow()
     }
@@ -593,6 +606,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     /** Back closes whatever is open. False when there was nothing to close. */
     fun onBack(): Boolean {
+        if (mode == Mode.DESK && keyArea >= 0) {
+            dropKeyboard()
+            return true
+        }
         if (mode == Mode.DESK) return false
         if (mode == Mode.SPLIT) flash("SPLIT CANCELLED")
         leaveMode()
@@ -602,6 +619,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     // --------------------------------------------------------------- actions
 
     private fun openMenu(areaId: Int, x: Float, y: Float) {
+        dropKeyboard()
         val l = layout!!
         if (l.area(areaId) == null) return
         menu.open(areaId, header(areaId), mainItems(areaId), l.areas.size > 1, x, y, width, height)
@@ -753,6 +771,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     }
 
     private fun enterSplit(areaId: Int) {
+        dropKeyboard()
         val l = layout!!
         val s = SplitEditor(l, areaId)
         split = s
@@ -837,6 +856,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     /** The launch screen: every action at a glance. A tap starts the desktop. */
     fun showSplash() {
+        dropKeyboard()
         if (mode != Mode.DESK) leaveMode()
         mode = Mode.SPLASH
         invalidate()
@@ -850,6 +870,154 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             SplashScreen.Hit.START -> leaveMode()
         }
         invalidate()
+    }
+
+    // -------------------------------------------------------------- keyboard
+
+    // One area at a time holds the keyboard. The soft keyboard's text and keys,
+    // and a USB or Bluetooth keyboard's, are turned into Tool.onText / onKey.
+
+    /** The area that has the keyboard, or -1. */
+    private var keyArea = -1
+    private val imm: InputMethodManager? = context.getSystemService(InputMethodManager::class.java)
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+        if (Build.VERSION.SDK_INT >= 30) {
+            setOnApplyWindowInsetsListener { v, insets ->
+                val ime = insets.getInsets(WindowInsets.Type.ime()).bottom
+                runtime.keyboardTop = if (ime > 0) (v.height - ime).toFloat() else Float.MAX_VALUE
+                if (keyArea >= 0) invalidate()
+                insets
+            }
+        }
+    }
+
+    private fun setKeyboard(areaId: Int, show: Boolean): Boolean {
+        if (show) {
+            if (keyArea != areaId) {
+                val old = keyArea
+                keyArea = areaId
+                if (old >= 0) runtime.tool(old)?.onKeyboardClosed()
+                imm?.restartInput(this)
+            }
+            requestFocus()
+            imm?.showSoftInput(this, 0)
+        } else if (keyArea == areaId) {
+            dropKeyboard()
+        }
+        return isAttachedToWindow
+    }
+
+    private fun dropKeyboard() {
+        if (keyArea < 0) return
+        val old = keyArea
+        keyArea = -1
+        imm?.hideSoftInputFromWindow(windowToken, 0)
+        imm?.restartInput(this)
+        runtime.keyboardTop = Float.MAX_VALUE
+        runtime.tool(old)?.onKeyboardClosed()
+    }
+
+    override fun onCheckIsTextEditor() = keyArea >= 0
+
+    override fun onCreateInputConnection(out: EditorInfo): InputConnection? {
+        if (keyArea < 0) return null
+        // Visible-password text: no suggestions, no autocorrect, each key committed as typed.
+        out.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        out.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_ACTION_NONE
+        return KeyConnection()
+    }
+
+    /** What the soft keyboard talks to. Composing text is typed at once and retyped as it changes. */
+    private inner class KeyConnection : BaseInputConnection(this, false) {
+        private var composing = 0
+
+        private fun unCompose() {
+            repeat(composing) { editKey(KeyEvent.KEYCODE_DEL, false) }
+            composing = 0
+        }
+
+        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+            unCompose()
+            typeText(text)
+            return true
+        }
+
+        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+            unCompose()
+            typeText(text)
+            composing = text.length
+            return true
+        }
+
+        override fun finishComposingText(): Boolean {
+            composing = 0
+            return true
+        }
+
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            repeat(beforeLength) { editKey(KeyEvent.KEYCODE_DEL, false) }
+            repeat(afterLength) { editKey(KeyEvent.KEYCODE_FORWARD_DEL, false) }
+            return true
+        }
+
+        override fun sendKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN) keyDown(event)
+            return true
+        }
+
+        override fun performEditorAction(actionCode: Int): Boolean {
+            editKey(KeyEvent.KEYCODE_ENTER, false)
+            return true
+        }
+    }
+
+    private fun typeText(text: CharSequence) {
+        val tool = runtime.tool(keyArea) ?: return
+        val run = StringBuilder()
+        for (ch in text) {
+            if (ch == '\n') {
+                if (run.isNotEmpty()) { tool.onText(run.toString()); run.setLength(0) }
+                tool.onKey(KeyEvent.KEYCODE_ENTER, false)
+            } else if (ch >= ' ') {
+                run.append(ch)
+            }
+        }
+        if (run.isNotEmpty()) tool.onText(run.toString())
+    }
+
+    private fun editKey(code: Int, ctrl: Boolean): Boolean = runtime.tool(keyArea)?.onKey(code, ctrl) == true
+
+    /** A key from a hardware keyboard or the soft one. True if it went to the tool. */
+    private fun keyDown(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        if (code in EDIT_KEYS) {
+            editKey(if (code == KeyEvent.KEYCODE_NUMPAD_ENTER) KeyEvent.KEYCODE_ENTER else code, e.isCtrlPressed)
+            return true
+        }
+        if (e.isCtrlPressed && editKey(code, true)) return true
+        val uc = e.getUnicodeChar(e.metaState and KeyEvent.META_CTRL_MASK.inv())
+        if (uc == 0 || (uc and KeyCharacterMap.COMBINING_ACCENT) != 0) return false
+        val s = String(Character.toChars(uc))
+        if (s == "\n") editKey(KeyEvent.KEYCODE_ENTER, false) else typeText(s)
+        return true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyArea >= 0 && mode != Mode.MENU && keyCode !in SYSTEM_KEYS && keyDown(event)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyMultiple(keyCode: Int, repeatCount: Int, event: KeyEvent): Boolean {
+        if (keyArea >= 0 && keyCode == KeyEvent.KEYCODE_UNKNOWN && event.characters != null) {
+            typeText(event.characters)
+            return true
+        }
+        return super.onKeyMultiple(keyCode, repeatCount, event)
     }
 
     // ----------------------------------------------------------------- panel
@@ -1130,6 +1298,18 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private companion object {
         const val TAG = "DesktopView"
+        /** Keys that edit rather than type. */
+        val EDIT_KEYS = setOf(
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ESCAPE,
+        )
+        /** Keys the system and the activity keep. */
+        val SYSTEM_KEYS = setOf(
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_APP_SWITCH,
+        )
         const val HOLD_MS = 2000L
         /** The progress arc stays hidden for ordinary short touches. */
         const val HOLD_SHOW_MS = 250L

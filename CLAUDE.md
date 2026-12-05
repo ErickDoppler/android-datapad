@@ -128,6 +128,23 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   matrix (east = R0·v0+R1·v1+R2·v2, north = R3·v0+R4·v1+R5·v2): the displayed top
   edge flat, −Z upright, the mount's forward when mounted. No
   `remapCoordinateSystem`; `ScreenAxes.remapUpright` is no longer used by it.
+- **Typing goes through the desktop, never a widget.** A tool calls
+  `ctx.showKeyboard()` and receives `onText` / `onKey`; `DesktopView` owns the one
+  `InputConnection` (visible-password text, so no IME composes or corrects) and
+  turns soft and hardware keys alike into those calls. One area holds the
+  keyboard at a time; the menu, Draw Split and Back take it away
+  (`onKeyboardClosed`). The activity is `adjustNothing`, so the grid never
+  resizes: a text tool keeps its cursor above `ctx.keyboardTop` (known on
+  Android 11+ only). Tools that take taps (keypad, notepad, serial) set
+  `desktopTaps = false`.
+- **WEATHER is the only tool that uses the Internet**, and only to the source
+  the user picked (plus Open-Meteo's geocoder for a typed place). Positions go
+  out rounded to two decimals. Parsers are pure and tested on recorded answers
+  (`weather/Weather.kt`); a new source is one enum entry.
+- **USB serial has no library**: `usb/UsbSerial.kt` drives CH34x, CP210x,
+  FTDI, PL2303 (HX) and CDC-ACM directly; the divisor maths is unit-tested
+  against datasheet values. A bulkTransfer of -1 is a timeout, not a failure;
+  unplugging is learnt from the DETACHED broadcast.
 - **SYSTEM never guesses**: whole-device CPU load comes from `/proc/stat`,
   closed to apps since Android 8, and shows LOAD N/A where it is closed.
 - **Every chrome colour derives from `desk/Theme`** (main, background, frame,
@@ -156,7 +173,8 @@ Prefs             process-level flags (userQuit, battery asked, screen turn)
 desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop,
                   Theme (pure, tested)
 ui/               Look (paints, recoloured from Theme), ContextMenu, SplitEditor,
-                  Panel + SettingsPanel (desktop colours), SplashScreen (launch / HELP)
+                  Panel + SettingsPanel (desktop colours), SplashScreen (launch / HELP),
+                  Form (labelled choice rows for tool panels)
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), Mount (pure, tested),
                   SharedSource (pure, tested), SensorHub (one listener per sensor, fastest rate wins),
                   GpsSource (one location + satellite listener)
@@ -169,7 +187,12 @@ gauge/            GaugeTool (text / graph / icon views), History (pure, tested),
 tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool, GpsTool, GForceTool,
                   ClockTool (+ ClockFaces, pure), ForecastTool (+ Zambretti, pure), MagnetTool,
                   SystemTool, CompassTool (+ Heading, pure), LevelTool (+ Tilt, pure),
-                  MicTool (base) + SpectrumTool, WaterfallTool, ZoodaTool
+                  MicTool (base) + SpectrumTool, WaterfallTool, ZoodaTool, SensorsTool,
+                  WifiTool + BluetoothTool (ScanList, RadioMath pure), NotepadTool, KeypadTool,
+                  WeatherTool, SerialTool
+text/             TextBuffer (notepad), TermBuffer (serial screen): pure, tested
+weather/          WeatherSource (URLs + parsers, pure, tested), WeatherIcon
+usb/              UsbSerial: the five USB-to-TTL chip drivers
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 docs/VISION.md    the design, decisions, Phase 1 order

@@ -172,6 +172,8 @@ class SplashScreen(
                 Row("DOUBLE TAP", "stop / go the area's tool"),
                 Row("TRIPLE TAP", "halt / wake it (stops ZOODA)"),
                 Row("RED X, TAP TWICE", "delete the area"),
+                Row("TAP NOTEPAD / SERIAL", "type; BACK hides the keys"),
+                Row("KEYPAD, NOTEPAD, SERIAL", "taps are theirs: STOP in the menu"),
             )),
             Section("DRAW SPLIT", listOf(
                 Row("TAP / DRAG CELLS", "draw the new area"),
