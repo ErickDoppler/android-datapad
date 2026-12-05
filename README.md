@@ -128,7 +128,15 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
 - **SETTINGS** in any area's menu sets the desktop's main colour,
   background, frame colour and frame brightness, with quick picks and
   hue / saturation / brightness sliders; every other colour follows from
-  these. **DEFAULTS** puts them back.
+  these. **DEFAULTS** puts them back. That is its COLOURS tab; the
+  **SCREENSAVER** tab picks MATRIX (code rain), BLACK WALL (an endless wall of
+  glowing pixels running off to the horizon) or BLACK HOLE (a turning disk,
+  its far side bent over the shadow by light traced through curved space),
+  after 1 to 30 minutes without a touch or a key, with or without a drifting
+  clock. **KEEP SCREEN ON** holds the screen on while the datapad is in front
+  (always, or while charging), since the system would otherwise switch it off
+  first. **PREVIEW** shows it now. Any touch or key closes it, and does
+  nothing else; the tools keep running underneath.
 - **Hold when...** picks what puts a tool to sleep on its own: face down and
   still, battery under 25 %, screen off; and whether a power cut stops it.
   Tools run in the service, so they keep going with the desktop closed.

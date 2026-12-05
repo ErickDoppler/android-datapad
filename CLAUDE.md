@@ -169,6 +169,18 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   recolours the same `Paint` objects; never cache a colour from `Look` in a
   tool, read the paint when drawing. A file without `"theme"` reads as the
   defaults.
+- **The screensaver is a layer, not an activity.** `DesktopActivity` runs the
+  idle timer from its own touch and key dispatch, plus `DesktopView.onUserActivity`
+  for soft-keyboard typing, which never passes the activity. While a saver
+  shows, the desktop is INVISIBLE, so tool redraws cost nothing; the touch or
+  key that closes it is swallowed to its UP. Settings live in `desktop.json` as
+  `"saver"`; KEEP SCREEN ON is `FLAG_KEEP_SCREEN_ON`, never a wake lock.
+- **A screensaver frame costs the RenderThread as much as the main thread**
+  (a full 1080p frame), so each saver sets `frameMs` as low as its motion
+  allows: MATRIX 80 ms (it steps whole cells), WALL 66, HOLE 100. Measured on
+  the Note 3: MATRIX ~27 %, WALL ~32 %, HOLE ~22 % of a core. HOLE traces its
+  view once on a worker thread (~1.4 s at 200 px wide) and a frame only
+  indexes tables; WALL hoists every row term so a point costs no trigonometry.
 - **Zooda plays on the alarm stream** (`ToneEngine`, 48 kHz float). `ToneSynth`
   is pure and time-based, so patterns are unit-tested. Leaving RUNNING —
   double tap, **triple tap (HALT)**, the menu — stops the sound in `onState`;
@@ -190,7 +202,7 @@ Prefs             process-level flags (userQuit, battery asked, screen turn)
 desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop,
                   Theme (pure, tested)
 ui/               Look (paints, recoloured from Theme), ContextMenu, SplitEditor,
-                  Panel + SettingsPanel (desktop colours), SplashScreen (launch / HELP),
+                  Panel + SettingsPanel (COLOURS and SCREENSAVER tabs), SplashScreen (launch / HELP),
                   Form (labelled choice rows for tool panels)
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), Mount (pure, tested),
                   SharedSource (pure, tested), SensorHub (one listener per sensor, fastest rate wins),
@@ -212,5 +224,7 @@ weather/          WeatherSource (URLs + parsers, pure, tested), WeatherIcon
 usb/              UsbSerial: the five USB-to-TTL chip drivers
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
+saver/            SaverConfig (pure, tested), SaverView (the layer over the desktop, clock),
+                  MatrixSaver, WallSaver, HoleSaver + HoleLens (ray tracing, pure, tested)
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

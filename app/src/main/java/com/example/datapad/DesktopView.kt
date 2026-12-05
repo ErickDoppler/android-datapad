@@ -82,6 +82,22 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         }
     }
 
+    /** Set by the activity: PREVIEW in SETTINGS > SCREENSAVER. */
+    var onPreviewSaver: ((com.example.datapad.saver.SaverConfig.Kind) -> Unit)? = null
+
+    /**
+     * Set by the activity: typing on the soft keyboard, which reaches this view
+     * through its InputConnection and never passes the activity's dispatch, so
+     * the screensaver would start under someone typing.
+     */
+    var onUserActivity: (() -> Unit)? = null
+
+    private fun systemScreenTimeoutMs(): Int = try {
+        android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, -1)
+    } catch (e: Exception) {
+        -1
+    }
+
     private var shownSource: Layout? = null
     private var shownTheme: Theme? = null
 
@@ -723,7 +739,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             item.id == "settings" -> {
                 leaveMode()
-                showPanel(-1, SettingsPanel(desktop))
+                showPanel(-1, SettingsPanel(desktop, { onPreviewSaver?.invoke(it) }, ::systemScreenTimeoutMs))
             }
             item.id == "help" -> {
                 leaveMode()
@@ -977,6 +993,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     }
 
     private fun typeText(text: CharSequence) {
+        onUserActivity?.invoke()
         val tool = runtime.tool(keyArea) ?: return
         val run = StringBuilder()
         for (ch in text) {
@@ -990,7 +1007,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         if (run.isNotEmpty()) tool.onText(run.toString())
     }
 
-    private fun editKey(code: Int, ctrl: Boolean): Boolean = runtime.tool(keyArea)?.onKey(code, ctrl) == true
+    private fun editKey(code: Int, ctrl: Boolean): Boolean {
+        onUserActivity?.invoke()
+        return runtime.tool(keyArea)?.onKey(code, ctrl) == true
+    }
 
     /** A key from a hardware keyboard or the soft one. True if it went to the tool. */
     private fun keyDown(e: KeyEvent): Boolean {

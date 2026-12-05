@@ -8,6 +8,11 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import com.example.datapad.saver.SaverConfig
+import com.example.datapad.saver.SaverView
 import com.example.datapad.sensors.DisplayRotation
 import android.net.Uri
 import android.os.Build
@@ -43,7 +48,14 @@ class DesktopActivity : Activity() {
             true
         }
         desktop = DesktopView(this, application as DatapadApp)
-        setContentView(desktop)
+        saverView = SaverView(this)
+        setContentView(android.widget.FrameLayout(this).apply {
+            addView(desktop)
+            addView(saverView)
+        })
+        desktop.onPreviewSaver = { showSaver(it) }
+        desktop.onUserActivity = { poke() }
+        app.desktop.addListener(saverChanged)
         // A fresh launch shows what every gesture and button does, unless the user turned it off.
         if (savedInstanceState == null && prefs.showSplash) desktop.showSplash()
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -68,6 +80,108 @@ class DesktopActivity : Activity() {
         super.onResume()
         // A permission may have been granted or revoked in Settings meanwhile.
         (application as DatapadApp).runtime.permissionsChanged()
+        // BATTERY_CHANGED is sticky: registering hands back the current state at once.
+        registerReceiver(powerReceiver, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { readPlugged(it) }
+        resumed = true
+        applyKeepOn()
+        poke()
+    }
+
+    override fun onPause() {
+        resumed = false
+        handler.removeCallbacks(idle)
+        try { unregisterReceiver(powerReceiver) } catch (_: Exception) {}
+        super.onPause()
+    }
+
+    // ------------------------------------------------------------ screensaver
+    //
+    // The idle timer restarts on every touch and key the activity sees, and on
+    // soft-keyboard typing (which the desktop reports). While the screensaver
+    // shows, the desktop is INVISIBLE, so tool redraws cost nothing, and the
+    // touch or key that ends it is swallowed whole: it does nothing else.
+
+    private lateinit var saverView: SaverView
+    private var resumed = false
+    private var plugged = false
+    private var swallowTouch = false
+    private val swallowKeys = HashSet<Int>()
+
+    private val idle = Runnable {
+        val c = (application as DatapadApp).desktop.saver
+        if (resumed && c.kind != SaverConfig.Kind.OFF) showSaver(c.kind)
+    }
+
+    private val saverChanged: () -> Unit = {
+        applyKeepOn()
+        if (!saverView.showing) poke()
+    }
+
+    private val powerReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            readPlugged(i)
+            applyKeepOn()
+        }
+    }
+
+    private fun readPlugged(i: Intent) {
+        plugged = i.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+    }
+
+    private fun applyKeepOn() {
+        val on = (application as DatapadApp).desktop.saver.keepScreenOn(plugged)
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** The user did something: start the wait again. */
+    private fun poke() {
+        handler.removeCallbacks(idle)
+        val c = (application as DatapadApp).desktop.saver
+        if (resumed && c.kind != SaverConfig.Kind.OFF && !saverView.showing) handler.postDelayed(idle, c.waitMs)
+    }
+
+    private fun showSaver(kind: SaverConfig.Kind) {
+        val app = application as DatapadApp
+        handler.removeCallbacks(idle)
+        saverView.start(kind, app.desktop.theme, app.desktop.saver.clock)
+        if (saverView.showing) desktop.visibility = View.INVISIBLE
+        Log.i(TAG, "screensaver ${kind.id}")
+    }
+
+    private fun hideSaver() {
+        saverView.stop()
+        desktop.visibility = View.VISIBLE
+        poke()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (saverView.showing && ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            hideSaver()
+            swallowTouch = true
+        }
+        if (swallowTouch) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowTouch = false
+            return true
+        }
+        poke()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (saverView.showing) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                hideSaver()
+                swallowKeys += event.keyCode
+            }
+            return true
+        }
+        if (event.keyCode in swallowKeys) {
+            if (event.action == KeyEvent.ACTION_UP) swallowKeys -= event.keyCode
+            return true
+        }
+        poke()
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -76,6 +190,8 @@ class DesktopActivity : Activity() {
     }
 
     override fun onDestroy() {
+        (application as DatapadApp).desktop.removeListener(saverChanged)
+        handler.removeCallbacks(idle)
         if (current?.get() === this) {
             current = null
             (application as DatapadApp).runtime.askPermissions = null

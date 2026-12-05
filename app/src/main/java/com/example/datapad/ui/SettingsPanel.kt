@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Theme
+import com.example.datapad.saver.SaverConfig
 import com.example.datapad.tool.ToolStyle
 import com.example.datapad.tool.TouchKind
 import java.util.Locale
@@ -12,15 +13,25 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * SETTINGS: the desktop's colours. Main colour, background colour and frame
- * colour each have a row of quick picks and hue / saturation / brightness
- * sliders; frame brightness has one slider. Changes show at once while a
- * slider moves and are saved when it is let go.
+ * SETTINGS, in tabs.
  *
- * Each colour is edited as HSV held here, not re-derived from the stored RGB
- * on every move, so dragging saturation to 0 and back does not lose the hue.
+ * COLOURS: main colour, background colour and frame colour each have a row of
+ * quick picks and hue / saturation / brightness sliders; frame brightness has
+ * one slider. Changes show at once while a slider moves and are saved when it
+ * is let go. Each colour is edited as HSV held here, not re-derived from the
+ * stored RGB on every move, so dragging saturation to 0 and back does not lose
+ * the hue.
+ *
+ * SCREENSAVER: which one, after how long, the clock over it, whether the
+ * screen is held on so it gets to start, and PREVIEW.
  */
-class SettingsPanel(private val desktop: Desktop) : Panel {
+class SettingsPanel(
+    private val desktop: Desktop,
+    /** Shows a screensaver now (PREVIEW). */
+    private val preview: (SaverConfig.Kind) -> Unit,
+    /** The system's screen-off timeout in ms, or a negative number when unknown. */
+    private val systemTimeoutMs: () -> Int,
+) : Panel {
 
     override val title = "SETTINGS"
 
@@ -36,6 +47,97 @@ class SettingsPanel(private val desktop: Desktop) : Panel {
 
     init {
         reload()
+    }
+
+    // ------------------------------------------------------------------ tabs
+
+    private val tabBoxes = Array(TABS.size) { RectF() }
+    private val form = Form()
+
+    override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
+        val pad = s.text.textSize * 0.8f
+        val h = s.text.fontSpacing * 1.6f
+        var x = r.left + pad
+        for ((i, name) in TABS.withIndex()) {
+            val w = s.text.measureText(name) + pad * 2
+            val b = tabBoxes[i]
+            b.set(x, r.top + pad * 0.6f, x + w, r.top + pad * 0.6f + h)
+            if (i == tab) c.drawRect(b, s.fill.let { tabFill.apply { set(it); alpha = 60 } })
+            c.drawRect(b, s.line)
+            c.drawText(name, b.centerX() - s.text.measureText(name) / 2, b.centerY() - (s.text.ascent() + s.text.descent()) / 2,
+                if (i == tab) s.text else s.dim)
+            x += w + pad * 0.5f
+        }
+        val bottom = tabBoxes[0].bottom
+        c.drawLine(r.left, bottom, r.right, bottom, s.line)
+        content.set(r.left, bottom, r.right, r.bottom)
+        c.save()
+        c.clipRect(content)
+        if (tab == 0) drawColours(c, content, s) else drawSaver(c, content, s)
+        c.restore()
+    }
+
+    private val tabFill = Paint()
+    private val content = RectF()
+
+    override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
+        if (kind == TouchKind.TAP) {
+            val hit = tabBoxes.indexOfFirst { it.contains(x, y) }
+            if (hit >= 0) {
+                tab = hit
+                dragging = null
+                return true
+            }
+        }
+        if (!content.contains(x, y) && kind != TouchKind.DRAG && kind != TouchKind.DRAG_END) return false
+        return if (tab == 0) touchColours(kind, x, y) else (kind == TouchKind.TAP && form.tap(x, y))
+    }
+
+    // ----------------------------------------------------------- screensaver
+
+    private fun drawSaver(c: Canvas, r: RectF, s: ToolStyle) {
+        val cfg = desktop.saver
+        form.begin(RectF(r.left + s.text.textSize * 0.3f, r.top + s.text.textSize * 0.3f, r.right - s.text.textSize * 0.3f, r.bottom), s)
+        val labels = listOf("SCREENSAVER", "START AFTER", "CLOCK", "KEEP SCREEN ON")
+        val w = labels.maxOf { it.length }
+        fun l(i: Int) = labels[i].padEnd(w)
+        val kinds = SaverConfig.Kind.values()
+        form.choices(c, s, l(0), kinds.map { it.label }, cfg.kind.ordinal) { desktop.setSaver(cfg.copy(kind = kinds[it])) }
+        form.choices(c, s, l(1), SaverConfig.WAITS.map { "$it MIN" }, SaverConfig.WAITS.indexOf(cfg.waitMin)) {
+            desktop.setSaver(cfg.copy(waitMin = SaverConfig.WAITS[it]))
+        }
+        form.choices(c, s, l(2), listOf("HIDE", "SHOW"), if (cfg.clock) 1 else 0) { desktop.setSaver(cfg.copy(clock = it == 1)) }
+        val keeps = SaverConfig.KeepOn.values()
+        form.choices(c, s, l(3), keeps.map { it.label }, cfg.keepOn.ordinal) { desktop.setSaver(cfg.copy(keepOn = keeps[it])) }
+        if (cfg.kind != SaverConfig.Kind.OFF) {
+            form.wideButton(c, s, "PREVIEW ${cfg.kind.label}", false) { preview(cfg.kind) }
+        }
+        form.y += s.text.textSize * 0.4f
+        for (note in notes(cfg)) form.text(c, note, s.dim)
+    }
+
+    /** What the choices mean together, in plain words. */
+    private fun notes(cfg: SaverConfig): List<String> {
+        if (cfg.kind == SaverConfig.Kind.OFF) return listOf("NO SCREENSAVER: THE SCREEN SLEEPS WHEN THE SYSTEM SAYS.")
+        val out = ArrayList<String>()
+        out += "STARTS AFTER ${cfg.waitMin} MIN WITHOUT A TOUCH OR A KEY."
+        out += "ANY TOUCH OR KEY CLOSES IT. THE TOOLS KEEP RUNNING."
+        val sys = systemTimeoutMs()
+        val sysText = when {
+            sys < 0 -> null
+            sys < 60_000 -> "${sys / 1000} S"
+            else -> "${sys / 60_000} MIN"
+        }
+        if (sysText != null && sys < cfg.waitMs) {
+            when (cfg.keepOn) {
+                SaverConfig.KeepOn.NO -> out += "THE SYSTEM SWITCHES THE SCREEN OFF AFTER $sysText: SOONER."
+                SaverConfig.KeepOn.CHARGING -> out += "ON BATTERY THE SYSTEM SWITCHES THE SCREEN OFF FIRST ($sysText)."
+                SaverConfig.KeepOn.ALWAYS -> {}
+            }
+        }
+        if (cfg.keepOn != SaverConfig.KeepOn.NO) out += "THE SCREEN STAYS ON WHILE THE DATAPAD IS IN FRONT" +
+            (if (cfg.keepOn == SaverConfig.KeepOn.CHARGING) " AND CHARGING." else ".")
+        return out
     }
 
     private fun reload() {
@@ -69,7 +171,7 @@ class SettingsPanel(private val desktop: Desktop) : Panel {
         desktop.setTheme(b.with(desktop.theme, Theme.hsv(b.hsv[0], b.hsv[1], b.hsv[2])), save)
     }
 
-    override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
+    private fun touchColours(kind: TouchKind, x: Float, y: Float): Boolean {
         when (kind) {
             TouchKind.TAP -> {
                 swatches.firstOrNull { it.box.contains(x, y) }?.let { sw ->
@@ -109,7 +211,7 @@ class SettingsPanel(private val desktop: Desktop) : Panel {
     private val swatchPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val thick = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
+    private fun drawColours(c: Canvas, r: RectF, s: ToolStyle) {
         thick.set(s.fill)
         thick.style = Paint.Style.STROKE
         thick.strokeWidth = max(3f, s.text.textSize * 0.18f)
@@ -238,5 +340,15 @@ class SettingsPanel(private val desktop: Desktop) : Panel {
         val x = track.left + track.width() * value(sl).coerceIn(0f, 1f)
         if (!(sl.block >= 0 && sl.channel == 0)) c.drawLine(track.left, cy, x, cy, thick)
         c.drawCircle(x, cy, track.height() * 0.45f, s.fill)
+    }
+
+    /** The open tab; the panel reopens on the one last used. */
+    private var tab: Int
+        get() = lastTab
+        set(v) { lastTab = v }
+
+    private companion object {
+        val TABS = arrayOf("COLOURS", "SCREENSAVER")
+        var lastTab = 0
     }
 }

@@ -2,6 +2,7 @@ package com.example.datapad.desk
 
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.datapad.saver.SaverConfig
 
 /** Everything Save All writes: the global symbol size, the layout as last edited, the colours. */
 data class DesktopState(
@@ -10,6 +11,8 @@ data class DesktopState(
     val layout: Layout? = null,
     /** Colours chosen in SETTINGS. */
     val theme: Theme = Theme(),
+    /** The screensaver chosen in SETTINGS. */
+    val saver: SaverConfig = SaverConfig(),
 ) {
     companion object {
         const val DEFAULT_SYMBOL_SP = 14f
@@ -32,6 +35,7 @@ object DesktopJson {
         o.put("symbolSp", state.symbolSp.toDouble())
         state.layout?.let { o.put("layout", writeLayout(it)) }
         o.put("theme", state.theme.toJson())
+        o.put("saver", state.saver.toJson())
         return o.toString(1)
     }
 
@@ -50,6 +54,7 @@ object DesktopJson {
                 else -> DesktopState(
                     sp.coerceIn(DesktopState.MIN_SYMBOL_SP, DesktopState.MAX_SYMBOL_SP), layout,
                     Theme.fromJson(o.optJSONObject("theme")),
+                    SaverConfig.fromJson(o.optJSONObject("saver")),
                 )
             }
         }

@@ -1,5 +1,7 @@
 package com.example.datapad.desk
 
+import com.example.datapad.saver.SaverConfig
+
 /**
  * The desktop as the user last edited it, and its persistence. One per
  * process (held by DatapadApp). Main thread only.
@@ -25,6 +27,15 @@ class Desktop(private val store: DesktopStore) {
         if (t == state.theme && !save) return
         state = state.copy(theme = t)
         if (save) store.saveLive(state)
+        listeners.toList().forEach { it() }
+    }
+
+    val saver: SaverConfig get() = state.saver
+
+    fun setSaver(c: SaverConfig) {
+        if (c == state.saver) return
+        state = state.copy(saver = c)
+        store.saveLive(state)
         listeners.toList().forEach { it() }
     }
 
