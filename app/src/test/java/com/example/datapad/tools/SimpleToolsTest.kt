@@ -90,6 +90,46 @@ class SimpleToolsTest {
         assertEquals(listOf("x", "-- N --", "y", "-- N --", ""), t.lines())
     }
 
+    // ------------------------------------------------------------- Telemetry
+
+    @Test
+    fun telemetryConfigRoundTripsAndDefaults() {
+        val c = Telemetry.Config(rateMs = 2000, details = false, others = false,
+            formats = mapOf(1 to Telemetry.Format.GRAPH, 5 to Telemetry.Format.OFF))
+        assertEquals(c, Telemetry.Config.parse(c.toJson()))
+        assertEquals(Telemetry.Format.NUMBERS, c.format(4)) // not chosen: as SENSORS always was
+        assertEquals(Telemetry.Config(), Telemetry.Config.parse("{}"))
+        assertEquals(Telemetry.Config(), Telemetry.Config.parse("not json"))
+        // An unknown rate or format falls back instead of failing.
+        val odd = Telemetry.Config.parse("""{"rateMs":123,"formats":{"1":"PIE","x":"BARS","2":"BARS"}}""")
+        assertEquals(Telemetry.DEFAULT_RATE_MS, odd.rateMs)
+        assertEquals(mapOf(2 to Telemetry.Format.BARS), odd.formats)
+        assertEquals("0.2 S", Telemetry.rateLabel(200))
+        assertEquals("5 S", Telemetry.rateLabel(5000))
+    }
+
+    @Test
+    fun telemetrySpans() {
+        val signed = Telemetry.Scale.SIGNED
+        val zero = Telemetry.Scale.ZERO
+        val fit = Telemetry.Scale.FIT
+        fun span(lo: Float, hi: Float, scale: Telemetry.Scale, floor: Float) = Telemetry.span(lo, hi, scale, floor).toList()
+        assertEquals(listOf(-9.8f, 9.8f), span(-2f, 9.8f, signed, 0.1f)) // a vector: centred on zero
+        assertEquals(listOf(-31f, 31f), span(-31f, -7f, signed, 0.1f)) // all axes negative: still about zero
+        assertEquals(listOf(-0.5f, 0.5f), span(0.01f, 0.02f, signed, 1f)) // noise is not blown up
+        assertEquals(listOf(0f, 300f), span(120f, 300f, zero, 1f)) // light: from zero
+        assertEquals(listOf(0f, 1f), span(0f, 0f, zero, 1f))
+        assertEquals(listOf(990f, 1010f), span(990f, 1010f, fit, 1f)) // pressure: what was seen
+        assertEquals(listOf(999.5f, 1000.5f), span(1000f, 1000f, fit, 1f)) // never narrower than the floor
+        assertEquals(Telemetry.Scale.SIGNED, Telemetry.scale(android.hardware.Sensor.TYPE_ACCELEROMETER, 3))
+        assertEquals(Telemetry.Scale.ZERO, Telemetry.scale(android.hardware.Sensor.TYPE_LIGHT, 1))
+        assertEquals(Telemetry.Scale.FIT, Telemetry.scale(android.hardware.Sensor.TYPE_PRESSURE, 1))
+        assertEquals(listOf(-11f, 11f), Telemetry.headroom(floatArrayOf(-10f, 10f), 0.05f).toList())
+        assertEquals(listOf(0f, 110f), Telemetry.headroom(floatArrayOf(0f, 100f), 0.1f).toList())
+        assertEquals(0.5f, Telemetry.fraction(0f, floatArrayOf(-1f, 1f)), 1e-6f)
+        assertEquals(1f, Telemetry.fraction(5f, floatArrayOf(-1f, 1f)), 1e-6f)
+    }
+
     // ------------------------------------------------------------- RadioMath
 
     @Test

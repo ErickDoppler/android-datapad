@@ -107,13 +107,20 @@ class ToolContext(
     /**
      * Ask for the desktop to redraw this tool. Safe from any thread, and
      * throttled to [minIntervalMs] so a 200 Hz sensor does not mean 200 Hz
-     * drawing.
+     * drawing. True if the redraw was asked for, false if the throttle dropped it.
+     *
+     * A sensor tool should not call this on every reading: one that jitters below
+     * what the screen shows would redraw 30 times a second for nothing, and each
+     * frame is real work on an old phone. Redraw when a shown value has moved by a
+     * displayed step, and remember what was drawn only when this returns true, so
+     * a change the throttle dropped is drawn on the next reading.
      */
-    fun redraw(minIntervalMs: Long = 33) {
+    fun redraw(minIntervalMs: Long = 33): Boolean {
         val now = SystemClock.uptimeMillis()
-        if (now - lastRedraw < minIntervalMs) return
+        if (now - lastRedraw < minIntervalMs) return false
         lastRedraw = now
         requestRedraw()
+        return true
     }
 }
 

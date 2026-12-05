@@ -15,6 +15,7 @@ import com.example.datapad.tool.ToolState
 import com.example.datapad.tool.ToolStyle
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -93,14 +94,26 @@ class GForceTool(ctx: ToolContext) : Tool(ctx) {
                 ctx.publish("g", round2(total))
                 ctx.publish("peak", round2(peak))
                 ctx.publish("x", round2(gx)); ctx.publish("y", round2(gy)); ctx.publish("z", round2(gz))
-                ctx.redraw()
+                // Redraw only for a change that shows (0.01 g), and at most 15 times a
+                // second: the digits cannot be read faster, and the peak is caught from
+                // every reading regardless. At 30 fps for noise this cost a third of a core.
+                if (m != null) { shown[0] = lat; shown[1] = lon; shown[2] = vert } else { shown[0] = gx; shown[1] = gy; shown[2] = gz }
+                shown[3] = peak
+                var moved = false
+                for (i in shown.indices) if (!(abs(shown[i] - drawn[i]) < 0.01f)) moved = true
+                if (moved && ctx.redraw(REDRAW_MS)) shown.copyInto(drawn)
             }
             noSensor = sensor == null
         } else if (new.run != Run.RUNNING) {
             sensor?.close()
             sensor = null
+            drawn.fill(Float.NaN)
         }
     }
+
+    /** The values on screen now and at the last redraw. Sensor thread. */
+    private val shown = FloatArray(4)
+    private val drawn = FloatArray(4) { Float.NaN }
 
     override fun menuItems(): List<Pair<String, String>> = listOf(
         "reset_peak" to "RESET PEAK",
@@ -229,5 +242,6 @@ class GForceTool(ctx: ToolContext) : Tool(ctx) {
     private companion object {
         const val G = 9.81f
         const val NOTE_MS = 3000L
+        const val REDRAW_MS = 66L
     }
 }

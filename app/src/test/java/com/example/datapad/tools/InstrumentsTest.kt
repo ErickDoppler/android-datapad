@@ -47,6 +47,15 @@ class InstrumentsTest {
     }
 
     @Test
+    fun headingDifferenceCrossesNorth() {
+        assertEquals(2f, Heading.diff(359f, 1f), 1e-4f)
+        assertEquals(2f, Heading.diff(1f, 359f), 1e-4f)
+        assertEquals(180f, Heading.diff(90f, 270f), 1e-4f)
+        assertEquals(0.4f, Heading.diff(10.1f, 10.5f), 1e-4f)
+        assertEquals(180f, Heading.diff(Float.NaN, 10f), 0f) // nothing drawn yet: always redraw
+    }
+
+    @Test
     fun zambrettiFollowsPressureAndTrend() {
         assertEquals(Zambretti.Trend.STEADY, Zambretti.trendOf(1f))
         assertEquals(Zambretti.Trend.FALLING, Zambretti.trendOf(-2f))

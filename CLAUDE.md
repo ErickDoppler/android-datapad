@@ -94,6 +94,23 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
 - **GPS time is UTC + 18 leap seconds** (`GpsTool.LEAP_S`, true since 2017).
   Change it with the next leap second, if there ever is one.
 - **Effects run on time, not frame count.**
+- **Redraw for a change that shows, not for every reading.** A 50 Hz sensor
+  that redraws on each event draws 30 frames a second while the device lies
+  still, and on the Note 3 each frame is real work (text layout on the UI
+  thread, anti-aliased strokes turned into shapes on the CPU): COMPASS took
+  98% of a core, LEVEL 47%, G-FORCE 34%. Redraw when a shown value has moved by
+  a displayed step, and remember what was drawn only when `ctx.redraw()`
+  returns true (the throttle may drop it). Measured with the screen on and
+  confirmed on (the 60 s timeout puts it to sleep mid-measurement, and a
+  sleeping tablet reads near 0%), `/proc/<pid>/stat` over 30 s.
+- **A raw sensor runs as fast as anything else using it**, whatever rate is
+  asked: the system's own fusion keeps the Note 3's gyroscope at 200 Hz and
+  magnetometer at 100 Hz, and every reading reaches every listener. SENSORS
+  therefore samples raw continuous sensors (open, drop the first reading,
+  keep the second, close) and listens only to fused and on-change ones.
+- **Long lines on a graph are drawn without anti-aliasing** (1-pixel
+  hairlines): three anti-aliased 120-point graphs kept a core busy on the
+  Note 3; plain hairlines took it to a quarter.
 - **`Locale.US`** for numbers formatted as data (readings, coordinates): the
   default locale can produce Eastern Arabic digits or comma decimals.
 - Guard API-gated calls with `Build.VERSION.SDK_INT`.

@@ -66,7 +66,10 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
   - **SYSTEM** — memory in use, CPU clock and load (load where Android still
     lets an app read it), what the datapad itself costs in CPU, uptime.
   - **SENSORS** — every sensor the device declares, with maker, power and
-    rate, and live readings from the main one of each type.
+    rate, and live readings from the main one of each type. **SENSORS
+    SETTINGS** in its menu: how often to update (0.2 to 5 s), whether to show
+    the details line and the alternate sensors, and for each sensor OFF,
+    NUMBERS, BARS or GRAPH. A sensor set to OFF is not listened to at all.
   - **WI-FI** — the networks around: signal, channel, band, security, and the
     one you are on. Android shows scans only with location allowed and on:
     **ALLOW LOCATION** in its menu. **SORT** by signal, name or channel.

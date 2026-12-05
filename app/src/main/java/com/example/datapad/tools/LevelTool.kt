@@ -70,21 +70,35 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
                 }
                 val flat = Tilt.isFlat(gx, gy, gz)
                 ctx.publish("flat", if (flat) 1 else 0)
+                // The two numbers on screen, and how far each must move to show.
+                val a: Float; val b: Float; val bStep: Float
                 if (flat) {
-                    ctx.publish("x", round1(Tilt.flatX(gx, gz) - zx))
-                    ctx.publish("y", round1(Tilt.flatY(gy, gz) - zy))
+                    a = Tilt.flatX(gx, gz) - zx; b = Tilt.flatY(gy, gz) - zy; bStep = 0.1f
+                    ctx.publish("x", round1(a))
+                    ctx.publish("y", round1(b))
                 } else {
-                    ctx.publish("roll", round1(Tilt.diff(Tilt.roll(gx, gy), zr)))
-                    ctx.publish("lean", round1(Tilt.lean(gx, gy, gz)))
+                    a = Tilt.diff(Tilt.roll(gx, gy), zr); b = Tilt.lean(gx, gy, gz); bStep = 1f
+                    ctx.publish("roll", round1(a))
+                    ctx.publish("lean", round1(b))
                 }
-                ctx.redraw()
+                // Redraw only for a change that shows: at rest the reading wanders by
+                // hundredths of a degree, and redrawing for that cost half a core.
+                if ((flat != drawnFlat || !(abs(a - drawnA) < 0.1f) || !(abs(b - drawnB) < bStep)) && ctx.redraw()) {
+                    drawnFlat = flat; drawnA = a; drawnB = b
+                }
             }
             noSensor = sensor == null
         } else if (new.run != Run.RUNNING) {
             sensor?.close()
             sensor = null
+            drawnA = Float.NaN
         }
     }
+
+    /** What the last redraw showed. Sensor thread; NaN = nothing yet. */
+    private var drawnFlat = false
+    private var drawnA = Float.NaN
+    private var drawnB = Float.NaN
 
     override fun menuItems(): List<Pair<String, String>> {
         val items = arrayListOf("zero" to "ZERO HERE")

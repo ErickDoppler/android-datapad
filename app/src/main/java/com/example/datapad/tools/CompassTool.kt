@@ -118,6 +118,8 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
         leases.clear()
         haveGrav = false
         haveGeo = false
+        drawnHeading = Float.NaN
+        drawnFlags = -1
     }
 
     private fun fromAccelMag() {
@@ -158,10 +160,21 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             hx += (nx - hx) * SMOOTH
             hy += (ny - hy) * SMOOTH
         }
-        ctx.publish("heading", Math.round(heading()) % 360)
+        val h = heading()
+        ctx.publish("heading", Math.round(h) % 360)
         ctx.publish("upright", if (upright) 1 else 0)
-        ctx.redraw()
+        // Redraw only for a change that shows: a compass at rest jitters by
+        // tenths of a degree, and redrawing for that kept a core busy.
+        val flags = (if (upright) 1 else 0) or (if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) 2 else 0)
+        if ((flags != drawnFlags || Heading.diff(h, drawnHeading) >= REDRAW_DEG) && ctx.redraw()) {
+            drawnHeading = h
+            drawnFlags = flags
+        }
     }
+
+    /** What the last redraw showed. Sensor thread. */
+    private var drawnHeading = Float.NaN
+    private var drawnFlags = -1
 
     override fun menuItems(): List<Pair<String, String>> =
         listOf("mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT"))
@@ -310,6 +323,8 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     private companion object {
         const val SMOOTH = 0.1f
         const val NOTE_MS = 3000L
+        /** Half a degree: the card moves a few pixels at the rim of a full screen. */
+        const val REDRAW_DEG = 0.5f
     }
 }
 
@@ -324,5 +339,12 @@ object Heading {
     fun cardinal(deg: Float): String {
         val d = ((deg % 360f) + 360f) % 360f
         return POINTS[((d + 11.25f) / 22.5f).toInt() % 16]
+    }
+
+    /** The angle between two headings, 0..180, across north as well. NaN counts as far apart. */
+    fun diff(a: Float, b: Float): Float {
+        if (a.isNaN() || b.isNaN()) return 180f
+        val d = abs(a - b) % 360f
+        return if (d > 180f) 360f - d else d
     }
 }

@@ -149,7 +149,9 @@ class BluetoothTool(ctx: ToolContext) : Tool(ctx) {
         s.at = now
         s.connectable = r.isConnectable
         ctx.publish("devices", seen.size)
-        ctx.redraw(250)
+        // Once a second: devices advertise many times a second, and the list
+        // shows signal and age only to the dB and the second.
+        ctx.redraw(1000)
     }
 
     private fun forget() {
