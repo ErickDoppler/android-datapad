@@ -9,6 +9,7 @@ import com.example.datapad.tools.LightTool
 import com.example.datapad.tools.PressureTool
 import com.example.datapad.tools.SpectrumTool
 import com.example.datapad.tools.WaterfallTool
+import com.example.datapad.tools.ZoodaTool
 
 /** Every tool SELECT TOOL offers. Add a [ToolType] here and it appears there. */
 object ToolRegistry {
@@ -51,6 +52,11 @@ object ToolRegistry {
             "waterfall", "WATERFALL", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,
         ) { WaterfallTool(it) },
+        ToolType(
+            "zooda", "ZOODA", PowerClass.REALTIME,
+            // Always active: a warning that sleeps with the screen is no warning.
+            defaultTriggers = emptySet(),
+        ) { ZoodaTool(it) },
     )
 
     fun byId(id: String?): ToolType? = types.firstOrNull { it.id == id }

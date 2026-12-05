@@ -3,11 +3,13 @@ package com.example.datapad.desk
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Everything Save All writes: the global symbol size and the layout as last edited. */
+/** Everything Save All writes: the global symbol size, the layout as last edited, the colours. */
 data class DesktopState(
     val symbolSp: Float = DEFAULT_SYMBOL_SP,
     /** Null until the first grid exists: the blank desktop is made at the screen's size. */
     val layout: Layout? = null,
+    /** Colours chosen in SETTINGS. */
+    val theme: Theme = Theme(),
 ) {
     companion object {
         const val DEFAULT_SYMBOL_SP = 14f
@@ -29,6 +31,7 @@ object DesktopJson {
         o.put("format", FORMAT)
         o.put("symbolSp", state.symbolSp.toDouble())
         state.layout?.let { o.put("layout", writeLayout(it)) }
+        o.put("theme", state.theme.toJson())
         return o.toString(1)
     }
 
@@ -45,7 +48,8 @@ object DesktopJson {
                 layoutJson != null && layout == null -> null // present but broken
                 !sp.isFinite() -> null
                 else -> DesktopState(
-                    sp.coerceIn(DesktopState.MIN_SYMBOL_SP, DesktopState.MAX_SYMBOL_SP), layout
+                    sp.coerceIn(DesktopState.MIN_SYMBOL_SP, DesktopState.MAX_SYMBOL_SP), layout,
+                    Theme.fromJson(o.optJSONObject("theme")),
                 )
             }
         }

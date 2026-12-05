@@ -37,6 +37,9 @@ class Runtime(
     /** The desktop window, while open, asks the user for permissions through this. */
     var askPermissions: ((Array<String>) -> Boolean)? = null
 
+    /** Set by the desktop view while it is shown: opens an area's tool panel. */
+    var openPanel: ((Int) -> Boolean)? = null
+
     /** The user answered a permission request: every tool re-checks. */
     fun permissionsChanged() {
         for (inst in instances.values.toList()) {
@@ -100,6 +103,7 @@ class Runtime(
                 id, app, bus, sensors, a.config, ::requestRedraw,
                 storeConfig = { json -> storeConfig(id, json) },
                 permissionAsker = { perms -> askPermissions?.invoke(perms) ?: false },
+                panelOpener = { openPanel?.invoke(id) ?: false },
             )
             val tool = try {
                 type.create(ctx)

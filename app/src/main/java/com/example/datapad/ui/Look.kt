@@ -5,14 +5,19 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.TypedValue
+import com.example.datapad.desk.Theme
 
 /**
- * Colours and paints of the desktop chrome. "Add coolness" will make these
- * user-configurable; until then this is the one place they live.
+ * Paints of the desktop chrome. Sizes are fixed here; colours all come from
+ * the user's [Theme] through [apply], which recolours these same Paint
+ * objects so everything holding one follows.
  */
 class Look(private val res: Resources) {
 
-    val accent = Color.rgb(0x00, 0xE5, 0xFF)
+    var accent = Theme.DEFAULT_MAIN
+        private set
+    var background = Theme.DEFAULT_BACKGROUND
+        private set
     val danger = Color.rgb(0xFF, 0x2A, 0x6D)
 
     fun dp(v: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, res.displayMetrics)
@@ -81,5 +86,30 @@ class Look(private val res: Resources) {
         color = danger
         strokeWidth = dp(2.5f)
         strokeCap = Paint.Cap.ROUND
+    }
+
+    init {
+        apply(Theme())
+    }
+
+    /** Recolours every paint from [t]. Sizes and styles are untouched. */
+    fun apply(t: Theme) {
+        accent = t.main
+        background = t.background
+        frame.color = t.frameLine
+        targetFill.color = Theme.withAlpha(t.main, 28)
+        targetLine.color = t.main
+        ring.color = t.main
+        ringFaint.color = Theme.withAlpha(t.main, 70)
+        gridBase.color = t.gridBase
+        gridBrush.color = t.gridBrush
+        drawnCell.color = Theme.withAlpha(t.main, 120)
+        outsideShade.color = Theme.withAlpha(t.background, 150)
+        panel.color = Theme.withAlpha(t.panel, 235)
+        panelLine.color = t.main
+        pressed.color = Theme.withAlpha(t.main, 70)
+        text.color = t.main
+        textDim.color = t.dim
+        textSmall.color = t.main
     }
 }

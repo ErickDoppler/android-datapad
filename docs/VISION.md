@@ -270,6 +270,11 @@ Each step ends installable and runnable on a device with no sensors.
 5. ✅ (2026-12-05, Note 3: battery, barometer, GPS search; its humidity sensor is silent) **Timer gauges** — battery, pressure, humidity, GPS, each text / graph / icon,
    "no sensor" when absent.
 6. ✅ (2026-12-05, Note 3: 1 kHz tone from its own speaker found at 1.00k; mic stays live with the desktop closed) **Mic analysis** — spectrum and waterfall, log axis, dB, shared stream.
+   Ahead of order (2026-12-05, Note 3): **Zooda** — nine tone patterns with
+   per-pattern sliders in a settings panel, speaker calibration (found 3.2 kHz
+   on the Note 3), G-hit trigger, triple tap halts it; and **SETTINGS** —
+   main, background and frame colour and frame brightness, the first piece of
+   step 8.
 7. **Media** — player + playlist areas linked over the bus; built-in codecs
    first, tracker and wide-format support as a follow-up.
 8. **Add coolness** — scan lines, frames, tones, colours, background images,

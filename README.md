@@ -24,7 +24,7 @@ requests are welcome; merging into `main` needs the owner's approval.
 ## Status
 
 Phase 1, steps 1–6: the shell, the desktop, the tool runtime, the gauges and
-the microphone analysers.
+the microphone analysers; ahead of the plan, Zooda and the desktop colours.
 
 - **Hold 2 s** anywhere, then **swipe out of the ring** to open the menu (lift
   inside the ring to cancel).
@@ -56,11 +56,25 @@ the microphone analysers.
     spectrum and waterfall areas share one microphone, which is open only
     while one of them runs. Both ask for the microphone only when you choose
     ALLOW MIC in their menu.
+  - **ZOODA** — a loud tone generator, drawn as an icon. Its menu holds
+    **ZOODA SETTINGS** (pattern, volume, time limit, trigger), **CALIBRATION**
+    and **FIRE**. Patterns: single, double and triple tone, tone switch,
+    Shepard tone, chirp, cricket, frequency sweep and LRAD warble, each with
+    its own sliders. **CALIBRATION** sweeps 300 Hz – 4 kHz and listens with
+    the microphone for the speaker's loudest frequency; **APPLY** tunes every
+    pattern to it. The trigger is MANUAL or **G-HIT** (a shock above a set g
+    while the area runs). **Triple tap** the area (HALT) to stop it firing;
+    STOP in its menu or the time limit does too. It plays on the alarm
+    stream, and by default no automatic hold trigger puts it to sleep.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.
 - **Double tap** an area to stop or start its tool, **triple tap** to halt or
   wake it; the menu has the same as STOP/GO and HALT/WAKE.
+- **SETTINGS** in any area's menu sets the desktop's main colour,
+  background, frame colour and frame brightness, with quick picks and
+  hue / saturation / brightness sliders; every other colour follows from
+  these. **DEFAULTS** puts them back.
 - **Hold when...** picks what puts a tool to sleep on its own: face down and
   still, battery under 25 %, screen off; and whether a power cut stops it.
   Tools run in the service, so they keep going with the desktop closed.

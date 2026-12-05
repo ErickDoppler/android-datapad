@@ -18,13 +18,17 @@ import com.example.datapad.desk.Area
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Layout
 import com.example.datapad.desk.Power
+import com.example.datapad.desk.Theme
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tool.Run
 import com.example.datapad.tool.Runtime
 import com.example.datapad.tool.ToolRegistry
 import com.example.datapad.tool.ToolStyle
+import com.example.datapad.tool.TouchKind
 import com.example.datapad.ui.ContextMenu
 import com.example.datapad.ui.Look
+import com.example.datapad.ui.Panel
+import com.example.datapad.ui.SettingsPanel
 import com.example.datapad.ui.SplitEditor
 import java.util.Locale
 import kotlin.math.abs
@@ -47,7 +51,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
-    private enum class Mode { DESK, MENU, SPLIT }
+    private enum class Mode { DESK, MENU, SPLIT, PANEL }
 
     private val desktop: Desktop = app.desktop
     private val runtime: Runtime = app.runtime
@@ -55,21 +59,48 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     /** Picks up changes made elsewhere: a power cut stopping a tool, Load All. */
     private val desktopChanged: () -> Unit = {
+        applyTheme()
         layout?.let { l ->
-            setLayout(desktop.layoutFor(l.cols, l.rows))
+            // A theme change (60 a second while a colour slider moves) leaves the layout alone.
+            if (desktop.layout !== shownSource) {
+                shownSource = desktop.layout
+                setLayout(desktop.layoutFor(l.cols, l.rows))
+            }
             if (mode == Mode.MENU && layout?.area(menu.areaId) == null) leaveMode()
+            if (mode == Mode.PANEL && panelArea >= 0 && runtime.tool(panelArea) == null) leaveMode()
         }
+    }
+
+    private var shownSource: Layout? = null
+    private var shownTheme: Theme? = null
+
+    /** Recolours the chrome and every tool's paints after SETTINGS changed the theme. */
+    private fun applyTheme() {
+        val t = desktop.theme
+        if (t == shownTheme) return
+        shownTheme = t
+        look.apply(t)
+        panelSolid.color = t.panel
+        styles.clear() // tools pick up new paints on their next draw
+        setBackgroundColor(t.background)
+        invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         desktop.addListener(desktopChanged)
+        applyTheme()
         runtime.onRedraw = { invalidate() }
+        runtime.openPanel = { id ->
+            post { openPanel(id) } // after the menu that asked has closed
+            true
+        }
     }
 
     override fun onDetachedFromWindow() {
         desktop.removeListener(desktopChanged)
         runtime.onRedraw = null
+        runtime.openPanel = null
         removeCallbacks(tapDecide)
         super.onDetachedFromWindow()
     }
@@ -292,7 +323,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 applySplit()
             }
-            Mode.MENU -> hold = null
+            Mode.MENU, Mode.PANEL -> hold = null
         }
     }
 
@@ -311,6 +342,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             Mode.DESK -> touchDesk(e)
             Mode.MENU -> touchMenu(e)
             Mode.SPLIT -> touchSplit(e)
+            Mode.PANEL -> touchPanel(e)
         }
         return true
     }
@@ -326,22 +358,38 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 cancelHold()
             }
             MotionEvent.ACTION_MOVE -> {
+                if (dragArea >= 0) {
+                    runtime.tool(dragArea)?.onTouch(TouchKind.DRAG, e.x, e.y)
+                    return
+                }
                 val h = hold ?: return
                 val d = hypot(e.x - h.x, e.y - h.y)
                 if (!h.armed && d > holdSlop) {
                     Log.d(TAG, "hold cancelled: moved ${d.toInt()} px after " +
                         "${SystemClock.uptimeMillis() - h.t0} ms")
-                    cancelHold() // a swipe, not a hold: later it goes to the tool
+                    cancelHold() // a swipe, not a hold: it goes to the tool if the tool wants it
+                    val a = areaAt(h.x, h.y)
+                    val t = runtime.tool(a)
+                    if (t != null && t.onTouch(TouchKind.DRAG_START, h.x, h.y)) {
+                        dragArea = a
+                        t.onTouch(TouchKind.DRAG, e.x, e.y)
+                    }
                 } else if (h.armed && d > ringR) {
                     hold = null
                     openMenu(areaAt(h.x, h.y), e.x, e.y)
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (dragArea >= 0) {
+                    runtime.tool(dragArea)?.onTouch(TouchKind.DRAG_END, e.x, e.y)
+                    dragArea = -1
+                    cancelHold()
+                    return
+                }
                 hold?.let {
                     val held = SystemClock.uptimeMillis() - it.t0
                     if (e.actionMasked == MotionEvent.ACTION_UP && !it.armed && held < TAP_MS) {
-                        onTap(areaAt(it.x, it.y))
+                        onTap(areaAt(it.x, it.y), it.x, it.y)
                     } else {
                         Log.d(TAG, "hold released after $held ms" + if (it.armed) " inside the ring" else "")
                     }
@@ -361,9 +409,15 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         tapCount = 0
     }
 
-    private fun onTap(areaId: Int) {
+    /** The area a drag is being handed to, or -1. */
+    private var dragArea = -1
+
+    private fun onTap(areaId: Int, x: Float, y: Float) {
         val type = runtime.type(areaId) ?: return
-        if (!type.desktopTaps) return
+        if (!type.desktopTaps) {
+            runtime.tool(areaId)?.onTouch(TouchKind.TAP, x, y)
+            return
+        }
         val now = SystemClock.uptimeMillis()
         if (areaId != tapArea || now - tapLast > TAP_GAP_MS) tapCount = 0
         tapArea = areaId
@@ -580,7 +634,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             items += ContextMenu.Item("triggers", "HOLD WHEN...")
         }
         items += ContextMenu.Item("cool", "ADD COOLNESS", false)
-        items += ContextMenu.Item("settings", "SETTINGS", false)
+        items += ContextMenu.Item("settings", "SETTINGS")
         items += ContextMenu.Item("save", "SAVE ALL")
         items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
         return items
@@ -646,7 +700,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 leaveMode()
                 toggleHalt(areaId)
             }
-            item.id == "cool" || item.id == "settings" -> flash("${item.label}: NOT BUILT YET")
+            item.id == "settings" -> {
+                leaveMode()
+                showPanel(-1, SettingsPanel(desktop))
+            }
+            item.id == "cool" -> flash("${item.label}: NOT BUILT YET")
             item.id == "save" -> {
                 leaveMode()
                 flash(if (desktop.saveAll()) "SAVED" else "SAVE FAILED")
@@ -745,12 +803,126 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private fun leaveMode() {
         cancelHold()
+        if (mode == Mode.PANEL) {
+            panel?.onClosed()
+            panel = null
+        }
         mode = Mode.DESK
         split = null
         splitBaseLines = FloatArray(0)
         splitBrushLines = FloatArray(0)
         targetOutline = FloatArray(0)
         invalidate()
+    }
+
+    // ----------------------------------------------------------------- panel
+
+    // A panel (a tool's settings, or SETTINGS): most of the screen, over a shaded
+    // desktop. The desktop owns its frame, title and close box; the panel draws inside.
+    private var panel: Panel? = null
+
+    /** The area whose tool owns the panel, or -1 for the desktop's own. */
+    private var panelArea = -1
+    private val panelBox = RectF()
+    private val panelInner = RectF()
+    private val panelClose = RectF()
+    private var panelDownX = 0f
+    private var panelDownY = 0f
+    private var panelDown = false
+    private var panelDrag = false
+    private val panelSolid = Paint(look.panel).apply { alpha = 255 } // nothing shows through a form
+
+    /** Opens [areaId]'s tool panel. */
+    private fun openPanel(areaId: Int) {
+        if (layout?.area(areaId) == null || runtime.tool(areaId) == null) return
+        val label = runtime.type(areaId)?.label ?: ""
+        showPanel(areaId, object : Panel {
+            override val title = "AREA $areaId  $label  SETTINGS"
+            override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
+                runtime.tool(areaId)?.drawPanel(c, r, s)
+            }
+            override fun onTouch(kind: TouchKind, x: Float, y: Float) =
+                runtime.tool(areaId)?.onPanelTouch(kind, x, y) == true
+            override fun onClosed() {
+                runtime.tool(areaId)?.onPanelClosed()
+            }
+        })
+    }
+
+    private fun showPanel(areaId: Int, p: Panel) {
+        if (mode != Mode.DESK) leaveMode()
+        panel = p
+        panelArea = areaId
+        val m = look.dp(24f)
+        val w = minOf(width - 2 * m, look.dp(760f))
+        val h = height - 2 * m
+        panelBox.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
+        val bar = look.text.fontSpacing * 1.8f
+        panelClose.set(panelBox.right - bar, panelBox.top, panelBox.right, panelBox.top + bar)
+        panelInner.set(panelBox.left, panelBox.top + bar, panelBox.right, panelBox.bottom)
+        mode = Mode.PANEL
+        invalidate()
+    }
+
+    private fun touchPanel(e: MotionEvent) {
+        val tool = panel ?: return leaveMode()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!panelBox.contains(e.x, e.y) || panelClose.contains(e.x, e.y)) {
+                    leaveMode()
+                    ignoreUntilUp = true
+                    return
+                }
+                panelDownX = e.x
+                panelDownY = e.y
+                panelDown = true
+                panelDrag = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!panelDown) return
+                if (panelDrag) {
+                    tool.onTouch(TouchKind.DRAG, e.x, e.y)
+                } else if (hypot(e.x - panelDownX, e.y - panelDownY) > look.dp(8f)) {
+                    panelDrag = tool.onTouch(TouchKind.DRAG_START, panelDownX, panelDownY)
+                    if (panelDrag) tool.onTouch(TouchKind.DRAG, e.x, e.y) else panelDown = false
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!panelDown) return
+                if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y)
+                else tool.onTouch(TouchKind.TAP, panelDownX, panelDownY)
+                panelDown = false
+                panelDrag = false
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y)
+                panelDown = false
+                panelDrag = false
+            }
+        }
+        invalidate()
+    }
+
+    private fun drawPanel(canvas: Canvas) {
+        val p = panel ?: return
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), look.outsideShade)
+        canvas.drawRect(panelBox, panelSolid)
+        canvas.drawRect(panelBox, look.panelLine)
+        canvas.drawLine(panelBox.left, panelInner.top, panelBox.right, panelInner.top, look.panelLine)
+        val title = p.title
+        val ty = panelBox.top + (panelInner.top - panelBox.top) / 2 - (look.text.ascent() + look.text.descent()) / 2
+        canvas.drawText(title, panelBox.left + look.dp(12f), ty, look.textDim)
+        val inset = panelClose.height() * 0.3f
+        canvas.drawLine(panelClose.left + inset, panelClose.top + inset, panelClose.right - inset, panelClose.bottom - inset, look.dangerX)
+        canvas.drawLine(panelClose.right - inset, panelClose.top + inset, panelClose.left + inset, panelClose.bottom - inset, look.dangerX)
+        canvas.save()
+        canvas.clipRect(panelInner)
+        try {
+            p.draw(canvas, panelInner, styleFor(1f))
+        } catch (e: Exception) {
+            Log.e(TAG, "${p.title}: panel draw failed", e)
+        }
+        canvas.restore()
     }
 
     // ------------------------------------------------------------------ draw
@@ -801,6 +973,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 canvas.drawLines(targetOutline, look.targetLine)
                 menu.draw(canvas)
             }
+            Mode.PANEL -> drawPanel(canvas)
             Mode.SPLIT -> {
                 val s = split!!
                 fillCells(canvas, look.outsideShade) { c, r -> !s.inArea(c, r) }

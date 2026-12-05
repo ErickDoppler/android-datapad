@@ -49,6 +49,7 @@ class ToolContext(
     private val requestRedraw: () -> Unit,
     private val storeConfig: (String) -> Unit = {},
     private val permissionAsker: (Array<String>) -> Boolean = { false },
+    private val panelOpener: () -> Boolean = { false },
 ) {
     private var lastRedraw = 0L
 
@@ -71,6 +72,13 @@ class ToolContext(
      */
     fun askPermissions(vararg perms: String): Boolean = permissionAsker(arrayOf(*perms))
 
+    /**
+     * Shows this tool's settings panel over the desktop ([Tool.drawPanel]).
+     * Call it from [Tool.onMenu]; the panel opens once the menu has closed.
+     * False when no desktop window is open.
+     */
+    fun openPanel(): Boolean = panelOpener()
+
     /** Publish a value under this area, for other areas and BASIC. */
     fun publish(name: String, value: Any) = bus.publish(areaId, name, value)
 
@@ -86,6 +94,9 @@ class ToolContext(
         requestRedraw()
     }
 }
+
+/** What a finger did on a tool's area. */
+enum class TouchKind { TAP, DRAG_START, DRAG, DRAG_END }
 
 /** Paints and sizes a tool draws with: the global symbol size times the area's zoom. */
 class ToolStyle(
@@ -123,8 +134,28 @@ abstract class Tool(protected val ctx: ToolContext) {
     /** Extra items for the area's menu: (id, label). */
     open fun menuItems(): List<Pair<String, String>> = emptyList()
 
+    /**
+     * A finger on the area, in screen pixels. Taps arrive only for tools with
+     * `desktopTaps = false`. A drag starts once the finger has moved past the
+     * hold slop (so a still finger still opens the menu); return true from
+     * DRAG_START to receive the rest of it. Main thread.
+     */
+    open fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean = false
+
     /** A menu item of this tool was chosen. Return true to keep the menu open (a setting that cycles). */
     open fun onMenu(id: String): Boolean = false
+
+    /**
+     * The tool's settings panel, drawn inside [r] over the desktop (the desktop
+     * draws its frame, title and close box). Opened with [ToolContext.openPanel].
+     */
+    open fun drawPanel(c: Canvas, r: RectF, s: ToolStyle) {}
+
+    /** A finger in the panel; same rules as [onTouch], taps always arrive. */
+    open fun onPanelTouch(kind: TouchKind, x: Float, y: Float): Boolean = false
+
+    /** The panel was closed (close box, Back, a touch outside it). */
+    open fun onPanelClosed() {}
 
     /** The user answered a permission request; re-check and re-acquire. Main thread. */
     open fun onPermissionsChanged() {}

@@ -15,6 +15,19 @@ class Desktop(private val store: DesktopStore) {
 
     val symbolSp: Float get() = state.symbolSp
 
+    val theme: Theme get() = state.theme
+
+    /**
+     * New colours. [save] false shows them without writing the file (while a
+     * slider is being dragged); the last call of an edit saves.
+     */
+    fun setTheme(t: Theme, save: Boolean = true) {
+        if (t == state.theme && !save) return
+        state = state.copy(theme = t)
+        if (save) store.saveLive(state)
+        listeners.toList().forEach { it() }
+    }
+
     /** The layout as last edited, or null before the first grid existed. */
     val layout: Layout? get() = state.layout
 

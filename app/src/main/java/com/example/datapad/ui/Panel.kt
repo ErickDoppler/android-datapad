@@ -1,0 +1,19 @@
+package com.example.datapad.ui
+
+import android.graphics.Canvas
+import android.graphics.RectF
+import com.example.datapad.tool.ToolStyle
+import com.example.datapad.tool.TouchKind
+
+/**
+ * A form shown over the desktop: a tool's settings or the desktop's own. The
+ * desktop draws the frame, the title bar and the close box, and hands the
+ * rest of the box to the panel. Taps always arrive; a drag only if
+ * DRAG_START returns true. Main thread.
+ */
+interface Panel {
+    val title: String
+    fun draw(c: Canvas, r: RectF, s: ToolStyle)
+    fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean
+    fun onClosed() {}
+}

@@ -112,6 +112,23 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
 - **Mic tools do their per-frame work on the mic thread** (`onFrame`) under a
   lock and only copy in `draw`; decay and peak hold advance by the frame's
   duration, never by redraws.
+- **Panels are forms over the desktop** (`ui/Panel`, `DesktopView` `Mode.PANEL`).
+  A tool opens its own with `ToolContext.openPanel()` and draws it in
+  `drawPanel` / `onPanelTouch`; the desktop owns the box, title bar, ✕ and
+  Back. Tool settings live there, not in the area: an area shows the tool.
+- **Every chrome colour derives from `desk/Theme`** (main, background, frame,
+  frame brightness), saved in `desktop.json` as `"theme"`. `Look.apply`
+  recolours the same `Paint` objects; never cache a colour from `Look` in a
+  tool, read the paint when drawing. A file without `"theme"` reads as the
+  defaults.
+- **Zooda plays on the alarm stream** (`ToneEngine`, 48 kHz float). `ToneSynth`
+  is pure and time-based, so patterns are unit-tested. Leaving RUNNING —
+  double tap, **triple tap (HALT)**, the menu — stops the sound in `onState`;
+  keep that the one stop path. Zooda has no default hold triggers.
+- **Calibration bins by the frequency heard, not the one played**, so speaker
+  / mic latency cannot skew it (`ResonanceFinder`: max per bin, median of
+  three to beat lone spikes). Phone mics clip on their own speaker: over 10 %
+  clipped frames retries at a quarter of the gain, up to three times.
 
 ## Layout
 
@@ -122,18 +139,21 @@ DatapadApp        process singletons: desktop, bus, sensors, runtime
 DatapadService    keep-alive foreground service; starts the tool runtime
 BootReceiver      restarts the service after boot / update unless the user quit
 Prefs             process-level flags (userQuit, battery asked, screen turn)
-desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop
-ui/               Look (colours/paints), ContextMenu, SplitEditor
+desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop,
+                  Theme (pure, tested)
+ui/               Look (paints, recoloured from Theme), ContextMenu, SplitEditor,
+                  Panel + SettingsPanel (desktop colours)
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), SharedSource (pure,
                   tested), SensorHub (one listener per sensor, fastest rate wins),
                   GpsSource (one location + satellite listener)
-audio/            Fft, SpectrumAnalyzer (pure, tested), SpectrumSource (the one AudioRecord)
+audio/            Fft, SpectrumAnalyzer (pure, tested), SpectrumSource (the one AudioRecord),
+                  ToneSynth + ResonanceFinder (pure, tested), ToneEngine (the AudioTrack)
 tool/             Tool, ToolType, ToolContext, ToolState + PowerPolicy (pure, tested),
                   Runtime (one instance per area, follows the desktop), ToolRegistry
 gauge/            GaugeTool (text / graph / icon views), History (pure, tested),
                   SensorSampler (timer reads of slow sensors)
 tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool, GpsTool, GForceTool,
-                  MicTool (base) + SpectrumTool, WaterfallTool
+                  MicTool (base) + SpectrumTool, WaterfallTool, ZoodaTool
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 docs/VISION.md    the design, decisions, Phase 1 order
