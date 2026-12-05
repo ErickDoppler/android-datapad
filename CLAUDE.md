@@ -118,9 +118,16 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   Back. Tool settings live there, not in the area: an area shows the tool.
 - **The launch screen lists every gesture and button** (`ui/SplashScreen.SECTIONS`).
   A new gesture, button or menu item that matters goes in that list too.
-- **The compass uses `ScreenAxes.remapUpright` when held upright**, whose 0 and
-  180 rotations are still unmeasured (see its comment). Check the FACING
-  heading in portrait against a real compass before trusting it there.
+- **A mounted device is captured, not inferred** (`sensors/Mount`, android-yacht-compass's
+  axis switch). SET MOUNT in G-FORCE and COMPASS takes the pose the device is in:
+  screen within 25° of level is FLAT (forward = displayed top edge), within 25° of
+  upright is VERTICAL (forward = the camera, −Z), in between is refused. The basis
+  is stored in DEVICE axes, levelled against the gravity at capture, so turning
+  the display afterwards changes nothing. Keep those thresholds.
+- **The compass heading is the bearing of a device axis** through the rotation
+  matrix (east = R0·v0+R1·v1+R2·v2, north = R3·v0+R4·v1+R5·v2): the displayed top
+  edge flat, −Z upright, the mount's forward when mounted. No
+  `remapCoordinateSystem`; `ScreenAxes.remapUpright` is no longer used by it.
 - **SYSTEM never guesses**: whole-device CPU load comes from `/proc/stat`,
   closed to apps since Android 8, and shows LOAD N/A where it is closed.
 - **Every chrome colour derives from `desk/Theme`** (main, background, frame,
@@ -150,8 +157,8 @@ desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, D
                   Theme (pure, tested)
 ui/               Look (paints, recoloured from Theme), ContextMenu, SplitEditor,
                   Panel + SettingsPanel (desktop colours), SplashScreen (launch / HELP)
-sensors/          DisplayRotation (live), ScreenAxes (pure, tested), SharedSource (pure,
-                  tested), SensorHub (one listener per sensor, fastest rate wins),
+sensors/          DisplayRotation (live), ScreenAxes (pure, tested), Mount (pure, tested),
+                  SharedSource (pure, tested), SensorHub (one listener per sensor, fastest rate wins),
                   GpsSource (one location + satellite listener)
 audio/            Fft, SpectrumAnalyzer (pure, tested), SpectrumSource (the one AudioRecord),
                   ToneSynth + ResonanceFinder (pure, tested), ToneEngine (the AudioTrack)

@@ -6,7 +6,9 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.os.SystemClock
 import com.example.datapad.sensors.DisplayRotation
+import com.example.datapad.sensors.Mount
 import com.example.datapad.sensors.ScreenAxes
 import com.example.datapad.sensors.SensorHub
 import com.example.datapad.tool.Run
@@ -14,6 +16,7 @@ import com.example.datapad.tool.Tool
 import com.example.datapad.tool.ToolContext
 import com.example.datapad.tool.ToolState
 import com.example.datapad.tool.ToolStyle
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -24,9 +27,18 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Magnetic compass. Lying flat, the heading is where the top of the screen
- * points; held upright, where the back of the device (the camera) looks. The
- * card turns so north on it is north in the world.
+ * Magnetic compass. The card turns so north on it is north in the world.
+ *
+ * What the heading is the heading OF:
+ *  - unmounted, lying flat: where the displayed top edge points;
+ *  - unmounted, upright: where the camera looks, out of the back;
+ *  - with SET MOUNT (android-yacht-compass's axis switch, as in G-FORCE):
+ *    the forward axis captured from the pose at the time, flat (top edge) or
+ *    vertical (camera), fixed until CLEAR MOUNT. For a device fixed in a
+ *    vehicle, so a bump past 45 degrees cannot flip the reference.
+ *
+ * Every case is the bearing of one device axis through the rotation matrix,
+ * so it needs no per-rotation remap table and holds in every screen turn.
  *
  * Uses the fused rotation vector where there is a gyroscope behind it, and
  * the accelerometer with the magnetometer where not. Magnetic north only: true
@@ -38,8 +50,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
 
     private val leases = ArrayList<AutoCloseable>()
     private val r = FloatArray(9)
-    private val out = FloatArray(9)
-    private val orient = FloatArray(3)
+    private val axis = FloatArray(3)
     private val grav = FloatArray(3)
     private val geo = FloatArray(3)
     private var haveGrav = false
@@ -52,6 +63,19 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     @Volatile private var upright = false
     @Volatile private var accuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
     @Volatile private var noSensor = false
+
+    // World "up" in device axes, for capturing a mount.
+    @Volatile private var upX = 0f
+    @Volatile private var upY = 0f
+    @Volatile private var upZ = 0f
+
+    @Volatile private var mount: Mount? = null
+    private var note: String? = null
+    private var noteUntil = 0L
+
+    init {
+        mount = try { Mount.fromJson(JSONObject(ctx.config).optString("mount")) } catch (_: Exception) { null }
+    }
 
     override fun onState(old: ToolState, new: ToolState) {
         if (new.run == Run.RUNNING && leases.isEmpty()) start()
@@ -103,18 +127,30 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
 
     /** [r] maps device to world (east, north, up); its last row is "up" in device axes. */
     private fun fromMatrix() {
-        val flatness = abs(r[8])
-        val side = sqrt(r[6] * r[6] + r[7] * r[7])
-        // Hysteresis around 45 degrees so the reading does not flicker between modes.
-        val up = if (upright) flatness < side * 1.2f else flatness < side * 0.8f
-        upright = up
-        val rot = DisplayRotation.rotation
-        val axes = if (up) ScreenAxes.remapUpright(rot) else ScreenAxes.remapFlat(rot)
-        if (!SensorManager.remapCoordinateSystem(r, axes[0], axes[1], out)) return
-        SensorManager.getOrientation(out, orient)
-        val az = orient[0]
-        val nx = sin(az)
-        val ny = cos(az)
+        upX = r[6]; upY = r[7]; upZ = r[8]
+        val m = mount
+        if (m != null) {
+            m.forward(axis)
+            upright = m.kind == Mount.Kind.VERTICAL
+        } else {
+            val flatness = abs(r[8])
+            val side = sqrt(r[6] * r[6] + r[7] * r[7])
+            // Hysteresis around 45 degrees so the reading does not flicker between modes.
+            val up = if (upright) flatness < side * 1.2f else flatness < side * 0.8f
+            upright = up
+            if (up) {
+                axis[0] = 0f; axis[1] = 0f; axis[2] = -1f // the camera
+            } else {
+                ScreenAxes.fromScreen(DisplayRotation.rotation, 0f, 1f, axis) // the displayed top edge
+            }
+        }
+        // The axis in world coordinates; its bearing is the heading.
+        val e = r[0] * axis[0] + r[1] * axis[1] + r[2] * axis[2]
+        val n = r[3] * axis[0] + r[4] * axis[1] + r[5] * axis[2]
+        val len = sqrt(e * e + n * n)
+        if (len < 0.1f) return // the axis points at the sky: no bearing
+        val nx = e / len
+        val ny = n / len
         if (!hasData) {
             hx = nx; hy = ny
             hasData = true
@@ -122,9 +158,47 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             hx += (nx - hx) * SMOOTH
             hy += (ny - hy) * SMOOTH
         }
-        ctx.publish("heading", Math.round(heading()))
-        ctx.publish("upright", if (up) 1 else 0)
+        ctx.publish("heading", Math.round(heading()) % 360)
+        ctx.publish("upright", if (upright) 1 else 0)
         ctx.redraw()
+    }
+
+    override fun menuItems(): List<Pair<String, String>> =
+        listOf("mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT"))
+
+    override fun onMenu(id: String): Boolean {
+        if (id == "mount") toggleMount()
+        return false
+    }
+
+    /** yacht-compass's long press: capture the pose the device is in, or let go of the one held. */
+    private fun toggleMount() {
+        if (mount != null) {
+            mount = null
+            say("MOUNT CLEARED")
+        } else if (!hasData) {
+            say("START THE COMPASS FIRST")
+            return
+        } else {
+            val top = ScreenAxes.fromScreen(DisplayRotation.rotation, 0f, 1f, FloatArray(3))
+            val m = Mount.capture(upX, upY, upZ, top[0], top[1])
+            mount = m
+            say(when (m?.kind) {
+                Mount.Kind.FLAT -> "FLAT MOUNT: TOP EDGE = FORWARD"
+                Mount.Kind.VERTICAL -> "VERTICAL MOUNT: CAMERA = FORWARD"
+                null -> "HOLD FLAT OR UPRIGHT, THEN SET MOUNT"
+            })
+        }
+        val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
+        val m = mount
+        if (m != null) o.put("mount", m.toJson()) else o.remove("mount")
+        ctx.saveConfig(o.toString())
+    }
+
+    private fun say(text: String) {
+        note = text
+        noteUntil = SystemClock.uptimeMillis() + NOTE_MS
+        ctx.redraw(0)
     }
 
     /** 0..360, 0 = magnetic north. */
@@ -148,8 +222,17 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             c.drawText("NO SENSOR", x, y + s.text.textSize * 1.4f, s.text)
             return
         }
-        c.drawText(if (upright) "COMPASS  FACING  MAG" else "COMPASS  FLAT  MAG", x, y, s.dim)
-        if (!hasData) return
+        val m = mount
+        val what = when {
+            m != null -> "${m.kind.label} MOUNT"
+            upright -> "FACING"
+            else -> "FLAT"
+        }
+        c.drawText("COMPASS  $what  MAG", x, y, s.dim)
+        if (!hasData) {
+            drawNote(c, x, y + s.text.fontSpacing * 1.2f, s)
+            return
+        }
         val h = heading()
         y += s.dim.descent() - s.big.ascent()
         c.drawText(String.format(Locale.US, "%03d° %s", Math.round(h) % 360, Heading.cardinal(h)), x, y, s.big)
@@ -159,7 +242,19 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             c.drawText("CALIBRATE: WAVE IN A FIGURE 8", x, y, s.text)
             y += s.text.descent()
         }
+        if (drawNote(c, x, y - s.text.ascent(), s)) y += s.text.fontSpacing
         drawCard(c, rect, s, y + pad, pad, h)
+    }
+
+    /** The answer to SET MOUNT, for a few seconds. True if one was drawn. */
+    private fun drawNote(c: Canvas, x: Float, y: Float, s: ToolStyle): Boolean {
+        val n = note ?: return false
+        if (SystemClock.uptimeMillis() >= noteUntil) {
+            note = null
+            return false
+        }
+        c.drawText(n, x, y, s.text)
+        return true
     }
 
     /** The card turned by the heading, under a fixed lubber line at the top. */
@@ -214,6 +309,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
 
     private companion object {
         const val SMOOTH = 0.1f
+        const val NOTE_MS = 3000L
     }
 }
 

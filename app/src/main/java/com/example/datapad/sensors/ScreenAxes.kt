@@ -36,6 +36,22 @@ object ScreenAxes {
     }
 
     /**
+     * The inverse of [toScreen] in the screen plane: a screen-frame direction
+     * ([sx] right, [sy] up) in device axes. Writes x, y into [out]; z is 0.
+     * Used to find which device axis the displayed top edge is.
+     */
+    fun fromScreen(rotation: Int, sx: Float, sy: Float, out: FloatArray): FloatArray {
+        when (rotation and 3) {
+            ROTATION_0 -> { out[0] = sx; out[1] = sy }
+            ROTATION_90 -> { out[0] = sy; out[1] = -sx }
+            ROTATION_180 -> { out[0] = -sx; out[1] = -sy }
+            else -> { out[0] = -sy; out[1] = sx }
+        }
+        if (out.size > 2) out[2] = 0f
+        return out
+    }
+
+    /**
      * Axes for `SensorManager.remapCoordinateSystem(R, axisX, axisY, outR)` so
      * that a rotation matrix (from TYPE_ROTATION_VECTOR) is expressed in the
      * screen frame, for a device used **flat or tilted, screen towards the

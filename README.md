@@ -60,10 +60,15 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
   - **GPS** — position, altitude, accuracy, satellites, speed. A fourth view,
     **NMEA**, shows the receiver's raw sentences with GPS week and time of week. Asks for the
     location permission only when you choose ALLOW LOCATION in its menu.
-  - **G-FORCE** — accelerometer, peak, a ball that rolls downhill.
+  - **G-FORCE** — accelerometer, peak, a ball that rolls downhill. **SET MOUNT**
+    captures how the device sits in a vehicle — lying flat (the top edge is
+    forward) or standing upright (the camera is forward) — and from then on
+    reads lateral, longitudinal and vertical load with gravity taken out, on a
+    g-g plot. Pressing it again clears the mount.
   - **COMPASS** — magnetic heading with a turning card; flat it reads where
     the top of the screen points, upright where the camera looks. Says when
-    the sensor wants a figure-8 calibration.
+    the sensor wants a figure-8 calibration. **SET MOUNT** fixes the forward
+    axis the same way as G-FORCE, so a mounted device reads the vehicle's heading.
   - **LEVEL** — a bubble level lying flat, an inclinometer stood on an edge;
     **ZERO HERE** takes the current position as level.
   - **SPECTRUM** — the microphone from 20 Hz to 22 kHz on a log axis, in dBFS,
