@@ -137,6 +137,23 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
   (always, or while charging), since the system would otherwise switch it off
   first. **PREVIEW** shows it now. Any touch or key closes it, and does
   nothing else; the tools keep running underneath.
+  The **SECURITY** tab sets a **PIN** (4 to 12 digits, on a keypad) or a
+  **password** (the keyboard), typed twice. With one set, the datapad locks
+  at start, when the screen goes off or you leave it (**LOCK WHEN LEAVING**),
+  after 1 to 30 idle minutes if you choose, and with **LOCK NOW** in the menu.
+  Five wrong tries in a row make it wait 30 s, doubling up to an hour. The
+  secret is kept only as a salted PBKDF2 hash. The tools keep running while
+  locked. Changing or removing it asks for the current one first.
+  **ZZZ** wipes everything the datapad keeps (layout, documents, settings, the
+  lock): each file is overwritten, then deleted, and the app starts again as
+  new. It is OFF by default. Once on, pick its triggers, which work on the
+  desktop and on the lock screen alike: **VOLUME UP+DOWN** 3, 5 or 7 times,
+  **2-SECOND PRESSES** 3 or 5 times, or **CTRL+ALT+Z** three times on a
+  keyboard. Each step shows what is left, and more than 3 s between steps
+  starts again. A trigger only opens a red screen that asks for a 3-second
+  hold; any other touch or key, or 10 s, cancels. **RUN ZZZ NOW** goes straight
+  to that screen. Flash storage moves blocks around, so the overwrite is a
+  best effort; the triggers need the datapad in front.
 - **Hold when...** picks what puts a tool to sleep on its own: face down and
   still, battery under 25 %, screen off; and whether a power cut stops it.
   Tools run in the service, so they keep going with the desktop closed.

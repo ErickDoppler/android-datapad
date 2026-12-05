@@ -92,6 +92,12 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
      */
     var onUserActivity: (() -> Unit)? = null
 
+    /** Set by the activity: the lock and ZZZ, for SETTINGS > SECURITY and LOCK NOW. */
+    var security: com.example.datapad.security.SecurityHost? = null
+
+    /** Set by the activity: a hold of 2 s or more let go inside the ring, for the ZZZ trigger. */
+    var onLongPress: ((Long) -> Unit)? = null
+
     private fun systemScreenTimeoutMs(): Int = try {
         android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, -1)
     } catch (e: Exception) {
@@ -423,6 +429,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                         onTap(areaAt(it.x, it.y), it.x, it.y)
                     } else {
                         Log.d(TAG, "hold released after $held ms" + if (it.armed) " inside the ring" else "")
+                        if (it.armed) onLongPress?.invoke(held)
                     }
                 }
                 cancelHold()
@@ -674,6 +681,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         items += ContextMenu.Item("save", "SAVE ALL")
         items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
         items += ContextMenu.Item("help", "HELP")
+        if (security?.store?.secret != null) items += ContextMenu.Item("lock", "LOCK NOW")
         return items
     }
 
@@ -739,7 +747,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             item.id == "settings" -> {
                 leaveMode()
-                showPanel(-1, SettingsPanel(desktop, { onPreviewSaver?.invoke(it) }, ::systemScreenTimeoutMs))
+                showPanel(-1, SettingsPanel(desktop, { onPreviewSaver?.invoke(it) }, ::systemScreenTimeoutMs, security))
+            }
+            item.id == "lock" -> {
+                leaveMode()
+                security?.lockNow()
             }
             item.id == "help" -> {
                 leaveMode()
@@ -925,6 +937,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         }
         return isAttachedToWindow
     }
+
+    /** Closes the soft keyboard and lets go of the typing area (the lock screen is going up). */
+    fun releaseKeyboard() = dropKeyboard()
 
     private fun dropKeyboard() {
         if (keyArea < 0) return

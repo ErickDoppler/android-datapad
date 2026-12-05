@@ -24,11 +24,13 @@ class DesktopStore(context: Context) {
 
     fun loadLive(): DesktopState = read(live) ?: DesktopState()
 
-    fun saveLive(state: DesktopState) = write(live, state)
+    fun saveLive(state: DesktopState) {
+        if (!frozen) write(live, state)
+    }
 
     fun hasSnapshot(): Boolean = saved.baseFile.exists()
 
-    fun saveSnapshot(state: DesktopState): Boolean = write(saved, state)
+    fun saveSnapshot(state: DesktopState): Boolean = !frozen && write(saved, state)
 
     fun loadSnapshot(): DesktopState? = read(saved)
 
@@ -69,7 +71,10 @@ class DesktopStore(context: Context) {
         }
     }
 
-    private companion object {
-        const val TAG = "DesktopStore"
+    companion object {
+        /** Set by ZZZ before it wipes: nothing may be written back afterwards. */
+        @Volatile var frozen = false
+
+        private const val TAG = "DesktopStore"
     }
 }

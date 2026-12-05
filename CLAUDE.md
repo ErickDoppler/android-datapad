@@ -181,6 +181,23 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   the Note 3: MATRIX ~27 %, WALL ~32 %, HOLE ~22 % of a core. HOLE traces its
   view once on a worker thread (~1.4 s at 200 px wide) and a frame only
   indexes tables; WALL hoists every row term so a point costs no trigonometry.
+- **The lock and ZZZ are layers too**, in this order over the desktop:
+  `LockView`, `SaverView`, `ZzzView` (topmost). The secret and the security
+  config live in their own `security` SharedPreferences (`SecurityStore`),
+  **never in `desktop.json`**, which SAVE ALL copies around. The secret is a
+  salted PBKDF2 hash (`SecretHash`); what is typed lives in a `CharArray`
+  that is blanked once used, never a `String`. PBKDF2 takes ~1 s on the
+  Note 3, so checking and hashing run on `DesktopActivity`'s `hasher` thread,
+  never the main one (on it, a check skipped 59 frames). A result is dropped
+  if the lock screen has moved on since (`flowGen`).
+- **ZZZ order matters** (`AppWipe`): freeze `DesktopStore` first, so nothing
+  saves the layout back mid-wipe, then stop every tool, clear both prefs,
+  overwrite and delete every app folder, and only then relaunch and kill the
+  process. A trigger (`ZzzTrigger`, pure, tested) never wipes by itself; it
+  only opens `ZzzView`, which needs a 3 s hold. The gap between trigger steps
+  runs from one step's end to the next one's start, so a 2-second press
+  leaves the full 3 s for the next. Never press the volume keys on the test
+  tablet to try the volume trigger: that changes the user's volume.
 - **Zooda plays on the alarm stream** (`ToneEngine`, 48 kHz float). `ToneSynth`
   is pure and time-based, so patterns are unit-tested. Leaving RUNNING —
   double tap, **triple tap (HALT)**, the menu — stops the sound in `onState`;
@@ -202,7 +219,7 @@ Prefs             process-level flags (userQuit, battery asked, screen turn)
 desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop,
                   Theme (pure, tested)
 ui/               Look (paints, recoloured from Theme), ContextMenu, SplitEditor,
-                  Panel + SettingsPanel (COLOURS and SCREENSAVER tabs), SplashScreen (launch / HELP),
+                  Panel + SettingsPanel (COLOURS, SCREENSAVER and SECURITY tabs), SplashScreen (launch / HELP),
                   Form (labelled choice rows for tool panels)
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), Mount (pure, tested),
                   SharedSource (pure, tested), SensorHub (one listener per sensor, fastest rate wins),
@@ -226,5 +243,7 @@ bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 saver/            SaverConfig (pure, tested), SaverView (the layer over the desktop, clock),
                   MatrixSaver, WallSaver, HoleSaver + HoleLens (ray tracing, pure, tested)
+security/         SecurityConfig, SecretHash, ZzzTrigger, Wiper (pure, tested), SecurityStore,
+                  LockView + ZzzView (layers), AppWipe (ZZZ itself), SecurityHost (settings to activity)
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

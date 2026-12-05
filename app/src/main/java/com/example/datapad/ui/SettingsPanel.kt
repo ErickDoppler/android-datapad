@@ -6,6 +6,9 @@ import android.graphics.RectF
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Theme
 import com.example.datapad.saver.SaverConfig
+import com.example.datapad.security.SecretHash
+import com.example.datapad.security.SecurityConfig
+import com.example.datapad.security.SecurityHost
 import com.example.datapad.tool.ToolStyle
 import com.example.datapad.tool.TouchKind
 import java.util.Locale
@@ -24,6 +27,9 @@ import kotlin.math.min
  *
  * SCREENSAVER: which one, after how long, the clock over it, whether the
  * screen is held on so it gets to start, and PREVIEW.
+ *
+ * SECURITY: the lock (PIN or password, when it locks) and ZZZ (its triggers,
+ * and RUN ZZZ NOW). The secret itself is entered on the lock screen, never here.
  */
 class SettingsPanel(
     private val desktop: Desktop,
@@ -31,6 +37,8 @@ class SettingsPanel(
     private val preview: (SaverConfig.Kind) -> Unit,
     /** The system's screen-off timeout in ms, or a negative number when unknown. */
     private val systemTimeoutMs: () -> Int,
+    /** The lock and ZZZ; null leaves the SECURITY tab empty. */
+    private val security: SecurityHost?,
 ) : Panel {
 
     override val title = "SETTINGS"
@@ -73,7 +81,11 @@ class SettingsPanel(
         content.set(r.left, bottom, r.right, r.bottom)
         c.save()
         c.clipRect(content)
-        if (tab == 0) drawColours(c, content, s) else drawSaver(c, content, s)
+        when (tab) {
+            0 -> drawColours(c, content, s)
+            1 -> drawSaver(c, content, s)
+            else -> drawSecurity(c, content, s)
+        }
         c.restore()
     }
 
@@ -114,6 +126,68 @@ class SettingsPanel(
         }
         form.y += s.text.textSize * 0.4f
         for (note in notes(cfg)) form.text(c, note, s.dim)
+    }
+
+    // -------------------------------------------------------------- security
+
+    private fun drawSecurity(c: Canvas, r: RectF, s: ToolStyle) {
+        val host = security ?: return
+        val store = host.store
+        val cfg = store.config
+        val secret = store.secret
+        form.begin(RectF(r.left + s.text.textSize * 0.3f, r.top + s.text.textSize * 0.3f, r.right - s.text.textSize * 0.3f, r.bottom), s)
+        val labels = listOf("LOCK", "LOCK WHEN LEAVING", "LOCK AFTER IDLE", "ZZZ", "VOLUME UP+DOWN", "2-SECOND PRESSES", "CTRL+ALT+Z X3")
+        val w = labels.maxOf { it.length }
+        fun l(i: Int) = labels[i].padEnd(w)
+        fun set(c2: SecurityConfig) { store.config = c2 }
+
+        // The lock: what is set, and the ways to change it. The secret is typed on the lock screen.
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        actions += (if (secret?.kind == SecretHash.Kind.PIN) "CHANGE PIN" else "SET PIN") to { host.setSecret(SecretHash.Kind.PIN) }
+        actions += (if (secret?.kind == SecretHash.Kind.PASSWORD) "CHANGE PASSWORD" else "SET PASSWORD") to { host.setSecret(SecretHash.Kind.PASSWORD) }
+        if (secret != null) actions += "REMOVE" to { host.removeSecret() }
+        val status = if (secret == null) "OFF" else "${secret.kind.label} SET"
+        form.choices(c, s, l(0), listOf(status) + actions.map { it.first }, 0) { i -> if (i > 0) actions[i - 1].second() }
+        if (secret != null) {
+            form.choices(c, s, l(1), listOf("NO", "YES"), if (cfg.lockOnLeave) 1 else 0) { set(cfg.copy(lockOnLeave = it == 1)) }
+            val idle = SecurityConfig.IDLE_MINUTES
+            form.choices(c, s, l(2), idle.map { if (it == 0) "NEVER" else "$it MIN" }, idle.indexOf(cfg.idleLockMin)) {
+                set(cfg.copy(idleLockMin = idle[it]))
+            }
+        }
+
+        form.y += s.text.textSize * 0.3f
+        form.choices(c, s, l(3), listOf("OFF", "ON"), if (cfg.zzz) 1 else 0) { set(cfg.copy(zzz = it == 1)) }
+        if (cfg.zzz) {
+            val pairs = SecurityConfig.VOLUME_PAIRS
+            form.choices(c, s, l(4), pairs.map { if (it == 0) "OFF" else "$it TIMES" }, pairs.indexOf(cfg.zzzVolumePairs)) {
+                set(cfg.copy(zzzVolumePairs = pairs[it]))
+            }
+            val presses = SecurityConfig.LONG_PRESSES
+            form.choices(c, s, l(5), presses.map { if (it == 0) "OFF" else "$it TIMES" }, presses.indexOf(cfg.zzzLongPresses)) {
+                set(cfg.copy(zzzLongPresses = presses[it]))
+            }
+            form.choices(c, s, l(6), listOf("OFF", "ON"), if (cfg.zzzKeyboard) 1 else 0) { set(cfg.copy(zzzKeyboard = it == 1)) }
+            form.wideButton(c, s, "RUN ZZZ NOW", false) { host.runZzz() }
+        }
+        form.y += s.text.textSize * 0.3f
+        for (note in securityNotes(cfg, secret != null)) form.text(c, note, s.dim)
+    }
+
+    private fun securityNotes(cfg: SecurityConfig, locked: Boolean): List<String> {
+        val out = ArrayList<String>()
+        if (locked) out += "LOCKS AT START" + (if (cfg.lockOnLeave) ", WHEN THE SCREEN GOES OFF OR YOU LEAVE" else "") +
+            (if (cfg.idleLockMin > 0) ", AFTER ${cfg.idleLockMin} MIN IDLE" else "") + ", AND WITH LOCK NOW."
+        if (!cfg.zzz) {
+            out += "ZZZ WIPES EVERYTHING THE DATAPAD KEEPS. OFF: NOTHING TRIGGERS IT."
+            return out
+        }
+        out += "ZZZ WIPES LAYOUT, DOCUMENTS, SETTINGS AND THE LOCK: OVERWRITTEN, THEN DELETED."
+        out += if (cfg.zzzArmed) "A TRIGGER WORKS ON THE DESKTOP AND THE LOCK SCREEN, THEN A 3 S HOLD CONFIRMS."
+        else "NO TRIGGER CHOSEN: ONLY RUN ZZZ NOW STARTS IT."
+        if (cfg.zzzVolumePairs > 0 || cfg.zzzKeyboard) out += "KEYS REACH THE DATAPAD ONLY WHILE IT IS ON SCREEN."
+        if (cfg.zzzLongPresses > 0) out += "ON THE DESKTOP A 2-SECOND PRESS IS A HOLD LET GO INSIDE THE RING."
+        return out
     }
 
     /** What the choices mean together, in plain words. */
@@ -348,7 +422,7 @@ class SettingsPanel(
         set(v) { lastTab = v }
 
     private companion object {
-        val TABS = arrayOf("COLOURS", "SCREENSAVER")
+        val TABS = arrayOf("COLOURS", "SCREENSAVER", "SECURITY")
         var lastTab = 0
     }
 }

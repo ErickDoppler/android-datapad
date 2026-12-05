@@ -13,6 +13,13 @@ import android.view.View
 import android.view.WindowManager
 import com.example.datapad.saver.SaverConfig
 import com.example.datapad.saver.SaverView
+import com.example.datapad.security.AppWipe
+import com.example.datapad.security.LockView
+import com.example.datapad.security.SecretHash
+import com.example.datapad.security.SecurityHost
+import com.example.datapad.security.ZzzTrigger
+import com.example.datapad.security.ZzzView
+import android.os.SystemClock
 import com.example.datapad.sensors.DisplayRotation
 import android.net.Uri
 import android.os.Build
@@ -49,13 +56,28 @@ class DesktopActivity : Activity() {
         }
         desktop = DesktopView(this, application as DatapadApp)
         saverView = SaverView(this)
+        lockView = LockView(this)
+        zzzView = ZzzView(this)
+        // Bottom to top: the desktop, the lock, the screensaver, the ZZZ confirm.
         setContentView(android.widget.FrameLayout(this).apply {
             addView(desktop)
+            addView(lockView)
             addView(saverView)
+            addView(zzzView)
         })
         desktop.onPreviewSaver = { showSaver(it) }
         desktop.onUserActivity = { poke() }
+        desktop.security = securityHost
+        desktop.onLongPress = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
+        lockView.onSubmit = { entered(it) }
+        lockView.onCancel = { endFlow() }
+        lockView.onLongPress = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
+        zzzView.onConfirm = { AppWipe.run(this) }
+        zzzView.onCancel = { hint("ZZZ CANCELLED") }
+        lockView.applyTheme(app.desktop.theme)
         app.desktop.addListener(saverChanged)
+        app.security.addListener(securityChanged)
+        if (app.locked) showLock()
         // A fresh launch shows what every gesture and button does, unless the user turned it off.
         if (savedInstanceState == null && prefs.showSplash) desktop.showSplash()
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -90,8 +112,21 @@ class DesktopActivity : Activity() {
     override fun onPause() {
         resumed = false
         handler.removeCallbacks(idle)
+        handler.removeCallbacks(idleLock)
         try { unregisterReceiver(powerReceiver) } catch (_: Exception) {}
         super.onPause()
+    }
+
+    override fun onStop() {
+        // Leaving (screen off, Home, another app): lock, if the user asked for it.
+        // A half-typed new PIN is dropped, never kept for the way back.
+        val app = application as DatapadApp
+        if (flow != Flow.UNLOCK && lockView.showing) endFlow()
+        if (!isChangingConfigurations && app.security.secret != null && app.security.config.lockOnLeave && !app.locked) {
+            app.locked = true
+            showLock()
+        }
+        super.onStop()
     }
 
     // ------------------------------------------------------------ screensaver
@@ -109,11 +144,12 @@ class DesktopActivity : Activity() {
 
     private val idle = Runnable {
         val c = (application as DatapadApp).desktop.saver
-        if (resumed && c.kind != SaverConfig.Kind.OFF) showSaver(c.kind)
+        if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing) showSaver(c.kind)
     }
 
     private val saverChanged: () -> Unit = {
         applyKeepOn()
+        lockView.applyTheme((application as DatapadApp).desktop.theme)
         if (!saverView.showing) poke()
     }
 
@@ -134,11 +170,15 @@ class DesktopActivity : Activity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    /** The user did something: start the wait again. */
+    /** The user did something: start the waits (screensaver, idle lock) again. */
     private fun poke() {
+        val app = application as DatapadApp
         handler.removeCallbacks(idle)
-        val c = (application as DatapadApp).desktop.saver
+        val c = app.desktop.saver
         if (resumed && c.kind != SaverConfig.Kind.OFF && !saverView.showing) handler.postDelayed(idle, c.waitMs)
+        handler.removeCallbacks(idleLock)
+        val sc = app.security.config
+        if (resumed && app.security.secret != null && sc.idleLockMin > 0 && !app.locked) handler.postDelayed(idleLock, sc.idleLockMs)
     }
 
     private fun showSaver(kind: SaverConfig.Kind) {
@@ -151,11 +191,209 @@ class DesktopActivity : Activity() {
 
     private fun hideSaver() {
         saverView.stop()
-        desktop.visibility = View.VISIBLE
+        desktop.visibility = if (lockView.showing) View.INVISIBLE else View.VISIBLE
         poke()
     }
 
+    // ------------------------------------------------------------ lock and ZZZ
+    //
+    // The lock is a layer like the screensaver: the desktop goes INVISIBLE and
+    // drops the keyboard, the tools keep running. The same screen sets and
+    // checks the secret for SETTINGS > SECURITY. ZZZ triggers are watched here,
+    // on every touch and key, locked or not; a completed one only opens the
+    // confirm screen.
+
+    private lateinit var lockView: LockView
+    private lateinit var zzzView: ZzzView
+    private val trigger by lazy { ZzzTrigger((application as DatapadApp).security.config) }
+
+    private enum class Flow { UNLOCK, VERIFY_TO_SET, VERIFY_TO_REMOVE, NEW, REPEAT }
+
+    private var flow = Flow.UNLOCK
+    private var flowKind = SecretHash.Kind.PIN
+    private var firstEntry: CharArray? = null
+
+    /**
+     * PBKDF2 takes about a second on the Note 3, so checking and hashing run
+     * here, never on the main thread. [flowGen] goes up whenever the lock
+     * screen moves on, and a result for an older screen is dropped.
+     */
+    private val hasher = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var flowGen = 0
+
+    private fun <T> offMain(work: () -> T, then: (T) -> Unit) {
+        val gen = flowGen
+        lockView.busy = true
+        hasher.execute {
+            val r = work()
+            runOnUiThread {
+                if (gen != flowGen || isDestroyed || !lockView.showing) return@runOnUiThread
+                lockView.busy = false
+                then(r)
+            }
+        }
+    }
+
+    private val securityChanged: () -> Unit = {
+        trigger.config = (application as DatapadApp).security.config
+        poke()
+    }
+
+    private val idleLock = Runnable {
+        val app = application as DatapadApp
+        if (app.security.secret != null && !app.locked) {
+            app.locked = true
+            showLock()
+        }
+    }
+
+    private val securityHost = object : SecurityHost {
+        override val store get() = (application as DatapadApp).security
+
+        override fun setSecret(kind: SecretHash.Kind) {
+            flowKind = kind
+            val current = store.secret
+            if (current == null) askNew() else {
+                flow = Flow.VERIFY_TO_SET
+                openLockLayer(current.kind, "ENTER THE CURRENT ${current.kind.label}", true)
+            }
+        }
+
+        override fun removeSecret() {
+            val current = store.secret ?: return
+            flow = Flow.VERIFY_TO_REMOVE
+            openLockLayer(current.kind, "ENTER THE ${current.kind.label} TO REMOVE IT", true)
+        }
+
+        override fun lockNow() {
+            val app = application as DatapadApp
+            if (store.secret == null) return
+            app.locked = true
+            showLock()
+        }
+
+        override fun runZzz() {
+            zzzView.show()
+        }
+    }
+
+    private fun showLock() {
+        val s = (application as DatapadApp).security
+        val secret = s.secret ?: return
+        flow = Flow.UNLOCK
+        openLockLayer(secret.kind, "LOCKED", false)
+        lockView.refuseUntil(s.lockedOutUntil)
+        Log.i(TAG, "locked")
+    }
+
+    private fun openLockLayer(kind: SecretHash.Kind, title: String, cancellable: Boolean) {
+        flowGen++
+        desktop.releaseKeyboard()
+        desktop.visibility = View.INVISIBLE
+        lockView.ask(kind, title, cancellable)
+    }
+
+    /** Leaves a settings flow (set, change, remove); back to the lock if locked. */
+    private fun endFlow() {
+        flowGen++
+        firstEntry?.fill(' ')
+        firstEntry = null
+        if ((application as DatapadApp).locked) {
+            showLock()
+            return
+        }
+        flow = Flow.UNLOCK
+        lockView.hide()
+        desktop.visibility = if (saverView.showing) View.INVISIBLE else View.VISIBLE
+        poke()
+    }
+
+    private fun askNew() {
+        flow = Flow.NEW
+        openLockLayer(flowKind, "NEW ${flowKind.label}", true)
+    }
+
+    /** What was typed on the lock screen, by what the screen was asking for. Blanked after. */
+    private fun entered(chars: CharArray) {
+        val app = application as DatapadApp
+        val s = app.security
+        val now = System.currentTimeMillis()
+        val async = flow == Flow.UNLOCK || flow == Flow.VERIFY_TO_SET || flow == Flow.VERIFY_TO_REMOVE
+        // check() blanks the attempt itself, on the worker.
+        val checked: () -> Boolean = { s.check(chars, now) }
+        when (flow) {
+            Flow.UNLOCK -> offMain(checked) { ok ->
+                if (ok) {
+                    app.locked = false
+                    endFlow()
+                    Log.i(TAG, "unlocked")
+                } else wrong()
+            }
+            Flow.VERIFY_TO_SET -> offMain(checked) { ok -> if (ok) askNew() else wrong() }
+            Flow.VERIFY_TO_REMOVE -> offMain(checked) { ok ->
+                if (ok) {
+                    s.setSecret(null)
+                    endFlow()
+                    desktop.flash("LOCK REMOVED")
+                } else wrong()
+            }
+            Flow.NEW -> {
+                val problem = SecretHash.problem(flowKind, chars)
+                if (problem != null) {
+                    lockView.say(problem, true)
+                } else {
+                    firstEntry = chars.copyOf()
+                    flow = Flow.REPEAT
+                    lockView.ask(flowKind, "REPEAT THE NEW ${flowKind.label}", true)
+                }
+            }
+            Flow.REPEAT -> {
+                val first = firstEntry
+                if (first != null && first.contentEquals(chars)) {
+                    val kind = flowKind
+                    offMain({ SecretHash.create(kind, chars).also { chars.fill(' ') } }) { hash ->
+                        s.setSecret(hash)
+                        endFlow()
+                        desktop.flash("${kind.label} SET")
+                    }
+                    return
+                } else {
+                    firstEntry?.fill(' ')
+                    firstEntry = null
+                    flow = Flow.NEW
+                    lockView.ask(flowKind, "NEW ${flowKind.label}", true)
+                    lockView.say("THEY DID NOT MATCH - START AGAIN", true)
+                }
+            }
+        }
+        if (!async) chars.fill(' ')
+    }
+
+    private fun wrong() {
+        val s = (application as DatapadApp).security
+        lockView.say("WRONG", true)
+        lockView.refuseUntil(s.lockedOutUntil)
+        Log.i(TAG, "wrong entry, ${s.fails} in a row")
+    }
+
+    /** A ZZZ trigger step's outcome. */
+    private fun zzz(r: ZzzTrigger.Result): Boolean = when (r) {
+        is ZzzTrigger.Result.Fire -> {
+            if (saverView.showing) hideSaver()
+            zzzView.show()
+            Log.i(TAG, "ZZZ armed")
+            true
+        }
+        is ZzzTrigger.Result.Progress -> { hint(r.text); false }
+        else -> false
+    }
+
+    private fun hint(text: String) {
+        if (lockView.showing) lockView.say(text) else desktop.flash(text)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (zzzView.showing) return super.dispatchTouchEvent(ev)
         if (saverView.showing && ev.actionMasked == MotionEvent.ACTION_DOWN) {
             hideSaver()
             swallowTouch = true
@@ -169,18 +407,47 @@ class DesktopActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (zzzView.showing) {
+            // Any key is a no.
+            if (event.action == KeyEvent.ACTION_DOWN) { zzzView.hide(); hint("ZZZ CANCELLED"); swallowKeys += code }
+            return true
+        }
+        // ZZZ steps count everywhere, before anything else sees the key.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val now = SystemClock.uptimeMillis()
+            val cfg = trigger.config
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                if (code == KeyEvent.KEYCODE_VOLUME_DOWN && cfg.zzz && cfg.zzzVolumePairs > 0) {
+                    // An up-down run is ZZZ, not a double click: no screen turn.
+                    handler.removeCallbacks(volUpSettle)
+                    volUpClicks = 0
+                }
+                if (zzz(trigger.onVolume(code == KeyEvent.KEYCODE_VOLUME_UP, now))) { swallowKeys += code; return true }
+            } else if (code == KeyEvent.KEYCODE_Z && event.isCtrlPressed && event.isAltPressed) {
+                val r = trigger.onKeyboardCombo(now)
+                zzz(r)
+                if (r != ZzzTrigger.Result.None) { swallowKeys += code; return true }
+            }
+        }
         if (saverView.showing) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 hideSaver()
-                swallowKeys += event.keyCode
+                swallowKeys += code
             }
             return true
         }
-        if (event.keyCode in swallowKeys) {
-            if (event.action == KeyEvent.ACTION_UP) swallowKeys -= event.keyCode
+        if (code in swallowKeys) {
+            if (event.action == KeyEvent.ACTION_UP) swallowKeys -= code
             return true
         }
         poke()
+        if (lockView.showing && code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) {
+            // Everything but the volume keys goes to the lock screen, never to the desktop behind it.
+            if (code == KeyEvent.KEYCODE_BACK) return true
+            lockView.key(event)
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -190,14 +457,19 @@ class DesktopActivity : Activity() {
     }
 
     override fun onDestroy() {
-        (application as DatapadApp).desktop.removeListener(saverChanged)
+        val app = application as DatapadApp
+        app.desktop.removeListener(saverChanged)
+        app.security.removeListener(securityChanged)
         handler.removeCallbacks(idle)
+        handler.removeCallbacks(idleLock)
+        hasher.shutdown()
         if (current?.get() === this) {
             current = null
-            (application as DatapadApp).runtime.askPermissions = null
+            app.runtime.askPermissions = null
         }
         super.onDestroy()
     }
+
 
     @SuppressLint("MissingSuperCall")
     @Deprecated("Deprecated in Java")

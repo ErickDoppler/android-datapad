@@ -9,6 +9,7 @@ import com.example.datapad.desk.DesktopStore
 import com.example.datapad.sensors.DisplayRotation
 import com.example.datapad.sensors.SensorHub
 import com.example.datapad.tool.Runtime
+import com.example.datapad.security.SecurityStore
 
 /**
  * The process-wide parts: one desktop, one bus, one sensor hub, one tool
@@ -23,11 +24,19 @@ class DatapadApp : Application() {
     val bus by lazy { Bus { main.post(it) } }
     val sensors by lazy { SensorHub(this) }
     val runtime by lazy { Runtime(this, desktop, bus, sensors) }
+    val security by lazy { SecurityStore(this) }
+
+    /**
+     * Whether the desktop is behind the lock screen. Process-wide, so a new
+     * window opens locked; a new process starts locked whenever a secret is set.
+     */
+    var locked = false
 
     override fun onCreate() {
         super.onCreate()
         instance = this
         DisplayRotation.start(this)
+        locked = security.secret != null
     }
 
     companion object {

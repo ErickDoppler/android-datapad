@@ -79,6 +79,11 @@ class Runtime(
         Log.i(TAG, "started, ${instances.size} tool(s)")
     }
 
+    /** Destroys every tool (ZZZ, before the wipe): each saves and lets go of its files and sensors first. */
+    fun shutdown() {
+        for ((id, inst) in instances.entries.toList()) destroy(id, inst)
+    }
+
     fun tool(areaId: Int): Tool? = instances[areaId]?.tool
 
     fun type(areaId: Int): ToolType? = instances[areaId]?.type
