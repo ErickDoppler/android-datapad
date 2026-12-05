@@ -215,6 +215,23 @@ heading, altitude, satellites/SNR, accuracy, …).
 - Some tools opt out by default: the **dictaphone** keeps running with the screen
   off; **Zooda is always active**.
 
+### Decided while building steps 2–3 (2026-12-05)
+
+- **Landscape by default**, fixed: the screen does not follow the
+  accelerometer. **Double Volume Up** turns it a quarter turn (landscape →
+  portrait → reverse landscape → reverse portrait). A single Volume Up still
+  raises the volume; holding it raises continuously; Volume Down is the
+  system's. Rotation waits while a menu or Draw Split is open.
+- Sensors follow the display's **live** rotation (android-yacht-compass's
+  lesson): `sensors/DisplayRotation` + `sensors/ScreenAxes`.
+- A grid cell is one monospace **character** (about 1:2), so areas align with
+  text rows and columns. Square cells remain a one-line change if wanted.
+- A hold tolerates ~24 dp of finger drift (the system's 8 dp touch slop made
+  real 2 s holds fail). Every touch shows a short pulse, so a tap on an empty
+  area is visibly received.
+- Save All / Load All are a snapshot; the live desktop is also saved after
+  every edit, so a restart never loses it.
+
 ### Follow-ups these answers raise
 - Tracker playback needs a native library (libxmp or libopenmpt) via the NDK;
   wide video support likely needs Media3/ExoPlayer — a second dependency beyond
@@ -240,11 +257,11 @@ heading, altitude, satellites/SNR, accuracy, …).
 
 Each step ends installable and runnable on a device with no sensors.
 
-1. ✅ (built 2026-12-05, not yet run on a device) **Skeleton** — Gradle project, `build.sh`/`deploy.sh`, full-screen black
+1. ✅ (2026-12-05, run on Note 10 / Android 12 and Note 3 / Android 11) **Skeleton** — Gradle project, `build.sh`/`deploy.sh`, full-screen black
    `DesktopActivity`, keep-alive foreground service, boot receiver.
-2. **Area model** — a cell grid at the global symbol size; an area is a set of
+2. ✅ (2026-12-05, with step 3) **Area model** — a cell grid at the global symbol size; an area is a set of
    cells (any shape); up to 32; Save All / Load All as one JSON blob.
-3. **Gestures** — 2 s hold → ring → swipe out → context menu; Draw Split
+3. ✅ (2026-12-05; pinch brush not yet tried on a device) **Gestures** — 2 s hold → ring → swipe out → context menu; Draw Split
    (paint/unpaint cells, pinch brush size, 2 s press to apply); delete icon;
    per-area zoom; double/triple tap reserved for go-stop / halt.
 4. **Tool runtime** — tool interface with power class (sleepy / timer /

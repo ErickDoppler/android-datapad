@@ -4,7 +4,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.view.KeyEvent
+import com.example.datapad.sensors.DisplayRotation
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +18,8 @@ import android.util.Log
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.datapad.desk.Desktop
+import com.example.datapad.desk.DesktopStore
 import java.lang.ref.WeakReference
 
 /**
@@ -29,13 +35,16 @@ class DesktopActivity : Activity() {
         super.onCreate(savedInstanceState)
         current = WeakReference(this)
 
-        desktop = DesktopView(this)
+        val prefs = Prefs(this)
+        requestedOrientation = TURNS[prefs.screenTurn]
+        DisplayRotation.start(this)
+
+        desktop = DesktopView(this, Desktop(DesktopStore(this)))
         setContentView(desktop)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         enterImmersive()
 
         // Opening the datapad is consent to run it again.
-        val prefs = Prefs(this)
         prefs.userQuit = false
         DatapadService.start(this)
 
@@ -58,8 +67,76 @@ class DesktopActivity : Activity() {
     @SuppressLint("MissingSuperCall")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // The desktop is the bottom of the stack: Back never closes it.
-        // (Back will dismiss menus and leave Draw Split once those exist.)
+        // Back closes the menu or leaves Draw Split. The desktop is the bottom
+        // of the stack, so with nothing open Back does nothing.
+        desktop.onBack()
+    }
+
+    // ------------------------------------------------------------ volume up
+    //
+    // Clicks are counted on key UP and settle after 600 ms (yacht-compass's
+    // timing): one click raises the volume as usual, two rotate the screen.
+    // Holding the key raises the volume continuously and is never a click.
+    // Volume Down is left to the system.
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var volUpClicks = 0
+    private var volUpHeld = false
+    private val volUpSettle = Runnable {
+        val n = volUpClicks
+        volUpClicks = 0
+        when {
+            n == 1 -> raiseVolume()
+            n >= 2 -> turnScreen()
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            if (event.repeatCount == 0) {
+                volUpHeld = false
+            } else {
+                // Held: behave like a volume key, and cancel any pending clicks.
+                volUpHeld = true
+                handler.removeCallbacks(volUpSettle)
+                volUpClicks = 0
+                raiseVolume()
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            if (!volUpHeld) {
+                volUpClicks++
+                handler.removeCallbacks(volUpSettle)
+                handler.postDelayed(volUpSettle, VOL_SETTLE_MS)
+            }
+            volUpHeld = false
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun raiseVolume() {
+        getSystemService(AudioManager::class.java).adjustSuggestedStreamVolume(
+            AudioManager.ADJUST_RAISE, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI
+        )
+    }
+
+    /** Next of the four fixed orientations, a quarter turn each time. */
+    private fun turnScreen() {
+        if (desktop.isEditing) {
+            desktop.flash("FINISH FIRST - THEN ROTATE")
+            return
+        }
+        val prefs = Prefs(this)
+        val next = (prefs.screenTurn + 1) and 3
+        prefs.screenTurn = next
+        requestedOrientation = TURNS[next]
+        Log.i(TAG, "screen turn $next")
     }
 
     private fun enterImmersive() {
@@ -98,6 +175,18 @@ class DesktopActivity : Activity() {
     companion object {
         private const val TAG = "DesktopActivity"
         private const val REQ_NOTIFY = 1
+        private const val VOL_SETTLE_MS = 600L
+
+        /**
+         * The cycle double Volume Up steps through: display rotation 90, 0,
+         * 270, 180, so every step is the same quarter turn. Landscape first.
+         */
+        private val TURNS = intArrayOf(
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT,
+        )
 
         private var current: WeakReference<DesktopActivity>? = null
 

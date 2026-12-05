@@ -28,7 +28,7 @@
             android:name=".DesktopActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="unspecified"
+            android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|screenLayout|smallestScreenSize|navigation|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -23,7 +23,18 @@ One dependency: `androidx.core-ktx`. Package and `applicationId` are both
 `./download-tools.sh --jdk /c/workenv/jdk --sdk /c/workenv/AndroidStudio`
 downloads nothing. adb is `C:\workenv\platform-tools\adb.exe`.
 
-Test device: not chosen yet.
+Test devices (USB): **Galaxy Note 3** SM-N9005, serial `f921beed`, LineageOS
+18.1 / Android 11 / API 30, 1080x1920, no screen lock — the one to test on.
+**Galaxy Note 10** SM-N9750, serial `RF8M81H9GLT`, Android 12 / API 31, has a
+barometer, but its screen locks with a PIN: don't drive it unattended. With two
+attached, pass `DEVICE=<serial>` to `deploy.sh`.
+
+Driving gestures over adb: `input motionevent DOWN|MOVE|UP x y` inside one
+`adb shell "...; sleep 2.5; ..."` gives a real 2 s hold; `input swipe` for
+strokes. adb cannot do two fingers, so pinch must be tried by hand.
+
+JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitTest`
+(after `. ./tools/toolchain.env`).
 
 ## Rules
 
@@ -38,7 +49,21 @@ Test device: not chosen yet.
   must honour halt. Triggers (power cut, face-down + still, battery < 25 %,
   screen off) are per-tool configurable; some tools opt out (dictaphone, Zooda).
 - **Double and triple tap belong to the desktop** (go-stop, halt). Tools must not
-  bind them.
+  bind them. So does the **2 s hold** (menu) and **double Volume Up** (rotate).
+- **Orientation is fixed, landscape by default**, and changes only by double
+  Volume Up. Anything showing a direction from a sensor reads
+  `DisplayRotation.rotation` live and maps through `ScreenAxes` — never a
+  rotation captured at start-up (a stale one mirrors the axes; yacht-compass
+  found this). The remap tables in `ScreenAxes` are pinned by a test: change
+  them only with a measurement from a device. remapCoordinateSystem's
+  arguments say which new axis each device axis becomes — easy to read
+  backwards.
+- **Layouts are immutable** (`desk/Layout`): every edit returns a new one, so it
+  can be handed to other threads. `Desktop` keeps the layout as last edited and
+  resamples it per grid size; never save a resampled copy over it except as the
+  result of a real edit.
+- **Holds use `holdSlop` (~24 dp), not the system touch slop**: real fingers
+  drift during a 2 s hold.
 - **One source per sensor.** Two areas showing the mic share one `AudioRecord`;
   two GPS gauges share one listener.
 - **Effects run on time, not frame count.**
@@ -52,10 +77,13 @@ Test device: not chosen yet.
 ## Layout
 
 ```
-DesktopActivity   full-screen immersive shell; Back never closes it
-DesktopView       the self-drawn desktop (blank black for now)
+DesktopActivity   full-screen immersive shell; orientation + Volume Up; Back never closes it
+DesktopView       grid, frames, the hold ring, menu, Draw Split (gesture state machine)
 DatapadService    keep-alive foreground service; will own the tool runtime
 BootReceiver      restarts the service after boot / update unless the user quit
-Prefs             process-level flags (userQuit, battery-exemption asked)
+Prefs             process-level flags (userQuit, battery asked, screen turn)
+desk/             Area, Layout (pure, tested), DesktopJson, DesktopStore, Desktop
+ui/               Look (colours/paints), ContextMenu, SplitEditor
+sensors/          DisplayRotation (live), ScreenAxes (pure, tested)
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

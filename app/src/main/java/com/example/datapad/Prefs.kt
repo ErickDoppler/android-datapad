@@ -26,7 +26,17 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_ASKED_BATTERY, false)
         set(value) = sp.edit().putBoolean(KEY_ASKED_BATTERY, value).apply()
 
+    /**
+     * Which of the four fixed orientations the desktop uses, as an index into
+     * DesktopActivity's cycle. 0 = landscape, the default. It never follows the
+     * accelerometer: only double Volume Up changes it.
+     */
+    var screenTurn: Int
+        get() = sp.getInt(KEY_SCREEN_TURN, 0) and 3
+        set(value) = sp.edit().putInt(KEY_SCREEN_TURN, value and 3).apply()
+
     private companion object {
+        const val KEY_SCREEN_TURN = "screen_turn"
         const val KEY_USER_QUIT = "user_quit"
         const val KEY_ASKED_BATTERY = "asked_battery_exemption"
     }

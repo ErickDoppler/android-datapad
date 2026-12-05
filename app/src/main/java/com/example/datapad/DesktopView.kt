@@ -1,25 +1,710 @@
 package com.example.datapad
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.util.Log
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import com.example.datapad.desk.Area
+import com.example.datapad.desk.Desktop
+import com.example.datapad.desk.Layout
+import com.example.datapad.ui.ContextMenu
+import com.example.datapad.ui.Look
+import com.example.datapad.ui.SplitEditor
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.roundToInt
 
 /**
- * The desktop surface. For now it is the blank black working area the vision
- * starts from; areas, the grid and the context menu are drawn here in the next
- * steps.
+ * The desktop: a grid of symbol cells divided into areas, and the gestures that
+ * edit it.
+ *
+ *  - Hold still for 2 s: a ring appears around the finger. Swipe out of it to
+ *    open the menu; lift inside it to cancel. Nothing opens by accident.
+ *  - Draw Split: tap or drag over cells to draw the new area (crossing a drawn
+ *    cell clears it), pinch with two fingers to change the brush size, hold
+ *    still for 2 s to apply, Back to cancel.
+ *
+ * Everything animated here runs on elapsed time, never on frame count.
  */
-class DesktopView(context: Context) : View(context) {
+@SuppressLint("ViewConstructor")
+class DesktopView(context: Context, private val desktop: Desktop) : View(context) {
+
+    private enum class Mode { DESK, MENU, SPLIT }
+
+    private val look = Look(resources)
+    private val ringR = look.dp(44f)
+
+    /**
+     * How far a finger may drift and still count as holding still. The system
+     * touch slop (~8 dp) is for telling taps from scrolls; a finger pressed for
+     * two seconds creeps further than that, and the hold silently failed on a
+     * real hand. Well inside the ring, so swiping out stays deliberate.
+     */
+    private val holdSlop = maxOf(ViewConfiguration.get(context).scaledTouchSlop.toFloat(), look.dp(24f))
+
+    // ------------------------------------------------------------------ grid
+
+    private var layout: Layout? = null
+    private var cellW = 1f
+    private var cellH = 1f
+
+    private fun x(col: Int) = col * width.toFloat() / layout!!.cols
+    private fun y(row: Int) = row * height.toFloat() / layout!!.rows
+    private fun colAt(px: Float) = (px / width * layout!!.cols).toInt().coerceIn(0, layout!!.cols - 1)
+    private fun rowAt(py: Float) = (py / height * layout!!.rows).toInt().coerceIn(0, layout!!.rows - 1)
+    private fun areaAt(px: Float, py: Float) = layout!!.ownerAt(colAt(px), rowAt(py))
+
+    /** Borders between areas, as drawLines pairs. Rebuilt on every layout or size change. */
+    private var frameLines = FloatArray(0)
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w <= 0 || h <= 0) return
+        rebuildGrid()
+    }
+
+    /** The grid follows the global symbol size: one cell is one monospace character. */
+    private fun rebuildGrid() {
+        val p = Paint().apply {
+            typeface = Typeface.MONOSPACE
+            textSize = look.sp(desktop.symbolSp)
+        }
+        val fm = p.fontMetrics
+        val cw = p.measureText("M")
+        val ch = fm.descent - fm.ascent
+        val cols = (width / cw).toInt().coerceAtLeast(1)
+        val rows = (height / ch).toInt().coerceAtLeast(1)
+        cellW = width.toFloat() / cols
+        cellH = height.toFloat() / rows
+        // Rotation is refused while editing, so this is a split-screen or
+        // window resize. Leaving the mode is simpler than resampling it, but the
+        // user is told rather than losing a drawing silently.
+        if (mode != Mode.DESK) {
+            if (mode == Mode.SPLIT) flash("SCREEN RESIZED - SPLIT CANCELLED")
+            leaveMode()
+        }
+        setLayout(desktop.layoutFor(cols, rows))
+        Log.i(TAG, "grid ${cols}x$rows, cell ${"%.1f".format(Locale.US, cellW)}x" +
+            "${"%.1f".format(Locale.US, cellH)} px, ${layout!!.areas.size} area(s)")
+    }
+
+    private fun setLayout(l: Layout) {
+        layout = l
+        frameLines = borderLines { c, r -> l.ownerAt(c, r) }
+        invalidate()
+    }
+
+    /** Lines along every cell edge where [key] changes between neighbours. */
+    private inline fun borderLines(key: (Int, Int) -> Int): FloatArray {
+        val l = layout!!
+        val out = FloatList()
+        for (r in 0 until l.rows) for (c in 0 until l.cols) {
+            val k = key(c, r)
+            if (c < l.cols - 1 && key(c + 1, r) != k) out.line(x(c + 1), y(r), x(c + 1), y(r + 1))
+            if (r < l.rows - 1 && key(c, r + 1) != k) out.line(x(c), y(r + 1), x(c + 1), y(r + 1))
+        }
+        return out.toArray()
+    }
+
+    /** The outline of one area, screen edges included. */
+    private fun outlineOf(areaId: Int): FloatArray {
+        val l = layout!!
+        val out = FloatList()
+        fun mine(c: Int, r: Int) = c in 0 until l.cols && r in 0 until l.rows && l.ownerAt(c, r) == areaId
+        for (r in 0 until l.rows) for (c in 0 until l.cols) {
+            if (!mine(c, r)) continue
+            if (!mine(c - 1, r)) out.line(x(c), y(r), x(c), y(r + 1))
+            if (!mine(c + 1, r)) out.line(x(c + 1), y(r), x(c + 1), y(r + 1))
+            if (!mine(c, r - 1)) out.line(x(c), y(r), x(c + 1), y(r))
+            if (!mine(c, r + 1)) out.line(x(c), y(r + 1), x(c + 1), y(r + 1))
+        }
+        return out.toArray()
+    }
+
+    /** Fills every cell matching [pred], one rectangle per horizontal run. */
+    private inline fun fillCells(canvas: Canvas, paint: Paint, pred: (Int, Int) -> Boolean) {
+        val l = layout!!
+        for (r in 0 until l.rows) {
+            var c = 0
+            while (c < l.cols) {
+                if (!pred(c, r)) { c++; continue }
+                val start = c
+                while (c < l.cols && pred(c, r)) c++
+                canvas.drawRect(x(start), y(r), x(c), y(r + 1), paint)
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------- state
+
+    private var mode = Mode.DESK
+
+    /** A menu or Draw Split is open. Rotation waits: it would re-grid the screen under the finger. */
+    val isEditing: Boolean get() = mode != Mode.DESK
+
+    private val menu = ContextMenu(look)
+    private var targetOutline = FloatArray(0)
+
+    private var split: SplitEditor? = null
+    private var splitBaseLines = FloatArray(0)
+    private var splitBrushLines = FloatArray(0)
+
+    /** A finger held down, counting towards the 2 s hold. */
+    private class Hold(val x: Float, val y: Float, val t0: Long) {
+        var armed = false
+    }
+
+    private var hold: Hold? = null
+    private val holdDone = Runnable { onHoldComplete() }
+
+    /** After a gesture has been consumed (menu dismissed, ...), ignore the rest of it. */
+    private var ignoreUntilUp = false
+
+    private var message: String? = null
+    private var messageUntil = 0L
+
+    // A small ring that pops at every touch, so a touch is visibly received
+    // even though a short tap on an empty area does nothing yet.
+    private var pulseX = 0f
+    private var pulseY = 0f
+    private var pulseT = -PULSE_MS
+
+    private fun pulse(x: Float, y: Float) {
+        pulseX = x
+        pulseY = y
+        pulseT = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    fun flash(text: String) {
+        message = text
+        messageUntil = SystemClock.uptimeMillis() + MESSAGE_MS
+        Log.i(TAG, "message: $text")
+        invalidate()
+    }
+
+    private fun startHold(x: Float, y: Float) {
+        cancelHold()
+        hold = Hold(x, y, SystemClock.uptimeMillis())
+        postDelayed(holdDone, HOLD_MS)
+        invalidate()
+    }
+
+    private fun cancelHold() {
+        removeCallbacks(holdDone)
+        if (hold != null) invalidate()
+        hold = null
+    }
+
+    private fun onHoldComplete() {
+        val h = hold ?: return
+        when (mode) {
+            Mode.DESK -> {
+                h.armed = true
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                invalidate()
+            }
+            Mode.SPLIT -> {
+                hold = null
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                applySplit()
+            }
+            Mode.MENU -> hold = null
+        }
+    }
+
+    // ----------------------------------------------------------------- touch
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (layout == null) return true
+        if (ignoreUntilUp) {
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                ignoreUntilUp = false
+            }
+            return true
+        }
+        when (mode) {
+            Mode.DESK -> touchDesk(e)
+            Mode.MENU -> touchMenu(e)
+            Mode.SPLIT -> touchSplit(e)
+        }
+        return true
+    }
+
+    private fun touchDesk(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pulse(e.x, e.y)
+                startHold(e.x, e.y)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (hold != null) Log.d(TAG, "hold cancelled: second finger")
+                cancelHold()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val h = hold ?: return
+                val d = hypot(e.x - h.x, e.y - h.y)
+                if (!h.armed && d > holdSlop) {
+                    Log.d(TAG, "hold cancelled: moved ${d.toInt()} px after " +
+                        "${SystemClock.uptimeMillis() - h.t0} ms")
+                    cancelHold() // a swipe, not a hold: later it goes to the tool
+                } else if (h.armed && d > ringR) {
+                    hold = null
+                    openMenu(areaAt(h.x, h.y), e.x, e.y)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                hold?.let {
+                    Log.d(TAG, "hold released after ${SystemClock.uptimeMillis() - it.t0} ms" +
+                        if (it.armed) " inside the ring" else "")
+                }
+                cancelHold()
+            }
+        }
+    }
+
+    private fun touchMenu(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                when {
+                    menu.inDelete(e.x, e.y) -> {
+                        if (menu.tapDelete()) deleteArea(menu.areaId) else invalidate()
+                        ignoreUntilUp = true
+                    }
+                    menu.box.contains(e.x, e.y) -> {
+                        menu.pressed = menu.itemAt(e.x, e.y)
+                        invalidate()
+                    }
+                    else -> {
+                        leaveMode()
+                        ignoreUntilUp = true
+                    }
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val i = menu.itemAt(e.x, e.y)
+                if (i != menu.pressed) {
+                    menu.pressed = i
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                val i = menu.itemAt(e.x, e.y)
+                menu.pressed = -1
+                invalidate()
+                if (i >= 0) choose(menu.item(i))
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                menu.pressed = -1
+                invalidate()
+            }
+        }
+    }
+
+    // Draw Split stroke state.
+    private var strokeStart = -1L
+    private var strokeStartCol = 0
+    private var strokeStartRow = 0
+    private var strokeLast = -1L
+    private var strokeDownX = 0f
+    private var strokeDownY = 0f
+    private var strokeCol = 0
+    private var strokeRow = 0
+    private var strokeMoved = false
+    private var pinching = false
+    private var pinchDist0 = 0f
+    private var pinchBrush0 = 1
+
+    private fun touchSplit(e: MotionEvent) {
+        val s = split ?: return
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pinching = false
+                strokeDownX = e.x
+                strokeDownY = e.y
+                strokeStartCol = colAt(e.x)
+                strokeStartRow = rowAt(e.y)
+                strokeStart = s.brushKey(strokeStartCol, strokeStartRow)
+                strokeLast = strokeStart
+                strokeCol = strokeStartCol
+                strokeRow = strokeStartRow
+                strokeMoved = false
+                // A cell is toggled only once we know this is not the 2 s apply hold.
+                startHold(e.x, e.y)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                cancelHold()
+                if (e.pointerCount == 2) {
+                    pinching = true
+                    pinchDist0 = spacing(e).coerceAtLeast(1f)
+                    pinchBrush0 = s.brush
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (pinching) {
+                    if (e.pointerCount >= 2) {
+                        val steps = (ln(spacing(e) / pinchDist0) / ln(PINCH_STEP)).roundToInt()
+                        val b = (pinchBrush0 + steps).coerceIn(1, SplitEditor.MAX_BRUSH)
+                        if (b != s.brush) {
+                            s.brush = b
+                            rebuildBrushLines()
+                        }
+                    }
+                    return
+                }
+                // A fast finger moves several cells between events: replay the
+                // batched points, then walk every cell between them, or the
+                // stroke leaves holes.
+                // Until the finger leaves the hold radius this may still be the
+                // 2 s apply hold, so nothing is drawn. Once it does, the walk
+                // starts from the first cell, so no cell is lost.
+                if (!strokeMoved && hypot(e.x - strokeDownX, e.y - strokeDownY) <= holdSlop) return
+                for (h in 0 until e.historySize) strokeTo(s, e.getHistoricalX(h), e.getHistoricalY(h))
+                strokeTo(s, e.x, e.y)
+            }
+            MotionEvent.ACTION_UP -> {
+                val wasHolding = hold != null
+                cancelHold()
+                if (!pinching && !strokeMoved && wasHolding) {
+                    s.toggle(strokeStartCol, strokeStartRow) // a tap
+                    invalidate()
+                }
+                pinching = false
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                cancelHold()
+                pinching = false
+            }
+        }
+    }
+
+    /** Extends the stroke to (px, py), toggling each brush cell it enters exactly once. */
+    private fun strokeTo(s: SplitEditor, px: Float, py: Float) {
+        val col = colAt(px)
+        val row = rowAt(py)
+        val dc = col - strokeCol
+        val dr = row - strokeRow
+        val n = maxOf(abs(dc), abs(dr))
+        if (n == 0) return
+        for (i in 1..n) {
+            val c = strokeCol + (dc * i.toFloat() / n).roundToInt()
+            val r = strokeRow + (dr * i.toFloat() / n).roundToInt()
+            val key = s.brushKey(c, r)
+            if (key == strokeLast) continue
+            if (!strokeMoved) {
+                strokeMoved = true
+                cancelHold()
+                s.toggle(strokeStartCol, strokeStartRow)
+            }
+            s.toggle(c, r)
+            strokeLast = key
+        }
+        strokeCol = col
+        strokeRow = row
+        invalidate()
+    }
+
+    private fun spacing(e: MotionEvent): Float = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1))
+
+    /** Back closes whatever is open. False when there was nothing to close. */
+    fun onBack(): Boolean {
+        if (mode == Mode.DESK) return false
+        if (mode == Mode.SPLIT) flash("SPLIT CANCELLED")
+        leaveMode()
+        return true
+    }
+
+    // --------------------------------------------------------------- actions
+
+    private fun openMenu(areaId: Int, x: Float, y: Float) {
+        val l = layout!!
+        val a = l.area(areaId) ?: return
+        val items = ArrayList<ContextMenu.Item>()
+        items += ContextMenu.Item("zoom_in", "ZOOM +", a.zoom < Area.MAX_ZOOM)
+        items += ContextMenu.Item("zoom_out", "ZOOM -", a.zoom > Area.MIN_ZOOM)
+        if (l.canSplit(areaId)) items += ContextMenu.Item("split", "DRAW SPLIT")
+        items += ContextMenu.Item("tool", "SELECT TOOL", false)
+        items += ContextMenu.Item("cool", "ADD COOLNESS", false)
+        items += ContextMenu.Item("settings", "SETTINGS", false)
+        items += ContextMenu.Item("save", "SAVE ALL")
+        items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
+
+        val header = String.format(Locale.US, "AREA %d  %s  %d%%",
+            areaId, a.tool?.uppercase(Locale.US) ?: "EMPTY", (a.zoom * 100).roundToInt())
+        menu.open(areaId, header, items, l.areas.size > 1, x, y, width, height)
+        targetOutline = outlineOf(areaId)
+        mode = Mode.MENU
+        invalidate()
+    }
+
+    private fun choose(item: ContextMenu.Item) {
+        val areaId = menu.areaId
+        when (item.id) {
+            "zoom_in" -> zoomArea(areaId, ZOOM_STEP)
+            "zoom_out" -> zoomArea(areaId, 1f / ZOOM_STEP)
+            "split" -> enterSplit(areaId)
+            "tool" -> flash("NO TOOLS INSTALLED YET")
+            "cool", "settings" -> flash("${item.label}: NOT BUILT YET")
+            "save" -> {
+                leaveMode()
+                flash(if (desktop.saveAll()) "SAVED" else "SAVE FAILED")
+            }
+            "load" -> {
+                leaveMode()
+                if (desktop.loadAll()) {
+                    rebuildGrid() // the snapshot may carry another symbol size
+                    flash("LOADED")
+                } else {
+                    flash(if (desktop.hasSnapshot()) "SAVED DESKTOP IS DAMAGED" else "NOTHING SAVED YET")
+                }
+            }
+        }
+    }
+
+    private fun zoomArea(areaId: Int, factor: Float) {
+        val l = layout!!
+        val a = l.area(areaId) ?: return
+        val z = (a.zoom * factor).coerceIn(Area.MIN_ZOOM, Area.MAX_ZOOM)
+        val e = l.withArea(a.copy(zoom = z))
+        leaveMode()
+        if (e is Layout.Edit.Ok) {
+            commit(e.layout)
+            flash(String.format(Locale.US, "AREA %d  ZOOM %d%%", areaId, (z * 100).roundToInt()))
+        }
+    }
+
+    private fun deleteArea(areaId: Int) {
+        val e = layout!!.remove(areaId)
+        leaveMode()
+        when (e) {
+            is Layout.Edit.Ok -> {
+                commit(e.layout)
+                flash("AREA $areaId DELETED")
+            }
+            is Layout.Edit.Refused -> flash(e.reason.uppercase(Locale.US))
+        }
+    }
+
+    private fun enterSplit(areaId: Int) {
+        val l = layout!!
+        val s = SplitEditor(l, areaId)
+        split = s
+        mode = Mode.SPLIT
+        targetOutline = outlineOf(areaId)
+        // The base grid: every cell edge inside the area.
+        val out = FloatList()
+        for (r in 0 until l.rows) for (c in 0 until l.cols) {
+            if (!s.inArea(c, r)) continue
+            out.line(x(c + 1), y(r), x(c + 1), y(r + 1))
+            out.line(x(c), y(r + 1), x(c + 1), y(r + 1))
+        }
+        splitBaseLines = out.toArray()
+        rebuildBrushLines()
+        invalidate()
+    }
+
+    /** Brush-cell edges inside the area: drawn brighter so the brush size is visible. */
+    private fun rebuildBrushLines() {
+        val s = split ?: return
+        val l = layout!!
+        splitBrushLines = if (s.brush == 1) FloatArray(0) else {
+            val b = s.brush
+            val out = FloatList()
+            for (r in 0 until l.rows) for (c in 0 until l.cols) {
+                if (!s.inArea(c, r)) continue
+                if (c % b == 0) out.line(x(c), y(r), x(c), y(r + 1))
+                if (r % b == 0) out.line(x(c), y(r), x(c + 1), y(r))
+            }
+            out.toArray()
+        }
+        invalidate()
+    }
+
+    private fun applySplit() {
+        val s = split ?: return
+        if (s.drawnCount == 0) {
+            leaveMode()
+            flash("NOTHING DRAWN - SPLIT CANCELLED")
+            return
+        }
+        when (val e = layout!!.split(s.areaId, s.drawn)) {
+            is Layout.Edit.Ok -> {
+                leaveMode()
+                commit(e.layout)
+                flash("NEW AREA ${e.areaId}")
+            }
+            is Layout.Edit.Refused -> flash(e.reason.uppercase(Locale.US))
+        }
+    }
+
+    private fun commit(l: Layout) {
+        desktop.commit(l)
+        setLayout(l)
+    }
+
+    private fun leaveMode() {
+        cancelHold()
+        mode = Mode.DESK
+        split = null
+        splitBaseLines = FloatArray(0)
+        splitBrushLines = FloatArray(0)
+        targetOutline = FloatArray(0)
+        invalidate()
+    }
+
+    // ------------------------------------------------------------------ draw
+
+    override fun onDraw(canvas: Canvas) {
+        val l = layout ?: return
+        val now = SystemClock.uptimeMillis()
+        var animating = false
+
+        canvas.drawLines(frameLines, look.frame)
+
+        when (mode) {
+            Mode.DESK -> Unit
+            Mode.MENU -> {
+                val id = menu.areaId
+                fillCells(canvas, look.targetFill) { c, r -> l.ownerAt(c, r) == id }
+                canvas.drawLines(targetOutline, look.targetLine)
+                menu.draw(canvas)
+            }
+            Mode.SPLIT -> {
+                val s = split!!
+                fillCells(canvas, look.outsideShade) { c, r -> !s.inArea(c, r) }
+                canvas.drawLines(splitBaseLines, look.gridBase)
+                canvas.drawLines(splitBrushLines, look.gridBrush)
+                fillCells(canvas, look.drawnCell) { c, r -> s.drawn[r * l.cols + c] }
+                canvas.drawLines(targetOutline, look.targetLine)
+                drawSplitHint(canvas, s)
+            }
+        }
+
+        val pulseAge = now - pulseT
+        if (pulseAge < PULSE_MS) {
+            val f = pulseAge.toFloat() / PULSE_MS
+            val a = look.ringFaint.alpha
+            look.ringFaint.alpha = ((1f - f) * 200).toInt()
+            canvas.drawCircle(pulseX, pulseY, look.dp(8f) + look.dp(20f) * f, look.ringFaint)
+            look.ringFaint.alpha = a
+            animating = true
+        }
+
+        hold?.let { h ->
+            val held = now - h.t0
+            if (h.armed) {
+                canvas.drawCircle(h.x, h.y, ringR, look.ring)
+                drawCentred(canvas, "SWIPE OUT", h.x, h.y - ringR - look.dp(12f), look.textSmall)
+            } else if (held > HOLD_SHOW_MS) {
+                val f = ((held - HOLD_SHOW_MS).toFloat() / (HOLD_MS - HOLD_SHOW_MS)).coerceIn(0f, 1f)
+                canvas.drawCircle(h.x, h.y, ringR, look.ringFaint)
+                canvas.drawArc(h.x - ringR, h.y - ringR, h.x + ringR, h.y + ringR,
+                    -90f, 360f * f, false, look.ring)
+                animating = true
+            } else {
+                animating = true
+            }
+        }
+
+        message?.let { m ->
+            val left = messageUntil - now
+            if (left <= 0) {
+                message = null
+            } else {
+                val a = (left.toFloat() / MESSAGE_FADE_MS).coerceAtMost(1f)
+                drawMessage(canvas, m, a)
+                animating = true
+            }
+        }
+
+        if (animating) postInvalidateOnAnimation()
+    }
+
+    private fun drawSplitHint(canvas: Canvas, s: SplitEditor) {
+        val lines = listOf(
+            String.format(Locale.US, "DRAW SPLIT  AREA %d  BRUSH %dx%d  %d CELLS",
+                s.areaId, s.brush, s.brush, s.drawnCount),
+            "tap/drag: draw   pinch: brush",
+            "hold 2s: apply   back: cancel",
+        )
+        val p = look.textSmall
+        val pad = look.dp(10f)
+        val lh = p.textSize * 1.35f
+        val w = lines.maxOf { p.measureText(it) } + pad * 2
+        val h = lh * lines.size + pad * 2
+        // Out of the way of the finger: top unless the finger is up there.
+        val fingerTop = hold?.let { it.y < height / 3f } ?: false
+        val top = if (fingerTop) height - h - look.dp(16f) else look.dp(16f)
+        val left = (width - w) / 2
+        canvas.drawRect(left, top, left + w, top + h, look.panel)
+        canvas.drawRect(left, top, left + w, top + h, look.panelLine)
+        for ((i, t) in lines.withIndex()) {
+            canvas.drawText(t, left + pad, top + pad + lh * i + p.textSize, p)
+        }
+    }
+
+    private fun drawMessage(canvas: Canvas, text: String, alpha: Float) {
+        val p = look.text
+        val pad = look.dp(12f)
+        val w = p.measureText(text) + pad * 2
+        val h = p.textSize + pad * 2
+        val left = (width - w) / 2
+        val top = height - h - look.dp(48f)
+        val a = (alpha * 255).toInt()
+        val panelA = look.panel.alpha
+        val lineA = look.panelLine.alpha
+        look.panel.alpha = (panelA * alpha).toInt()
+        look.panelLine.alpha = a
+        p.alpha = a
+        canvas.drawRect(left, top, left + w, top + h, look.panel)
+        canvas.drawRect(left, top, left + w, top + h, look.panelLine)
+        canvas.drawText(text, left + pad, top + pad + p.textSize * 0.85f, p)
+        look.panel.alpha = panelA
+        look.panelLine.alpha = lineA
+        p.alpha = 255
+    }
+
+    private fun drawCentred(canvas: Canvas, text: String, cx: Float, baseline: Float, p: Paint) {
+        canvas.drawText(text, cx - p.measureText(text) / 2, baseline, p)
+    }
 
     init {
         setBackgroundColor(Color.BLACK)
         isFocusable = true
         isFocusableInTouchMode = true
-        keepScreenOn = false
     }
 
-    override fun onDraw(canvas: Canvas) {
-        // Intentionally empty: black is the default working area.
+    /** A growable float array for drawLines. */
+    private class FloatList {
+        private var a = FloatArray(256)
+        private var n = 0
+        fun line(x0: Float, y0: Float, x1: Float, y1: Float) {
+            if (n + 4 > a.size) a = a.copyOf(a.size * 2)
+            a[n++] = x0; a[n++] = y0; a[n++] = x1; a[n++] = y1
+        }
+        fun toArray(): FloatArray = a.copyOf(n)
+    }
+
+    private companion object {
+        const val TAG = "DesktopView"
+        const val HOLD_MS = 2000L
+        /** The progress arc stays hidden for ordinary short touches. */
+        const val HOLD_SHOW_MS = 250L
+        const val PULSE_MS = 350L
+        const val MESSAGE_MS = 2500L
+        const val MESSAGE_FADE_MS = 500f
+        const val ZOOM_STEP = 1.25f
+        /** Finger spread ratio per brush step. */
+        const val PINCH_STEP = 1.35
     }
 }

@@ -33,4 +33,9 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+
+    // JVM unit tests only. android.jar's org.json is a stub that throws, so
+    // the tests bring the real one; none of this ships in the APK.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
