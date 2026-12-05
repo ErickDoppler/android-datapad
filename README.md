@@ -26,6 +26,8 @@ requests are welcome; merging into `main` needs the owner's approval.
 Phase 1, steps 1–6: the shell, the desktop, the tool runtime, the gauges and
 the microphone analysers; ahead of the plan, Zooda and the desktop colours.
 
+- A **launch screen** lists every gesture and button; tap anywhere to start.
+  **SHOW AT LAUNCH** turns it off, **HELP** in the menu brings it back.
 - **Hold 2 s** anywhere, then **swipe out of the ring** to open the menu (lift
   inside the ring to cancel).
 - **Draw Split** carves a new area of any shape out of the one you held: tap or

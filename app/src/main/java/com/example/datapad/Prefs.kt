@@ -35,7 +35,13 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_SCREEN_TURN, 0) and 3
         set(value) = sp.edit().putInt(KEY_SCREEN_TURN, value and 3).apply()
 
+    /** Whether the launch screen with the list of actions opens with the desktop. */
+    var showSplash: Boolean
+        get() = sp.getBoolean(KEY_SHOW_SPLASH, true)
+        set(value) = sp.edit().putBoolean(KEY_SHOW_SPLASH, value).apply()
+
     private companion object {
+        const val KEY_SHOW_SPLASH = "show_splash"
         const val KEY_SCREEN_TURN = "screen_turn"
         const val KEY_USER_QUIT = "user_quit"
         const val KEY_ASKED_BATTERY = "asked_battery_exemption"

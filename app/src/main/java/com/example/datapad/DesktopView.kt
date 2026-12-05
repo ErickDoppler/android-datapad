@@ -29,6 +29,7 @@ import com.example.datapad.ui.ContextMenu
 import com.example.datapad.ui.Look
 import com.example.datapad.ui.Panel
 import com.example.datapad.ui.SettingsPanel
+import com.example.datapad.ui.SplashScreen
 import com.example.datapad.ui.SplitEditor
 import java.util.Locale
 import kotlin.math.abs
@@ -51,7 +52,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
-    private enum class Mode { DESK, MENU, SPLIT, PANEL }
+    private enum class Mode { DESK, MENU, SPLIT, PANEL, SPLASH }
 
     private val desktop: Desktop = app.desktop
     private val runtime: Runtime = app.runtime
@@ -152,7 +153,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         // Rotation is refused while editing, so this is a split-screen or
         // window resize. Leaving the mode is simpler than resampling it, but the
         // user is told rather than losing a drawing silently.
-        if (mode != Mode.DESK) {
+        if (mode != Mode.DESK && mode != Mode.SPLASH) {
             if (mode == Mode.SPLIT) flash("SCREEN RESIZED - SPLIT CANCELLED")
             leaveMode()
         }
@@ -254,7 +255,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private var mode = Mode.DESK
 
     /** A menu or Draw Split is open. Rotation waits: it would re-grid the screen under the finger. */
-    val isEditing: Boolean get() = mode != Mode.DESK
+    val isEditing: Boolean get() = mode != Mode.DESK && mode != Mode.SPLASH
 
     private val menu = ContextMenu(look)
     private var targetOutline = FloatArray(0)
@@ -323,7 +324,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 applySplit()
             }
-            Mode.MENU, Mode.PANEL -> hold = null
+            Mode.MENU, Mode.PANEL, Mode.SPLASH -> hold = null
         }
     }
 
@@ -343,6 +344,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             Mode.MENU -> touchMenu(e)
             Mode.SPLIT -> touchSplit(e)
             Mode.PANEL -> touchPanel(e)
+            Mode.SPLASH -> touchSplash(e)
         }
         return true
     }
@@ -637,6 +639,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         items += ContextMenu.Item("settings", "SETTINGS")
         items += ContextMenu.Item("save", "SAVE ALL")
         items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
+        items += ContextMenu.Item("help", "HELP")
         return items
     }
 
@@ -703,6 +706,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             item.id == "settings" -> {
                 leaveMode()
                 showPanel(-1, SettingsPanel(desktop))
+            }
+            item.id == "help" -> {
+                leaveMode()
+                showSplash()
             }
             item.id == "cool" -> flash("${item.label}: NOT BUILT YET")
             item.id == "save" -> {
@@ -812,6 +819,36 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         splitBaseLines = FloatArray(0)
         splitBrushLines = FloatArray(0)
         targetOutline = FloatArray(0)
+        invalidate()
+    }
+
+    // ---------------------------------------------------------------- splash
+
+    private val prefs = Prefs(context)
+    private val splash = SplashScreen(
+        version = try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+        } catch (e: Exception) { "?" },
+        minText = look.sp(9f),
+        maxText = look.sp(22f),
+        pad = look.dp(20f),
+    )
+
+    /** The launch screen: every action at a glance. A tap starts the desktop. */
+    fun showSplash() {
+        if (mode != Mode.DESK) leaveMode()
+        mode = Mode.SPLASH
+        invalidate()
+    }
+
+    /** Acts on the lift, so the finger that closes it never lands on the desktop. */
+    private fun touchSplash(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_UP) return
+        when (splash.hit(e.x, e.y)) {
+            SplashScreen.Hit.TOGGLE -> prefs.showSplash = !prefs.showSplash
+            SplashScreen.Hit.START -> leaveMode()
+        }
         invalidate()
     }
 
@@ -974,6 +1011,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 menu.draw(canvas)
             }
             Mode.PANEL -> drawPanel(canvas)
+            Mode.SPLASH -> splash.draw(canvas, width.toFloat(), height.toFloat(), desktop.theme, prefs.showSplash)
             Mode.SPLIT -> {
                 val s = split!!
                 fillCells(canvas, look.outsideShade) { c, r -> !s.inArea(c, r) }

@@ -44,6 +44,8 @@ class DesktopActivity : Activity() {
         }
         desktop = DesktopView(this, application as DatapadApp)
         setContentView(desktop)
+        // A fresh launch shows what every gesture and button does, unless the user turned it off.
+        if (savedInstanceState == null && prefs.showSplash) desktop.showSplash()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         enterImmersive()
 

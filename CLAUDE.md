@@ -116,6 +116,8 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   A tool opens its own with `ToolContext.openPanel()` and draws it in
   `drawPanel` / `onPanelTouch`; the desktop owns the box, title bar, ✕ and
   Back. Tool settings live there, not in the area: an area shows the tool.
+- **The launch screen lists every gesture and button** (`ui/SplashScreen.SECTIONS`).
+  A new gesture, button or menu item that matters goes in that list too.
 - **Every chrome colour derives from `desk/Theme`** (main, background, frame,
   frame brightness), saved in `desktop.json` as `"theme"`. `Look.apply`
   recolours the same `Paint` objects; never cache a colour from `Look` in a
@@ -142,7 +144,7 @@ Prefs             process-level flags (userQuit, battery asked, screen turn)
 desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop,
                   Theme (pure, tested)
 ui/               Look (paints, recoloured from Theme), ContextMenu, SplitEditor,
-                  Panel + SettingsPanel (desktop colours)
+                  Panel + SettingsPanel (desktop colours), SplashScreen (launch / HELP)
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), SharedSource (pure,
                   tested), SensorHub (one listener per sensor, fastest rate wins),
                   GpsSource (one location + satellite listener)
