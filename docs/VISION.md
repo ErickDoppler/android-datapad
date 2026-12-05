@@ -1,0 +1,279 @@
+# Android Datapad — Vision
+
+Recorded 2026-12-05. This is the idea backlog as the author stated it, kept so we
+can implement it one piece at a time. Nothing here is built yet. "Open questions"
+and "Feasibility notes" are mine; everything else is the author's design.
+
+## The problem
+
+Android phones and tablets are not suited to being a proper cyberpunk,
+programmable datapad.
+
+## The answer
+
+**Android Datapad**: a universal desktop environment for any Android device
+(Android 9 / API 28 and up). It provides a toolset, a UI, an interpreted
+programming language and interfaces, so a cool datapad can be built out of any
+device. Full screen, multi-threaded, energy efficient.
+
+The app runs as a service and resists being closed by Android without the
+user's consent.
+
+## The desktop
+
+- By default the screen is blank black. That is the working area.
+- **Opening the menu is accident-proof** (decided 2026-12-05, replaces the
+  original 5-second press): hold **2 seconds**, then a ring appears around the
+  press point; the user must **swipe the finger out of the ring** to open the
+  menu. Lifting inside the ring cancels.
+- A separate **delete icon** (not in the context menu) removes an area / merges
+  it back.
+- The context menu:
+  - Zoom +
+  - Zoom −
+  - Draw Split (shown only when a split is possible here)
+  - Select tool
+  - Add coolness
+  - Settings
+  - Save All
+  - Load All
+  - …plus tool-specific items for the tool in that area
+    (e.g. "Set Zooda trigger", "Show as icon / text").
+
+### Draw Split
+
+- A grid appears. Squares are 1 character cell by default, so the user literally
+  draws a figure on the screen by touching squares.
+- Passing over an already-drawn square reverts it.
+- A two-finger pinch zooms the **drawing brush** grid in and out. Bigger drawn
+  squares swallow the undrawn area beneath them. This zoom only affects drawing;
+  the minimum stays 1 character, so the base grid is always shown.
+- A **2-second long press** applies the configuration: the area is now two
+  working areas (the drawn shape and the rest).
+- Repeatable inside any area, splitting in two each time, up to **32 working
+  areas**.
+
+### Working areas
+
+- A working area hosts one tool, chosen with Select tool.
+- The same tool can be placed as many times as wanted (e.g. 32 battery gauges).
+- Each area can be zoomed.
+- Areas can send messages to each other.
+
+The result: a user-configurable UI for a multi-process environment.
+
+## Tool power classes
+
+Every tool is one of:
+
+| Class      | Behaviour                                                    | Examples                                   |
+|------------|--------------------------------------------------------------|--------------------------------------------|
+| Sleepy     | Idle until the user acts or a program runs in it             | Notepad, BASIC editor, BASIC runner        |
+| Timer      | Wakes, reads, publishes, sleeps                              | Battery gauge                              |
+| Realtime   | Runs continuously; the most power-hungry                     | Media player, SDR, mic spectrum analyzer   |
+
+Realtime tools need a control that halts them into **deep sleep** on command or
+on a situational trigger.
+
+## Tool backlog
+
+Base set:
+
+- File browser
+- Media player
+- Media player playlist
+- Terminal / SSH client
+- Notepad
+- Battery gauge — text / graph / icon
+- Pressure meter gauge — text / graph / icon
+- GPS NMEA dump
+- GPS coordinates
+- Dictaphone controls
+- Dictaphone playlist
+- BASIC interpreter working area (editor)
+- BASIC interpreter run output
+- Camera
+- Drawing tool
+- SMS messenger
+- Phone keypad / DTMF generator
+- Mic spectrum analyzer
+- Mic FFT waterfall
+- SDR frequency
+- SDR settings + volume
+- SDR FFT
+- SDR waterfall
+- Distance camera (existing code: `android-depth-cam`)
+- Compass
+- Humidity sensor
+- Weather
+- Weather prediction from the pressure sensor
+- Telemetry: CPU / RAM / GPU
+- Telemetry: sensors
+- G-force display
+- Magnetoscope
+- Level / angle meter
+- Aviation and marine tools as in `android-f16-hud-v7`,
+  `android-navy-dashboard-V3`, `android-yacht-compass`
+- iPixel display controller (cf. `android-iPixelClock`)
+- Bluetooth monitoring terminal
+- Wi-Fi monitoring terminal
+- **Zooda** — a loud sound generator fired by an event, e.g. a hit that
+  overflows the G sensor. For avalanche burial, or as a situational decoy.
+
+Context tools (pop-ups):
+
+- Flash drive / SD card / web camera attached over OTG
+- Volume control
+- Power control
+
+Screensavers:
+
+- The matrix clock from `MatrixClockApp`, without voice recognition and TTS
+- An idea from `Screensaver-TheBlackWall` (desktop)
+- An idea from `Screensaver-TheBlackHole` (desktop)
+
+## Security (configured in Settings)
+
+- Password / PIN and auto screen lock.
+- **Shadow mode**: hides the desktop, or pretends the device is bricked.
+- **ZZZ**: wipes all data and configuration. Available even without entering the
+  environment (i.e. from the lock screen / shadow mode).
+  - The user configures the trigger:
+    - Volume up/down + long screen tap, then confirm
+    - Volume up + volume down N times (N configurable), then confirm
+    - One very long screen press, or several 2-second presses
+    - Any Bluetooth/USB keyboard combination repeated several times, or a key
+      sequence such as `CTRL+ALT+Z+Z+Z+N+O+W`
+  - When part of the trigger is detected, show what is left to finish it:
+    - "ZZZ: two-second press detected. Press for 2 seconds two more times."
+    - "3 more times Volume up+down for ZZZ"
+    - "Press Ctrl+ALT+Z+N+O+W" → "Press Ctrl+ALT+N+O+W"
+  - Deletes and securely wipes the files in the folder chosen for this feature.
+
+## Decisions (2026-12-05)
+
+**Platform**
+- A **normal app** (not a home launcher) plus a foreground service whose job is
+  to bring it back if Android kills it on its own. User-initiated close is
+  respected.
+- Same stack as the other panel apps: Kotlin, self-drawn Views, no Compose, no
+  AppCompat, `build.sh` / `deploy.sh`, toolchain from `c:\workenv`. minSdk 28.
+- Test device: to be chosen by the author.
+
+**Desktop**
+- The grid cell ("symbol") follows the **global** font size.
+- A split area may be **any shape**: L-shapes, holes, disjoint pieces. Tools draw
+  into a non-rectangular mask.
+- **Each area has its own zoom**, independent of the others.
+
+**Add coolness** opens a gallery of looks, with a **Reset** button that returns
+all of it to defaults:
+- CRT scan lines
+- Cool frames (area borders)
+- Colour tones
+- Font and background colours
+- Background images
+
+**Messages between areas** are a real data path, e.g.:
+- a BASIC program reads a value published by another area;
+- tapping a track in a playlist area plays it in a media-player area.
+So each tool publishes named values and accepts named commands; areas are
+linked to each other (playlist → player).
+
+**BASIC**: both styles, **line-numbered** (`10 PRINT`) and **structured**
+(QBasic-like), switchable by context. Exact dialect to be decided later.
+
+**Lock** (datapad's own, separate from Android's) fires on **conditions**, not
+only a timer — each configurable:
+- GPS position (e.g. leaving / entering a place)
+- Screen face down
+- A G-level threshold, or a drop to the floor
+- A sound trigger, e.g. a double clap
+
+**ZZZ** wipes **one configurable folder** — not encrypted, a plain folder on the
+device. It has default subfolders where the datapad saves its data:
+`DOCS`, `DOWNLOADS`, `DCIM` (and more as tools need them). Wipe = overwrite,
+then delete.
+
+**Media player** is a multi-format retro hacker tool: **audio, video and
+tracker music** (MOD / S3M / XM / IT …).
+
+**Spectrum / waterfall**: log frequency axis, dB scale, and both share one mic
+stream when shown together.
+
+**GPS gauge**: fields selected in the tool's own settings (lat/lon, speed,
+heading, altitude, satellites/SNR, accuracy, …).
+
+**Power control for realtime tools**
+- **Double tap** on an area: go / stop.
+- **Triple tap** on an area: halt / unhalt (deep sleep).
+- Automatic triggers, **each configurable per tool**:
+  - external power cut off → pause
+  - screen face down **and** G sensor still → halt; picking the device up → unhalt
+  - battery below 25 %
+  - screen off
+- Some tools opt out by default: the **dictaphone** keeps running with the screen
+  off; **Zooda is always active**.
+
+### Follow-ups these answers raise
+- Tracker playback needs a native library (libxmp or libopenmpt) via the NDK;
+  wide video support likely needs Media3/ExoPlayer — a second dependency beyond
+  `core-ktx`. Android's built-in `MediaPlayer` covers common audio/video only.
+- Double / triple tap are reserved by the desktop, so tools must not use them
+  for their own input (a triple tap begins with a double tap — the desktop has
+  to wait out the third tap before acting on two).
+
+## Phase 1 scope
+
+1. The desktop environment (blank screen, long-press menu, Draw Split, areas,
+   zoom, Select tool, Save/Load All)
+2. Battery gauge
+3. Pressure gauge
+4. Humidity gauge
+5. GPS gauge(s)
+6. Mic spectrum analyzer, 20 Hz – 22 kHz
+7. Mic FFT waterfall
+8. Media player
+9. Media player playlist
+
+### Phase 1 build order
+
+Each step ends installable and runnable on a device with no sensors.
+
+1. ✅ (built 2026-12-05, not yet run on a device) **Skeleton** — Gradle project, `build.sh`/`deploy.sh`, full-screen black
+   `DesktopActivity`, keep-alive foreground service, boot receiver.
+2. **Area model** — a cell grid at the global symbol size; an area is a set of
+   cells (any shape); up to 32; Save All / Load All as one JSON blob.
+3. **Gestures** — 2 s hold → ring → swipe out → context menu; Draw Split
+   (paint/unpaint cells, pinch brush size, 2 s press to apply); delete icon;
+   per-area zoom; double/triple tap reserved for go-stop / halt.
+4. **Tool runtime** — tool interface with power class (sleepy / timer /
+   realtime), shared per-sensor sources (one mic stream, one GPS listener),
+   the message bus (published values + commands), the power-trigger engine.
+5. **Timer gauges** — battery, pressure, humidity, GPS, each text / graph / icon,
+   "no sensor" when absent.
+6. **Mic analysis** — spectrum and waterfall, log axis, dB, shared stream.
+7. **Media** — player + playlist areas linked over the bus; built-in codecs
+   first, tracker and wide-format support as a follow-up.
+8. **Add coolness** — scan lines, frames, tones, colours, background images,
+   Reset.
+
+## Feasibility notes (to keep in mind, not blockers)
+
+- **"Cannot be closed"**: a foreground service + boot receiver + battery
+  optimisation exemption keeps it alive against the system; nothing survives a
+  user "Force stop" or uninstall, and that is the user's consent anyway.
+  (Decided: normal app + keep-alive service, not a launcher.)
+- **Volume keys while locked / outside the app** need an AccessibilityService
+  (or our activity in front). Keyboard sequences likewise.
+- **Secure wipe** on flash storage cannot guarantee overwritten blocks (wear
+  levelling). Decided: plain folder, overwrite then delete, accepting that limit.
+- **"Pretend bricked"** is limited by what an app can draw: a black screen that
+  ignores input and keeps the backlight at minimum is achievable; faking the
+  hardware power state is not.
+- **SMS** requires being the default SMS app on Android 9+ to send/read freely.
+- **Humidity and pressure sensors** are missing on many devices; gauges must show
+  "no sensor" rather than fake values.
+- **Mic to 22 kHz** needs a 44.1/48 kHz sample rate; most phone mics roll off
+  well before that, so the top of the band will read as noise floor.
+- **SDR** means an RTL-SDR dongle over USB OTG and a native driver (NDK).
