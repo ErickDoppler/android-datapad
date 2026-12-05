@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationListener
+import android.os.Bundle
 import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
@@ -109,7 +111,7 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onState(old: ToolState, new: ToolState) {
         main.removeCallbacks(tick)
-        if (new.run == Run.RUNNING) main.post(tick)
+        if (new.run == Run.RUNNING) main.post(tick) else stopLocating()
     }
 
     private fun permitted() =
@@ -126,6 +128,56 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
         }
     }
 
+    // One fix, asked for only when the device remembers no position at all. The
+    // network provider answers in seconds where there is one; otherwise this is
+    // the GPS, which needs the sky. Given up after [LOCATE_MS].
+    private var locating: String? = null
+    private var lastLocateAt = 0L
+
+    private val fixListener = object : LocationListener {
+        override fun onLocationChanged(l: Location) {
+            stopLocating()
+            fetch(force = true)
+        }
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+    }
+
+    private val giveUp = Runnable {
+        stopLocating()
+        status = "NO FIX: TYPE A PLACE OR USE WTTR.IN"
+        ctx.redraw(0)
+    }
+
+    /** Starts a one-shot fix if none is running; returns the status line to show. */
+    private fun locate(): String {
+        locating?.let { return "LOCATING (" + it.uppercase(Locale.US) + ")" }
+        // After a failed try, wait for the next refresh (or REFRESH NOW) before waking the GPS again.
+        if (System.currentTimeMillis() - lastLocateAt < refreshMin * 60_000L) return "NO FIX: TYPE A PLACE OR USE WTTR.IN"
+        val lm = ctx.app.getSystemService(LocationManager::class.java) ?: return "NO LOCATION"
+        val enabled = try { lm.getProviders(true) } catch (_: Exception) { emptyList() }
+        val provider = listOf(LocationManager.NETWORK_PROVIDER, "fused", LocationManager.GPS_PROVIDER)
+            .firstOrNull { it in enabled } ?: return "LOCATION OFF"
+        return try {
+            lm.requestLocationUpdates(provider, 0L, 0f, fixListener, Looper.getMainLooper())
+            locating = provider
+            lastLocateAt = System.currentTimeMillis()
+            main.postDelayed(giveUp, LOCATE_MS)
+            "LOCATING (" + provider.uppercase(Locale.US) + ")"
+        } catch (e: SecurityException) {
+            "NO PERMISSION"
+        }
+    }
+
+    private fun stopLocating() {
+        if (locating == null) return
+        locating = null
+        main.removeCallbacks(giveUp)
+        try { ctx.app.getSystemService(LocationManager::class.java)?.removeUpdates(fixListener) } catch (_: Exception) {}
+    }
+
     private fun online(): Boolean {
         val cm = ctx.app.getSystemService(ConnectivityManager::class.java) ?: return true
         return cm.activeNetwork != null
@@ -140,7 +192,7 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
         if (!force && key == reportKey && age < refreshMin * 60_000L) return
         val url = source.url(p)
         if (url == null) {
-            status = if (permitted()) "NO LOCATION YET" else "NO PLACE"
+            status = if (permitted()) locate() else "NO PLACE"
             ctx.redraw(0)
             return
         }
@@ -226,6 +278,7 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
                     } else {
                         geoStatus = null
                         place = p
+                        stopLocating()
                         save()
                         fetch(force = true)
                     }
@@ -249,7 +302,7 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
     override fun onMenu(id: String): Boolean {
         when (id) {
             "settings" -> ctx.openPanel()
-            "refresh" -> fetch(force = true)
+            "refresh" -> { lastLocateAt = 0L; fetch(force = true) }
             "allow" -> ctx.askPermissions(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
         }
         return false
@@ -291,6 +344,7 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
             editing = false
             ctx.hideKeyboard()
             if (place != null) { place = null; save() }
+            lastLocateAt = 0L
             if (!permitted()) {
                 ctx.askPermissions(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
             }
@@ -432,12 +486,14 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun onDestroy() {
+        stopLocating()
         main.removeCallbacks(tick)
         if (editing) ctx.hideKeyboard()
     }
 
     companion object {
         private const val TAG = "WeatherTool"
+        private const val LOCATE_MS = 120_000L
         val REFRESH = listOf(15, 30, 60, 180)
         private val POINTS = arrayOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
 

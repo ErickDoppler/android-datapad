@@ -166,7 +166,7 @@ enum class WeatherSource(val id: String, val label: String) {
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
             val hour = SimpleDateFormat("H", Locale.US).apply { timeZone = tz }
 
-            class Acc(var min: Double, var max: Double, var precip: Double, var sky: Sky, var skyDist: Int)
+            class Acc(var min: Double, var max: Double, var precip: Double, var sky: Sky, var skyDist: Int, var samples: Int = 0)
             val acc = LinkedHashMap<String, Acc>()
             var now: WeatherNow? = null
             for (i in 0 until series.length()) {
@@ -176,7 +176,8 @@ enum class WeatherSource(val id: String, val label: String) {
                 val det = data.getJSONObject("instant").getJSONObject("details")
                 val n1 = data.optJSONObject("next_1_hours")
                 val n6 = data.optJSONObject("next_6_hours")
-                val symbol = (n1 ?: n6)?.optJSONObject("summary")?.optString("symbol_code")
+                val n12 = data.optJSONObject("next_12_hours")
+                val symbol = (n1 ?: n6 ?: n12)?.optJSONObject("summary")?.optString("symbol_code")
                 val sky = metSky(symbol)
                 val temp = det.num("air_temperature")
                 if (now == null) {
@@ -200,10 +201,13 @@ enum class WeatherSource(val id: String, val label: String) {
                 if (temp < a.min) a.min = temp
                 if (temp > a.max) a.max = temp
                 if (!rain.isNaN()) a.precip += rain
+                a.samples++
                 val dist = kotlin.math.abs(hour.format(t).toInt() - 12)
                 if (dist < a.skyDist && sky != Sky.UNKNOWN) { a.sky = sky; a.skyDist = dist }
             }
-            val days = acc.map { (k, a) -> WeatherDay(k, a.min, a.max, a.precip, a.sky) }
+            // The series ends on a lone instant past the last forecast: one sample is not a day.
+            val days = acc.entries.filterIndexed { i, e -> i == 0 || e.value.samples > 1 }
+                .map { (k, a) -> WeatherDay(k, a.min, a.max, a.precip, a.sky) }
             return WeatherReport(now ?: throw IllegalArgumentException("empty timeseries"), days)
         }
 

@@ -229,7 +229,7 @@ class SerialTool(ctx: ToolContext) : Tool(ctx) {
     private fun send(bytes: ByteArray) {
         val p = port
         if (p == null) {
-            synchronized(term) { term.note("-- NOT CONNECTED --") }
+            synchronized(term) { term.noteOnce("-- NOT CONNECTED --") }
             ctx.redraw(0)
             return
         }

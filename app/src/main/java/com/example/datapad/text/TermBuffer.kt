@@ -59,6 +59,13 @@ class TermBuffer(private val maxLines: Int = 1000) {
         version++
     }
 
+    /** [note], unless that same note is already the last thing on screen (one per burst of typing). */
+    fun noteOnce(text: String) {
+        val n = lines.size
+        if (n >= 2 && lines[n - 1].isEmpty() && lines[n - 2].toString() == text) return
+        note(text)
+    }
+
     private fun cur() = lines.last()
 
     /** Ends the current line only if it has something on it. */

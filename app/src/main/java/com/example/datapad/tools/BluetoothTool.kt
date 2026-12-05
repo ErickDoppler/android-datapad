@@ -95,6 +95,7 @@ class BluetoothTool(ctx: ToolContext) : Tool(ctx) {
                 main.postDelayed(this, SCAN_ON_MS)
             }
             forget()
+            ctx.redraw(0) // the ages move on through the pause too
         }
     }
 

@@ -80,6 +80,16 @@ class SimpleToolsTest {
         assertEquals("d", t.lines().last())
     }
 
+    @Test
+    fun repeatedNoteShowsOnce() {
+        val t = TermBuffer()
+        t.feedS("x")
+        repeat(3) { t.noteOnce("-- N --") }
+        t.feedS("y")
+        t.noteOnce("-- N --")
+        assertEquals(listOf("x", "-- N --", "y", "-- N --", ""), t.lines())
+    }
+
     // ------------------------------------------------------------- RadioMath
 
     @Test
@@ -159,7 +169,10 @@ class SimpleToolsTest {
             {"time":"2026-12-05T12:00:00Z","data":{"instant":{"details":{"air_temperature":5.0}},
               "next_1_hours":{"summary":{"symbol_code":"cloudy"},"details":{"precipitation_amount":0.2}}}},
             {"time":"2026-12-06T12:00:00Z","data":{"instant":{"details":{"air_temperature":-1.0}},
-              "next_6_hours":{"summary":{"symbol_code":"heavysnow"},"details":{"precipitation_amount":4.0}}}}]}}"""
+              "next_6_hours":{"summary":{"symbol_code":"heavysnow"},"details":{"precipitation_amount":4.0}}}},
+            {"time":"2026-12-06T18:00:00Z","data":{"instant":{"details":{"air_temperature":-2.0}},
+              "next_12_hours":{"summary":{"symbol_code":"snow"}}}},
+            {"time":"2026-12-07T06:00:00Z","data":{"instant":{"details":{"air_temperature":0.0}}}}]}}"""
         val r = WeatherSource.parseMet(body, TimeZone.getTimeZone("UTC"))
         assertEquals(3.0, r.now.tempC, 1e-9)
         assertEquals(18.0, r.now.windKmh, 1e-9)
@@ -170,6 +183,8 @@ class SimpleToolsTest {
         assertEquals(0.7, r.days[0].precipMm, 1e-9)
         assertEquals(Sky.CLOUDY, r.days[0].sky) // the step nearest noon
         assertEquals(Sky.SNOW, r.days[1].sky)
+        assertEquals(-2.0, r.days[1].minC, 1e-9) // a next_12_hours step still counts
+        // and the lone 2026-12-07 instant that ends the series is no day: the size stays 2
     }
 
     @Test
