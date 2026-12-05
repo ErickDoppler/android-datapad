@@ -28,6 +28,8 @@ class DatapadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // The tools live here, not in the window: they keep running with the desktop closed.
+        (application as DatapadApp).runtime.start()
         Log.i(TAG, "created")
         ensureChannel()
     }

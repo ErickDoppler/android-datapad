@@ -1,0 +1,62 @@
+package com.example.datapad.sensors
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Log
+
+/**
+ * One [SharedSource] per Android sensor type, all delivering on a single
+ * background thread. Tools never register with SensorManager themselves: going
+ * through here is what makes two areas cost one sensor.
+ *
+ * The [SensorEvent] handed to clients is reused by Android after the callback
+ * returns: copy the values you keep.
+ */
+class SensorHub(context: Context) {
+
+    private val sm = context.applicationContext.getSystemService(SensorManager::class.java)
+    private val thread = HandlerThread("datapad-sensors").apply { start() }
+    private val handler = Handler(thread.looper)
+    private val sources = HashMap<Int, Source>()
+
+    fun has(type: Int): Boolean = sm?.getDefaultSensor(type) != null
+
+    /**
+     * Starts receiving [type] at [periodUs] (or faster, if another client
+     * asked). Returns null when the device has no such sensor: tools show
+     * "no sensor" then, never a made-up value.
+     */
+    @Synchronized
+    fun acquire(type: Int, periodUs: Int, fn: (SensorEvent) -> Unit): AutoCloseable? {
+        if (!has(type)) return null
+        return sources.getOrPut(type) { Source(type) }.acquire(periodUs, fn)
+    }
+
+    private inner class Source(private val type: Int) : SharedSource<SensorEvent>(), SensorEventListener {
+        override fun open(periodUs: Int): Boolean {
+            val s = sm.getDefaultSensor(type) ?: return false
+            val ok = sm.registerListener(this, s, periodUs, handler)
+            Log.i(TAG, "${s.name}: open at ${periodUs / 1000} ms -> $ok")
+            return ok
+        }
+
+        override fun close() {
+            sm.unregisterListener(this)
+            Log.i(TAG, "sensor $type: closed")
+        }
+
+        override fun onSensorChanged(event: SensorEvent) = emit(event)
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+
+    companion object {
+        private const val TAG = "SensorHub"
+        const val RATE_UI_US = 20_000 // 50 Hz: smooth on screen
+        const val RATE_SLOW_US = 200_000 // 5 Hz: background detection
+    }
+}

@@ -31,7 +31,10 @@ attached, pass `DEVICE=<serial>` to `deploy.sh`.
 
 Driving gestures over adb: `input motionevent DOWN|MOVE|UP x y` inside one
 `adb shell "...; sleep 2.5; ..."` gives a real 2 s hold; `input swipe` for
-strokes. adb cannot do two fingers, so pinch must be tried by hand.
+strokes. adb cannot do two fingers, so pinch must be tried by hand. Nor can it
+double or triple tap: each `input` call starts a JVM (~0.5 s, past the 350 ms
+tap gap), and SELinux refuses `sendevent` to the touchscreen. Use the
+menu's STOP/GO and HALT/WAKE, which run the same toggles.
 
 JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitTest`
 (after `. ./tools/toolchain.env`).
@@ -65,7 +68,15 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
 - **Holds use `holdSlop` (~24 dp), not the system touch slop**: real fingers
   drift during a 2 s hold.
 - **One source per sensor.** Two areas showing the mic share one `AudioRecord`;
-  two GPS gauges share one listener.
+  two GPS gauges share one listener. Tools get sensors from `SensorHub` (or a
+  `SharedSource` of their own kind), never from `SensorManager` directly.
+- **Tools live in the runtime, not the view.** `Runtime` creates and destroys
+  them as the desktop changes; the view only calls `draw()`. A tool touches its
+  sensors only while `state.run == RUNNING` (acquire in `onState`, close on
+  leaving it). Whether it runs is `PowerPolicy.effective` — the area's
+  STOP/HALT, then the first active trigger — and nothing else.
+- **Areas talk over the `Bus`**, never to each other's objects: `publish` a value,
+  `command` an area. Delivery is posted to the main thread.
 - **Effects run on time, not frame count.**
 - **`Locale.US`** for numbers formatted as data (readings, coordinates): the
   default locale can produce Eastern Arabic digits or comma decimals.
@@ -79,11 +90,18 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
 ```
 DesktopActivity   full-screen immersive shell; orientation + Volume Up; Back never closes it
 DesktopView       grid, frames, the hold ring, menu, Draw Split (gesture state machine)
-DatapadService    keep-alive foreground service; will own the tool runtime
+DatapadApp        process singletons: desktop, bus, sensors, runtime
+DatapadService    keep-alive foreground service; starts the tool runtime
 BootReceiver      restarts the service after boot / update unless the user quit
 Prefs             process-level flags (userQuit, battery asked, screen turn)
-desk/             Area, Layout (pure, tested), DesktopJson, DesktopStore, Desktop
+desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop
 ui/               Look (colours/paints), ContextMenu, SplitEditor
-sensors/          DisplayRotation (live), ScreenAxes (pure, tested)
+sensors/          DisplayRotation (live), ScreenAxes (pure, tested), SharedSource (pure,
+                  tested), SensorHub (one listener per sensor, fastest rate wins)
+tool/             Tool, ToolType, ToolContext, ToolState + PowerPolicy (pure, tested),
+                  Runtime (one instance per area, follows the desktop), ToolRegistry
+tools/            the tools themselves: BatteryTool, GForceTool
+bus/              Bus: published values + commands between areas (pure, tested)
+power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

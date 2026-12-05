@@ -33,5 +33,5 @@ keystore.properties
 Thumbs.db
 
 # --- Local toolchain and build scripts output ---
-tools/
+/tools/
 out/

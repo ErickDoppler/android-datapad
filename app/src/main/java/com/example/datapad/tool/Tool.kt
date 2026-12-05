@@ -1,0 +1,109 @@
+package com.example.datapad.tool
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.SystemClock
+import com.example.datapad.bus.Bus
+import com.example.datapad.desk.Trigger
+import com.example.datapad.sensors.SensorHub
+
+/** How a tool spends energy. Decides nothing by itself; it documents intent and default triggers. */
+enum class PowerClass {
+    /** Idle until the user acts or a program runs in it (notepad, BASIC editor). */
+    SLEEPY,
+    /** Wakes, reads, publishes, sleeps (battery gauge). */
+    TIMER,
+    /** Works continuously; the power-hungry kind (spectrum, media, SDR). */
+    REALTIME,
+}
+
+/**
+ * A kind of tool, as listed under SELECT TOOL. Adding one to [ToolRegistry]
+ * is all it takes for it to appear there.
+ *
+ * @property defaultTriggers the hold triggers an area gets until the user
+ *   changes them. Realtime tools take all of them; a tool that must keep going
+ *   (dictaphone, Zooda) takes fewer or none.
+ * @property desktopTaps false for tools that need rapid taps of their own
+ *   (keypads): double and triple tap then go to the tool, and go/stop/halt are
+ *   in the menu only.
+ */
+class ToolType(
+    val id: String,
+    val label: String,
+    val powerClass: PowerClass,
+    val defaultTriggers: Set<Trigger>,
+    val desktopTaps: Boolean = true,
+    val create: (ToolContext) -> Tool,
+)
+
+/** What a tool may use. One per tool instance. */
+class ToolContext(
+    val areaId: Int,
+    val app: Context,
+    val bus: Bus,
+    val sensors: SensorHub,
+    /** The area's stored config, a JSON object string. */
+    val config: String,
+    private val requestRedraw: () -> Unit,
+) {
+    private var lastRedraw = 0L
+
+    /** Publish a value under this area, for other areas and BASIC. */
+    fun publish(name: String, value: Any) = bus.publish(areaId, name, value)
+
+    /**
+     * Ask for the desktop to redraw this tool. Safe from any thread, and
+     * throttled to [minIntervalMs] so a 200 Hz sensor does not mean 200 Hz
+     * drawing.
+     */
+    fun redraw(minIntervalMs: Long = 33) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastRedraw < minIntervalMs) return
+        lastRedraw = now
+        requestRedraw()
+    }
+}
+
+/** Paints and sizes a tool draws with: the global symbol size times the area's zoom. */
+class ToolStyle(
+    val text: Paint,
+    val big: Paint,
+    val dim: Paint,
+    val line: Paint,
+    val fill: Paint,
+)
+
+/**
+ * A tool living in one area.
+ *
+ * Lifecycle: created when placed (or at start-up), then [onState] whenever its
+ * effective state changes, starting from HALTED, so a tool acquires resources
+ * only when told it is RUNNING and must release them on HALTED. [onDestroy]
+ * when removed. All callbacks run on the main thread; sensor callbacks run on
+ * the sensor thread, so share data through @Volatile fields or immutable
+ * snapshots and ask for [ToolContext.redraw].
+ */
+abstract class Tool(protected val ctx: ToolContext) {
+
+    @Volatile
+    var state: ToolState = ToolState.HALTED
+        internal set
+
+    open fun onState(old: ToolState, new: ToolState) {}
+
+    /** Draw inside [r] (already clipped to the area's shape). Main thread, keep it quick. */
+    abstract fun draw(c: Canvas, r: RectF, s: ToolStyle)
+
+    /** Commands from other areas or BASIC. */
+    open fun onCommand(name: String, args: Map<String, Any?>) {}
+
+    /** Extra items for the area's menu: (id, label). */
+    open fun menuItems(): List<Pair<String, String>> = emptyList()
+
+    open fun onMenu(id: String) {}
+
+    open fun onDestroy() {}
+}

@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.util.Log
@@ -15,6 +17,12 @@ import android.view.ViewConfiguration
 import com.example.datapad.desk.Area
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Layout
+import com.example.datapad.desk.Power
+import com.example.datapad.desk.Trigger
+import com.example.datapad.tool.Run
+import com.example.datapad.tool.Runtime
+import com.example.datapad.tool.ToolRegistry
+import com.example.datapad.tool.ToolStyle
 import com.example.datapad.ui.ContextMenu
 import com.example.datapad.ui.Look
 import com.example.datapad.ui.SplitEditor
@@ -37,11 +45,34 @@ import kotlin.math.roundToInt
  * Everything animated here runs on elapsed time, never on frame count.
  */
 @SuppressLint("ViewConstructor")
-class DesktopView(context: Context, private val desktop: Desktop) : View(context) {
+class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private enum class Mode { DESK, MENU, SPLIT }
 
+    private val desktop: Desktop = app.desktop
+    private val runtime: Runtime = app.runtime
     private val look = Look(resources)
+
+    /** Picks up changes made elsewhere: a power cut stopping a tool, Load All. */
+    private val desktopChanged: () -> Unit = {
+        layout?.let { l ->
+            setLayout(desktop.layoutFor(l.cols, l.rows))
+            if (mode == Mode.MENU && layout?.area(menu.areaId) == null) leaveMode()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        desktop.addListener(desktopChanged)
+        runtime.onRedraw = { invalidate() }
+    }
+
+    override fun onDetachedFromWindow() {
+        desktop.removeListener(desktopChanged)
+        runtime.onRedraw = null
+        removeCallbacks(tapDecide)
+        super.onDetachedFromWindow()
+    }
     private val ringR = look.dp(44f)
 
     /**
@@ -74,6 +105,8 @@ class DesktopView(context: Context, private val desktop: Desktop) : View(context
 
     /** The grid follows the global symbol size: one cell is one monospace character. */
     private fun rebuildGrid() {
+        styles.clear() // the symbol size may have changed (Load All)
+        layout = null // force geometry to rebuild for the new pixel size
         val p = Paint().apply {
             typeface = Typeface.MONOSPACE
             textSize = look.sp(desktop.symbolSp)
@@ -98,9 +131,50 @@ class DesktopView(context: Context, private val desktop: Desktop) : View(context
     }
 
     private fun setLayout(l: Layout) {
+        val sameCells = layout?.let { it.cols == l.cols && it.rows == l.rows &&
+            it.ownersCopy().contentEquals(l.ownersCopy()) } ?: false
         layout = l
-        frameLines = borderLines { c, r -> l.ownerAt(c, r) }
+        if (!sameCells) {
+            frameLines = borderLines { c, r -> l.ownerAt(c, r) }
+            buildGeometry(l)
+        }
         invalidate()
+    }
+
+    /** Where each area is: its bounding box (tools draw in it) and its shape (they are clipped to it). */
+    private class AreaGeom(val box: RectF, val clip: Path)
+
+    private var geometry: Map<Int, AreaGeom> = emptyMap()
+
+    private fun buildGeometry(l: Layout) {
+        val out = HashMap<Int, AreaGeom>()
+        for (r in 0 until l.rows) {
+            var c = 0
+            while (c < l.cols) {
+                val id = l.ownerAt(c, r)
+                val start = c
+                while (c < l.cols && l.ownerAt(c, r) == id) c++
+                val g = out.getOrPut(id) { AreaGeom(RectF(x(start), y(r), x(c), y(r + 1)), Path()) }
+                g.box.union(x(start), y(r), x(c), y(r + 1))
+                g.clip.addRect(x(start), y(r), x(c), y(r + 1), Path.Direction.CW)
+            }
+        }
+        geometry = out
+    }
+
+    /** Paints for each zoom in use: the global symbol size times the area's zoom. */
+    private val styles = HashMap<Float, ToolStyle>()
+
+    private fun styleFor(zoom: Float): ToolStyle = styles.getOrPut(zoom) {
+        val size = look.sp(desktop.symbolSp) * zoom
+        val text = Paint(look.text).apply { textSize = size }
+        ToolStyle(
+            text = text,
+            big = Paint(text).apply { textSize = size * 2.2f },
+            dim = Paint(look.textDim).apply { textSize = size },
+            line = Paint(look.frame).apply { color = look.accent; alpha = 110; isAntiAlias = true },
+            fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.accent },
+        )
     }
 
     /** Lines along every cell edge where [key] changes between neighbours. */
@@ -265,12 +339,57 @@ class DesktopView(context: Context, private val desktop: Desktop) : View(context
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 hold?.let {
-                    Log.d(TAG, "hold released after ${SystemClock.uptimeMillis() - it.t0} ms" +
-                        if (it.armed) " inside the ring" else "")
+                    val held = SystemClock.uptimeMillis() - it.t0
+                    if (e.actionMasked == MotionEvent.ACTION_UP && !it.armed && held < TAP_MS) {
+                        onTap(areaAt(it.x, it.y))
+                    } else {
+                        Log.d(TAG, "hold released after $held ms" + if (it.armed) " inside the ring" else "")
+                    }
                 }
                 cancelHold()
             }
         }
+    }
+
+    // Double tap = go / stop, triple tap = halt / wake, on an area with a tool.
+    // A double has to wait out a possible third tap before it acts.
+    private var tapArea = -1
+    private var tapCount = 0
+    private var tapLast = 0L
+    private val tapDecide = Runnable {
+        if (tapCount == 2) toggleGo(tapArea)
+        tapCount = 0
+    }
+
+    private fun onTap(areaId: Int) {
+        val type = runtime.type(areaId) ?: return
+        if (!type.desktopTaps) return
+        val now = SystemClock.uptimeMillis()
+        if (areaId != tapArea || now - tapLast > TAP_GAP_MS) tapCount = 0
+        tapArea = areaId
+        tapLast = now
+        tapCount++
+        removeCallbacks(tapDecide)
+        if (tapCount >= 3) {
+            tapCount = 0
+            toggleHalt(areaId)
+        } else if (tapCount == 2) {
+            postDelayed(tapDecide, TAP_GAP_MS)
+        }
+    }
+
+    private fun toggleGo(areaId: Int) {
+        val a = layout?.area(areaId) ?: return
+        val p = if (a.power == Power.RUN) Power.STOP else Power.RUN
+        desktop.updateArea(a.copy(power = p))
+        flash("AREA $areaId " + if (p == Power.RUN) "GO" else "STOPPED")
+    }
+
+    private fun toggleHalt(areaId: Int) {
+        val a = layout?.area(areaId) ?: return
+        val p = if (a.power == Power.HALT) Power.RUN else Power.HALT
+        desktop.updateArea(a.copy(power = p))
+        flash("AREA $areaId " + if (p == Power.HALT) "HALTED" else "WOKEN")
     }
 
     private fun touchMenu(e: MotionEvent) {
@@ -428,38 +547,111 @@ class DesktopView(context: Context, private val desktop: Desktop) : View(context
 
     private fun openMenu(areaId: Int, x: Float, y: Float) {
         val l = layout!!
-        val a = l.area(areaId) ?: return
-        val items = ArrayList<ContextMenu.Item>()
-        items += ContextMenu.Item("zoom_in", "ZOOM +", a.zoom < Area.MAX_ZOOM)
-        items += ContextMenu.Item("zoom_out", "ZOOM -", a.zoom > Area.MIN_ZOOM)
-        if (l.canSplit(areaId)) items += ContextMenu.Item("split", "DRAW SPLIT")
-        items += ContextMenu.Item("tool", "SELECT TOOL", false)
-        items += ContextMenu.Item("cool", "ADD COOLNESS", false)
-        items += ContextMenu.Item("settings", "SETTINGS", false)
-        items += ContextMenu.Item("save", "SAVE ALL")
-        items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
-
-        val header = String.format(Locale.US, "AREA %d  %s  %d%%",
-            areaId, a.tool?.uppercase(Locale.US) ?: "EMPTY", (a.zoom * 100).roundToInt())
-        menu.open(areaId, header, items, l.areas.size > 1, x, y, width, height)
+        if (l.area(areaId) == null) return
+        menu.open(areaId, header(areaId), mainItems(areaId), l.areas.size > 1, x, y, width, height)
         targetOutline = outlineOf(areaId)
         mode = Mode.MENU
         invalidate()
     }
 
+    private fun header(areaId: Int): String {
+        val a = layout!!.area(areaId)!!
+        val type = ToolRegistry.byId(a.tool)
+        val state = runtime.tool(areaId)?.state?.let { st ->
+            st.heldBy?.let { "HELD:${it.label}" } ?: st.run.name
+        }
+        return listOfNotNull("AREA $areaId", type?.label ?: "EMPTY", state,
+            "${(a.zoom * 100).roundToInt()}%").joinToString("  ")
+    }
+
+    private fun mainItems(areaId: Int): List<ContextMenu.Item> {
+        val l = layout!!
+        val a = l.area(areaId)!!
+        val tool = runtime.tool(areaId)
+        val items = ArrayList<ContextMenu.Item>()
+        items += ContextMenu.Item("zoom_in", "ZOOM +", a.zoom < Area.MAX_ZOOM)
+        items += ContextMenu.Item("zoom_out", "ZOOM -", a.zoom > Area.MIN_ZOOM)
+        if (l.canSplit(areaId)) items += ContextMenu.Item("split", "DRAW SPLIT")
+        items += ContextMenu.Item("select", "SELECT TOOL")
+        if (tool != null) {
+            for ((id, label) in tool.menuItems()) items += ContextMenu.Item("tool:$id", label)
+            items += ContextMenu.Item("go", if (a.power == Power.RUN) "STOP" else "GO")
+            items += ContextMenu.Item("halt", if (a.power == Power.HALT) "WAKE" else "HALT")
+            items += ContextMenu.Item("triggers", "HOLD WHEN...")
+        }
+        items += ContextMenu.Item("cool", "ADD COOLNESS", false)
+        items += ContextMenu.Item("settings", "SETTINGS", false)
+        items += ContextMenu.Item("save", "SAVE ALL")
+        items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
+        return items
+    }
+
+    private fun selectItems(areaId: Int): List<ContextMenu.Item> {
+        val current = layout!!.area(areaId)!!.tool
+        val items = ToolRegistry.types.map {
+            ContextMenu.Item("pick:${it.id}", (if (it.id == current) "> " else "  ") + it.label)
+        }
+        return items + ContextMenu.Item("pick:", (if (current == null) "> " else "  ") + "EMPTY") +
+            ContextMenu.Item("back", "< BACK")
+    }
+
+    private fun triggerItems(areaId: Int): List<ContextMenu.Item> {
+        val a = layout!!.area(areaId)!!
+        val on = runtime.triggersOf(a)
+        val items = Trigger.values().map { t ->
+            val what = if (t == Trigger.POWER_CUT) "STOP ON " else "HOLD: "
+            ContextMenu.Item("trig:${t.id}", (if (t in on) "[X] " else "[ ] ") + what + t.label)
+        }
+        return items + ContextMenu.Item("trig:", "DEFAULTS", a.triggers != null) +
+            ContextMenu.Item("back", "< BACK")
+    }
+
     private fun choose(item: ContextMenu.Item) {
         val areaId = menu.areaId
-        when (item.id) {
-            "zoom_in" -> zoomArea(areaId, ZOOM_STEP)
-            "zoom_out" -> zoomArea(areaId, 1f / ZOOM_STEP)
-            "split" -> enterSplit(areaId)
-            "tool" -> flash("NO TOOLS INSTALLED YET")
-            "cool", "settings" -> flash("${item.label}: NOT BUILT YET")
-            "save" -> {
+        val a = layout?.area(areaId) ?: return leaveMode()
+        when {
+            item.id == "zoom_in" -> zoomArea(areaId, ZOOM_STEP)
+            item.id == "zoom_out" -> zoomArea(areaId, 1f / ZOOM_STEP)
+            item.id == "split" -> enterSplit(areaId)
+            item.id == "select" -> menu.reopen("AREA $areaId  SELECT TOOL", selectItems(areaId))
+            item.id == "triggers" -> menu.reopen("AREA $areaId  HOLD WHEN", triggerItems(areaId))
+            item.id == "back" -> menu.reopen(header(areaId), mainItems(areaId))
+            item.id.startsWith("pick:") -> {
+                val id = item.id.removePrefix("pick:").ifEmpty { null }
+                leaveMode()
+                if (id != a.tool) {
+                    // A new tool starts clean: its own config, triggers and power.
+                    desktop.updateArea(a.copy(tool = id, config = "{}", triggers = null, power = Power.RUN))
+                }
+                flash("AREA $areaId: " + (ToolRegistry.byId(id)?.label ?: "EMPTY"))
+            }
+            item.id.startsWith("trig:") -> {
+                val t = Trigger.of(item.id.removePrefix("trig:"))
+                val next = if (t == null) null else {
+                    val on = runtime.triggersOf(a)
+                    if (t in on) on - t else on + t
+                }
+                desktop.updateArea(a.copy(triggers = next))
+                menu.reopen("AREA $areaId  HOLD WHEN", triggerItems(areaId))
+            }
+            item.id.startsWith("tool:") -> {
+                leaveMode()
+                runtime.tool(areaId)?.onMenu(item.id.removePrefix("tool:"))
+            }
+            item.id == "go" -> {
+                leaveMode()
+                toggleGo(areaId)
+            }
+            item.id == "halt" -> {
+                leaveMode()
+                toggleHalt(areaId)
+            }
+            item.id == "cool" || item.id == "settings" -> flash("${item.label}: NOT BUILT YET")
+            item.id == "save" -> {
                 leaveMode()
                 flash(if (desktop.saveAll()) "SAVED" else "SAVE FAILED")
             }
-            "load" -> {
+            item.id == "load" -> {
                 leaveMode()
                 if (desktop.loadAll()) {
                     rebuildGrid() // the snapshot may carry another symbol size
@@ -548,8 +740,7 @@ class DesktopView(context: Context, private val desktop: Desktop) : View(context
     }
 
     private fun commit(l: Layout) {
-        desktop.commit(l)
-        setLayout(l)
+        desktop.commit(l) // the listener brings it back through setLayout
     }
 
     private fun leaveMode() {
@@ -564,11 +755,42 @@ class DesktopView(context: Context, private val desktop: Desktop) : View(context
 
     // ------------------------------------------------------------------ draw
 
+    /**
+     * Each tool draws inside its area's bounding box, clipped to the area's
+     * shape. A tool that is not running is dimmed and labelled with why, so a
+     * frozen reading never passes for a live one.
+     */
+    private fun drawTools(canvas: Canvas, l: Layout) {
+        for (a in l.areas) {
+            val tool = runtime.tool(a.id) ?: continue
+            val g = geometry[a.id] ?: continue // no cells on this grid
+            val s = styleFor(a.zoom)
+            canvas.save()
+            canvas.clipPath(g.clip)
+            try {
+                tool.draw(canvas, g.box, s)
+            } catch (e: Exception) {
+                Log.e(TAG, "area ${a.id}: draw failed", e)
+            }
+            val st = tool.state
+            if (st.run != Run.RUNNING) {
+                canvas.drawRect(g.box, look.outsideShade)
+                val label = st.heldBy?.let { "ZZ ${it.label}" }
+                    ?: if (st.run == Run.STOPPED) "STOPPED" else "ZZ HALTED"
+                val p = look.textSmall
+                canvas.drawText(label, g.box.right - p.measureText(label) - look.dp(6f),
+                    g.box.top + p.textSize + look.dp(4f), p)
+            }
+            canvas.restore()
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val l = layout ?: return
         val now = SystemClock.uptimeMillis()
         var animating = false
 
+        drawTools(canvas, l)
         canvas.drawLines(frameLines, look.frame)
 
         when (mode) {
@@ -701,6 +923,10 @@ class DesktopView(context: Context, private val desktop: Desktop) : View(context
         /** The progress arc stays hidden for ordinary short touches. */
         const val HOLD_SHOW_MS = 250L
         const val PULSE_MS = 350L
+        /** A press shorter than this is a tap. */
+        const val TAP_MS = 300L
+        /** Taps closer together than this count as one double or triple. */
+        const val TAP_GAP_MS = 350L
         const val MESSAGE_MS = 2500L
         const val MESSAGE_FADE_MS = 500f
         const val ZOOM_STEP = 1.25f

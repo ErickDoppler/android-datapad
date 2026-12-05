@@ -1,0 +1,155 @@
+package com.example.datapad.tool
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.example.datapad.bus.Bus
+import com.example.datapad.desk.Area
+import com.example.datapad.desk.Desktop
+import com.example.datapad.desk.Power
+import com.example.datapad.desk.Trigger
+import com.example.datapad.power.Conditions
+import com.example.datapad.sensors.SensorHub
+
+/**
+ * Keeps one live [Tool] per area that has a tool, and drives every tool's
+ * state from the area's power, its triggers and the current [Conditions].
+ * Lives in the process (DatapadApp), started by the service, so tools keep
+ * running with the desktop closed. Main thread only.
+ */
+class Runtime(
+    private val app: Context,
+    private val desktop: Desktop,
+    private val bus: Bus,
+    private val sensors: SensorHub,
+) {
+    private class Instance(var area: Area, val type: ToolType, val tool: Tool, val commands: AutoCloseable)
+
+    private val instances = HashMap<Int, Instance>()
+    private val main = Handler(Looper.getMainLooper())
+    private val conditions = Conditions(app, sensors, ::applyStates, ::onPowerCut)
+    private var started = false
+
+    /** The desktop view, when there is one, redraws through this. */
+    var onRedraw: (() -> Unit)? = null
+
+    private var redrawPosted = false
+    private val redrawNow = Runnable {
+        redrawPosted = false
+        onRedraw?.invoke()
+    }
+
+    fun start() {
+        if (started) return
+        started = true
+        desktop.addListener(::sync)
+        conditions.start()
+        sync()
+        Log.i(TAG, "started, ${instances.size} tool(s)")
+    }
+
+    fun tool(areaId: Int): Tool? = instances[areaId]?.tool
+
+    fun type(areaId: Int): ToolType? = instances[areaId]?.type
+
+    /** The triggers in force for an area: its own choice, or its tool's defaults. */
+    fun triggersOf(area: Area): Set<Trigger> =
+        area.triggers ?: ToolRegistry.byId(area.tool)?.defaultTriggers ?: emptySet()
+
+    /** Brings the instances in line with the desktop's areas. */
+    private fun sync() {
+        val areas = desktop.layout?.areas.orEmpty()
+        val wanted = areas.filter { it.tool != null }.associateBy { it.id }
+
+        // Removed, emptied or given another tool type.
+        for ((id, inst) in instances.entries.toList()) {
+            val a = wanted[id]
+            if (a == null || a.tool != inst.type.id) {
+                destroy(id, inst)
+            }
+        }
+        for ((id, a) in wanted) {
+            val inst = instances[id]
+            if (inst != null) {
+                inst.area = a
+                continue
+            }
+            val type = ToolRegistry.byId(a.tool) ?: continue // a tool from a newer version
+            val ctx = ToolContext(id, app, bus, sensors, a.config, ::requestRedraw)
+            val tool = try {
+                type.create(ctx)
+            } catch (e: Exception) {
+                Log.e(TAG, "cannot create ${type.id} in area $id", e)
+                continue
+            }
+            val cmd = bus.handle(id) { name, args -> tool.onCommand(name, args) }
+            instances[id] = Instance(a, type, tool, cmd)
+            Log.i(TAG, "area $id: ${type.id} created")
+        }
+        applyStates()
+    }
+
+    private fun destroy(id: Int, inst: Instance) {
+        setState(inst, ToolState.HALTED)
+        inst.commands.close()
+        try {
+            inst.tool.onDestroy()
+        } catch (e: Exception) {
+            Log.e(TAG, "area $id: ${inst.type.id} onDestroy failed", e)
+        }
+        bus.clearArea(id)
+        instances.remove(id)
+        Log.i(TAG, "area $id: ${inst.type.id} destroyed")
+        requestRedraw()
+    }
+
+    private fun applyStates() {
+        val active = conditions.active
+        var faceDownNeeded = false
+        for (inst in instances.values) {
+            val trig = triggersOf(inst.area)
+            setState(inst, PowerPolicy.effective(inst.area.power, trig, active))
+            // Keep watching while a FACE_DOWN hold is in force, or nothing would wake it.
+            if (inst.area.power == Power.RUN && Trigger.FACE_DOWN in trig) faceDownNeeded = true
+        }
+        conditions.needFaceDown(faceDownNeeded)
+    }
+
+    private fun setState(inst: Instance, new: ToolState) {
+        val old = inst.tool.state
+        if (old == new) return
+        inst.tool.state = new
+        Log.i(TAG, "area ${inst.area.id}: ${inst.type.id} ${old.run}->${new.run}" +
+            (new.heldBy?.let { " (held: ${it.id})" } ?: ""))
+        try {
+            inst.tool.onState(old, new)
+        } catch (e: Exception) {
+            Log.e(TAG, "area ${inst.area.id}: onState failed", e)
+        }
+        requestRedraw()
+    }
+
+    /** A power cut STOPs every running tool that has POWER_CUT enabled. */
+    private fun onPowerCut() {
+        for (inst in instances.values.toList()) {
+            if (inst.area.power == Power.RUN && Trigger.POWER_CUT in triggersOf(inst.area)) {
+                desktop.updateArea(inst.area.copy(power = Power.STOP))
+            }
+        }
+    }
+
+    /** Coalesces redraw requests from any thread into one per main-loop turn. */
+    private fun requestRedraw() {
+        if (onRedraw == null) return
+        synchronized(this) {
+            if (redrawPosted) return
+            redrawPosted = true
+        }
+        main.post(redrawNow)
+    }
+
+    private companion object {
+        const val TAG = "Runtime"
+    }
+}

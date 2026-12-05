@@ -18,8 +18,6 @@ import android.util.Log
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.example.datapad.desk.Desktop
-import com.example.datapad.desk.DesktopStore
 import java.lang.ref.WeakReference
 
 /**
@@ -39,7 +37,7 @@ class DesktopActivity : Activity() {
         requestedOrientation = TURNS[prefs.screenTurn]
         DisplayRotation.start(this)
 
-        desktop = DesktopView(this, Desktop(DesktopStore(this)))
+        desktop = DesktopView(this, application as DatapadApp)
         setContentView(desktop)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         enterImmersive()

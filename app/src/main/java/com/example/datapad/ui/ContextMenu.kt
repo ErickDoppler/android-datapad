@@ -2,15 +2,16 @@ package com.example.datapad.ui
 
 import android.graphics.Canvas
 import android.graphics.RectF
+import kotlin.math.ceil
 
 /**
- * The long-press menu: a header naming the area, a column of items, and, apart
- * from the menu, a delete button for the area that needs two taps (the first
- * arms it, the second deletes).
+ * The long-press menu: a header naming the area, its items in as many columns
+ * as the screen height needs, and, apart from the menu, a delete button for
+ * the area that takes two taps (the first arms it, the second deletes).
  *
  * Opened under the finger that swiped out of the ring, offset so the finger is
  * not already on an item: the user can keep sliding onto an item and lift to
- * choose it, or lift first and tap.
+ * choose it, or lift first and tap. Submenus [reopen] in the same place.
  */
 class ContextMenu(private val look: Look) {
 
@@ -25,6 +26,14 @@ class ContextMenu(private val look: Look) {
     private var rowH = 0f
     private var headerH = 0f
     private var pad = 0f
+    private var colW = 0f
+    private var rows = 1
+
+    private var anchorX = 0f
+    private var anchorY = 0f
+    private var viewW = 0
+    private var viewH = 0
+    private var canDelete = false
 
     /** Null when the area cannot be deleted (it is the only one). */
     var deleteBox: RectF? = null
@@ -38,6 +47,16 @@ class ContextMenu(private val look: Look) {
     fun open(areaId: Int, header: String, items: List<Item>, canDelete: Boolean,
              x: Float, y: Float, viewW: Int, viewH: Int) {
         this.areaId = areaId
+        this.canDelete = canDelete
+        anchorX = x
+        anchorY = y
+        this.viewW = viewW
+        this.viewH = viewH
+        reopen(header, items)
+    }
+
+    /** Replaces the contents (a submenu, a toggled item) at the same place. */
+    fun reopen(header: String, items: List<Item>) {
         this.header = header
         this.items = items
         pressed = -1
@@ -46,30 +65,40 @@ class ContextMenu(private val look: Look) {
         pad = look.dp(14f)
         rowH = look.dp(48f)
         headerH = look.dp(36f)
-        val textW = (items.map { it.label } + header).maxOf { look.text.measureText(it) }
-        val w = textW + pad * 2
-        val h = headerH + rowH * items.size
-        val gap = look.dp(24f)
         val margin = look.dp(8f)
+        val gap = look.dp(24f)
+        val deleteS = look.dp(44f)
+        val deleteRoom = if (canDelete) deleteS + look.dp(10f) else 0f
+
+        val textW = items.maxOfOrNull { look.text.measureText(it.label) } ?: 0f
+        colW = textW + pad * 2
+        val fitRows = ((viewH - 2 * margin - deleteRoom - headerH) / rowH).toInt().coerceAtLeast(1)
+        val cols = ceil(items.size / fitRows.toFloat()).toInt().coerceAtLeast(1)
+        rows = ceil(items.size / cols.toFloat()).toInt().coerceAtLeast(1)
+        val w = maxOf(colW * cols, look.textSmall.measureText(header) + pad * 2)
+        if (w > colW * cols) colW = w / cols
+        val h = headerH + rowH * rows
 
         // Below-right of the finger if it fits, otherwise mirrored; then clamped.
-        var left = if (x + gap + w <= viewW - margin) x + gap else x - gap - w
-        var top = if (y + gap + h <= viewH - margin) y + gap else y - gap - h
+        var left = if (anchorX + gap + w <= viewW - margin) anchorX + gap else anchorX - gap - w
+        var top = if (anchorY + gap + h <= viewH - margin) anchorY + gap else anchorY - gap - h
         left = left.coerceIn(margin, (viewW - margin - w).coerceAtLeast(margin))
-        top = top.coerceIn(margin + rowH, (viewH - margin - h).coerceAtLeast(margin))
+        top = top.coerceIn(margin + deleteRoom, (viewH - margin - h).coerceAtLeast(margin + deleteRoom))
         box.set(left, top, left + w, top + h)
 
         deleteBox = if (canDelete) {
-            val s = look.dp(44f)
             // Its own button above the menu's right edge, apart from the items.
-            RectF(box.right - s, box.top - s - look.dp(10f), box.right, box.top - look.dp(10f))
+            RectF(box.right - deleteS, box.top - deleteRoom, box.right, box.top - deleteRoom + deleteS)
         } else null
     }
 
     fun itemAt(x: Float, y: Float): Int {
-        if (!box.contains(x, y)) return -1
-        val i = ((y - box.top - headerH) / rowH).toInt()
-        return if (y >= box.top + headerH && i in items.indices) i else -1
+        if (!box.contains(x, y) || y < box.top + headerH) return -1
+        val col = ((x - box.left) / colW).toInt()
+        val row = ((y - box.top - headerH) / rowH).toInt()
+        if (row >= rows) return -1
+        val i = col * rows + row
+        return if (i in items.indices) i else -1
     }
 
     fun item(i: Int): Item = items[i]
@@ -92,9 +121,14 @@ class ContextMenu(private val look: Look) {
             look.textSmall.textSize * 0.8f, look.textSmall)
         c.drawLine(box.left, box.top + headerH, box.right, box.top + headerH, look.panelLine)
         for ((i, it) in items.withIndex()) {
-            val top = box.top + headerH + i * rowH
-            if (i == pressed && it.enabled) c.drawRect(box.left, top, box.right, top + rowH, look.pressed)
-            c.drawText(it.label, box.left + pad, top + base, if (it.enabled) look.text else look.textDim)
+            val left = box.left + (i / rows) * colW
+            val top = box.top + headerH + (i % rows) * rowH
+            if (i == pressed && it.enabled) c.drawRect(left, top, left + colW, top + rowH, look.pressed)
+            c.drawText(it.label, left + pad, top + base, if (it.enabled) look.text else look.textDim)
+        }
+        for (col in 1 until ceil(items.size / rows.toFloat()).toInt()) {
+            val x = box.left + col * colW
+            c.drawLine(x, box.top + headerH, x, box.bottom, look.panelLine)
         }
 
         deleteBox?.let { d ->
@@ -103,7 +137,7 @@ class ContextMenu(private val look: Look) {
                 c.drawRect(d, look.dangerFill)
                 val label = "TAP AGAIN TO DELETE"
                 val tw = look.textDanger.measureText(label)
-                c.drawText(label, (d.right - tw).coerceAtLeast(look.dp(8f)), d.top - look.dp(8f), look.textDanger)
+                c.drawText(label, d.left - tw - pad, d.centerY() + look.textDanger.textSize * 0.35f, look.textDanger)
             }
             c.drawRect(d, look.dangerLine)
             // A plain X, so it reads the same in every font.

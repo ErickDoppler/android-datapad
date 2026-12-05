@@ -47,6 +47,26 @@ class DesktopJsonTest {
     }
 
     @Test
+    fun powerAndTriggersRoundTrip() {
+        val l0 = Layout.single(2, 1)
+        val a = Area(0, tool = "gforce", power = Power.HALT, triggers = setOf(Trigger.FACE_DOWN, Trigger.SCREEN_OFF))
+        val l = (l0.withArea(a) as Layout.Edit.Ok).layout
+        val back = DesktopJson.read(DesktopJson.write(DesktopState(layout = l)))!!.layout!!
+        assertEquals(a, back.area(0))
+        // Defaults (RUN, null triggers) survive too.
+        val plain = DesktopJson.read(DesktopJson.write(DesktopState(layout = l0)))!!.layout!!
+        assertEquals(Area(0), plain.area(0))
+    }
+
+    @Test
+    fun unknownTriggersAreDropped() {
+        val s = DesktopJson.read(
+            """{"format":1,"layout":{"cols":1,"rows":1,"nextId":1,"cells":"0*1","areas":[{"id":0,"power":"stop","triggers":["face_down","warp_core"]}]}}"""
+        )!!
+        assertEquals(Area(0, power = Power.STOP, triggers = setOf(Trigger.FACE_DOWN)), s.layout!!.area(0))
+    }
+
+    @Test
     fun stateWithoutLayoutIsValid() {
         val back = DesktopJson.read(DesktopJson.write(DesktopState()))
         assertEquals(DesktopState(), back)

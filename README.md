@@ -23,7 +23,7 @@ requests are welcome; merging into `main` needs the owner's approval.
 
 ## Status
 
-Phase 1, steps 1–3: the shell and the desktop.
+Phase 1, steps 1–4: the shell, the desktop and the tool runtime.
 
 - **Hold 2 s** anywhere, then **swipe out of the ring** to open the menu (lift
   inside the ring to cancel).
@@ -35,5 +35,10 @@ Phase 1, steps 1–3: the shell and the desktop.
 - The layout is saved after every change; **Save All / Load All** keep a snapshot.
 - A foreground service keeps the datapad running until you choose **Quit** in
   its notification.
-
-No tools yet: areas are empty.
+- **Select Tool** puts a tool in an area: BATTERY (level, charge, temperature,
+  voltage) and G-FORCE (accelerometer, peak, a ball that rolls downhill).
+- **Double tap** an area to stop or start its tool, **triple tap** to halt or
+  wake it; the menu has the same as STOP/GO and HALT/WAKE.
+- **Hold when...** picks what puts a tool to sleep on its own: face down and
+  still, battery under 25 %, screen off; and whether a power cut stops it.
+  Tools run in the service, so they keep going with the desktop closed.

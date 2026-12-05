@@ -264,7 +264,7 @@ Each step ends installable and runnable on a device with no sensors.
 3. ✅ (2026-12-05; pinch brush confirmed by hand) **Gestures** — 2 s hold → ring → swipe out → context menu; Draw Split
    (paint/unpaint cells, pinch brush size, 2 s press to apply); delete icon;
    per-area zoom; double/triple tap reserved for go-stop / halt.
-4. **Tool runtime** — tool interface with power class (sleepy / timer /
+4. ✅ (2026-12-05, BATTERY and G-FORCE on Note 3; double/triple tap to be confirmed by hand) **Tool runtime** — tool interface with power class (sleepy / timer /
    realtime), shared per-sensor sources (one mic stream, one GPS listener),
    the message bus (published values + commands), the power-trigger engine.
 5. **Timer gauges** — battery, pressure, humidity, GPS, each text / graph / icon,
