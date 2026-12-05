@@ -635,8 +635,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 menu.reopen("AREA $areaId  HOLD WHEN", triggerItems(areaId))
             }
             item.id.startsWith("tool:") -> {
-                leaveMode()
-                runtime.tool(areaId)?.onMenu(item.id.removePrefix("tool:"))
+                val keep = runtime.tool(areaId)?.onMenu(item.id.removePrefix("tool:")) == true
+                if (keep && mode == Mode.MENU) menu.reopen(header(areaId), mainItems(areaId)) else leaveMode()
             }
             item.id == "go" -> {
                 leaveMode()

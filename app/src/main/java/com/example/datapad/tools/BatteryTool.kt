@@ -5,37 +5,45 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.os.BatteryManager
-import com.example.datapad.tool.Run
-import com.example.datapad.tool.Tool
+import com.example.datapad.gauge.GaugeTool
 import com.example.datapad.tool.ToolContext
-import com.example.datapad.tool.ToolState
 import com.example.datapad.tool.ToolStyle
 import java.util.Locale
 
 /**
- * Battery gauge (text). A timer tool that needs no timer: Android broadcasts
- * the battery state whenever it changes, so the tool sleeps between updates and
- * listens only while RUNNING.
+ * Battery gauge. A timer tool that needs no timer: Android broadcasts the
+ * battery state whenever it changes, so the tool sleeps between updates and
+ * listens only while RUNNING. The graph is kept continuous by repeating the
+ * last level once a minute.
  *
  * Publishes: level (%), charging (bool), plug ("ac"/"usb"/"wireless"/"none"),
  * tempC, volts.
  */
-class BatteryTool(ctx: ToolContext) : Tool(ctx) {
+class BatteryTool(ctx: ToolContext) : GaugeTool(ctx) {
 
-    private class Reading(val level: Int, val plug: String, val charging: Boolean, val tempC: Float, val volts: Float)
+    override val title = "BATTERY"
+    override val unit = "%"
+    override val sampleMs = 60_000L
+    override val graphMin = 0f
+    override val graphMax = 100f
+    override val repeatLast = true
 
     @Volatile
-    private var reading: Reading? = null
+    private var level = -1
+    @Volatile
+    private var charging = false
     private var registered = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = take(i)
     }
 
-    override fun onState(old: ToolState, new: ToolState) {
-        val run = new.run == Run.RUNNING
+    override fun onRun(run: Boolean) {
         if (run && !registered) {
             registered = true
             ctx.app.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { take(it) }
@@ -46,8 +54,12 @@ class BatteryTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     private fun take(i: Intent) {
-        val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val raw = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        if (raw < 0) {
+            showStatus("NO READING")
+            return
+        }
         val plug = when (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)) {
             BatteryManager.BATTERY_PLUGGED_AC -> "ac"
             BatteryManager.BATTERY_PLUGGED_USB -> "usb"
@@ -55,50 +67,61 @@ class BatteryTool(ctx: ToolContext) : Tool(ctx) {
             0 -> "none"
             else -> "other"
         }
-        val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        val r = Reading(
-            level = if (level < 0) -1 else level * 100 / scale,
-            plug = plug,
-            charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL,
-            tempC = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f,
-            volts = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) / 1000f,
+        val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val lvl = raw * 100 / scale
+        val chg = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+        val tempC = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
+        val volts = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) / 1000f
+        level = lvl
+        charging = chg
+
+        ctx.publish("level", lvl)
+        ctx.publish("charging", chg)
+        ctx.publish("plug", plug)
+        ctx.publish("tempC", tempC)
+        ctx.publish("volts", volts)
+        report(
+            lvl.toFloat(), lvl.toString(),
+            listOf(
+                if (chg) "CHARGING ${plug.uppercase(Locale.US)}" else "ON BATTERY",
+                String.format(Locale.US, "%.1f°C  %.2fV", tempC, volts),
+            ),
         )
-        reading = r
-        ctx.publish("level", r.level)
-        ctx.publish("charging", r.charging)
-        ctx.publish("plug", r.plug)
-        ctx.publish("tempC", r.tempC)
-        ctx.publish("volts", r.volts)
-        ctx.redraw(0)
     }
 
-    override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
-        val pad = s.text.textSize * 0.5f
-        val x = r.left + pad
-        var y = r.top + pad - s.big.ascent()
-        val b = reading
-        if (b == null || b.level < 0) {
-            c.drawText("BATTERY", x, y, s.dim)
-            c.drawText("NO READING", x, y + s.text.textSize * 1.4f, s.dim)
-            return
-        }
-        c.drawText(String.format(Locale.US, "%d%%", b.level), x, y, s.big)
-        y += s.big.descent() - s.text.ascent()
-        c.drawText(if (b.charging) "CHARGING ${b.plug.uppercase(Locale.US)}" else "ON BATTERY", x, y, s.text)
-        y += s.text.textSize * 1.3f
-        c.drawText(String.format(Locale.US, "%.1f°C  %.2fV", b.tempC, b.volts), x, y, s.dim)
+    private val bolt = Path()
+    private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
 
-        // A bar along the bottom of the area.
-        val barH = s.text.textSize * 0.6f
-        val top = r.bottom - pad - barH
-        if (top > y + pad) {
-            c.drawRect(r.left + pad, top, r.right - pad, top + barH, s.line)
-            val w = (r.width() - 2 * pad) * b.level / 100f
-            c.drawRect(r.left + pad, top, r.left + pad + w, top + barH, s.fill)
+    override fun drawIcon(c: Canvas, box: RectF, s: ToolStyle, stroke: Paint) {
+        // A battery lying on its side, filled to the level, a bolt when charging.
+        val w = box.width()
+        val body = RectF(box.left + w * 0.04f, box.top + w * 0.25f, box.right - w * 0.12f, box.bottom - w * 0.25f)
+        c.drawRect(body, stroke)
+        c.drawRect(body.right, body.centerY() - w * 0.09f, box.right - w * 0.04f, body.centerY() + w * 0.09f, s.fill)
+        val lvl = level
+        if (lvl < 0 || status != null) return
+        val inset = stroke.strokeWidth * 2
+        val inner = RectF(body.left + inset, body.top + inset, body.right - inset, body.bottom - inset)
+        c.drawRect(inner.left, inner.top, inner.left + inner.width() * lvl / 100f, inner.bottom, s.fill)
+        if (charging) {
+            val cx = body.centerX()
+            val cy = body.centerY()
+            val h = body.height() * 0.38f
+            bolt.reset()
+            bolt.moveTo(cx + h * 0.25f, cy - h)
+            bolt.lineTo(cx - h * 0.35f, cy + h * 0.1f)
+            bolt.lineTo(cx + h * 0.05f, cy + h * 0.1f)
+            bolt.lineTo(cx - h * 0.25f, cy + h)
+            bolt.lineTo(cx + h * 0.35f, cy - h * 0.1f)
+            bolt.lineTo(cx - h * 0.05f, cy - h * 0.1f)
+            bolt.close()
+            c.drawPath(bolt, black)
+            c.drawPath(bolt, stroke)
         }
     }
 
     override fun onDestroy() {
+        super.onDestroy()
         if (registered) ctx.app.unregisterReceiver(receiver)
         registered = false
     }

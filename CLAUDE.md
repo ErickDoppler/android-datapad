@@ -77,6 +77,17 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   STOP/HALT, then the first active trigger — and nothing else.
 - **Areas talk over the `Bus`**, never to each other's objects: `publish` a value,
   `command` an area. Delivery is posted to the main thread.
+- **Timer gauges read, then let go.** `SensorSampler` opens a continuous sensor
+  for one reading (first event dropped: a freshly woken barometer reads ~1 hPa
+  off; next three averaged) and closes it. On-change sensors (humidity,
+  ambient temperature) may say nothing for minutes after opening, so they stay
+  registered and each tick takes the latest value. A sensor that exists but
+  never answers shows NO READING — the Note 3's SHTC1 does exactly that.
+- **Gauge history runs on `elapsedRealtime`**, never wall time, and is in
+  memory only: a restart loses it (the barometer trend then waits 30 min again).
+- **GPS needs the window to ask.** The permission is requested only from the
+  tool's menu; the GPS gauge holds on screen-off by default, which also keeps
+  it within Android's while-in-use location rules for a specialUse service.
 - **Effects run on time, not frame count.**
 - **`Locale.US`** for numbers formatted as data (readings, coordinates): the
   default locale can produce Eastern Arabic digits or comma decimals.
@@ -97,10 +108,13 @@ Prefs             process-level flags (userQuit, battery asked, screen turn)
 desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop
 ui/               Look (colours/paints), ContextMenu, SplitEditor
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), SharedSource (pure,
-                  tested), SensorHub (one listener per sensor, fastest rate wins)
+                  tested), SensorHub (one listener per sensor, fastest rate wins),
+                  GpsSource (one location + satellite listener)
 tool/             Tool, ToolType, ToolContext, ToolState + PowerPolicy (pure, tested),
                   Runtime (one instance per area, follows the desktop), ToolRegistry
-tools/            the tools themselves: BatteryTool, GForceTool
+gauge/            GaugeTool (text / graph / icon views), History (pure, tested),
+                  SensorSampler (timer reads of slow sensors)
+tools/            the tools: BatteryTool, PressureTool, HumidityTool, GpsTool, GForceTool
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 docs/VISION.md    the design, decisions, Phase 1 order

@@ -45,11 +45,31 @@ class ToolContext(
     val app: Context,
     val bus: Bus,
     val sensors: SensorHub,
-    /** The area's stored config, a JSON object string. */
-    val config: String,
+    config: String,
     private val requestRedraw: () -> Unit,
+    private val storeConfig: (String) -> Unit = {},
+    private val permissionAsker: (Array<String>) -> Boolean = { false },
 ) {
     private var lastRedraw = 0L
+
+    /** The area's stored config, a JSON object string. */
+    @Volatile
+    var config: String = config
+        private set
+
+    /** Replaces the area's config and saves the desktop. Main thread. */
+    fun saveConfig(json: String) {
+        if (json == config) return
+        config = json
+        storeConfig(json)
+    }
+
+    /**
+     * Asks the user for runtime permissions through the desktop window. False
+     * when no window is open to ask from. The answer arrives as
+     * [Tool.onPermissionsChanged].
+     */
+    fun askPermissions(vararg perms: String): Boolean = permissionAsker(arrayOf(*perms))
 
     /** Publish a value under this area, for other areas and BASIC. */
     fun publish(name: String, value: Any) = bus.publish(areaId, name, value)
@@ -103,7 +123,11 @@ abstract class Tool(protected val ctx: ToolContext) {
     /** Extra items for the area's menu: (id, label). */
     open fun menuItems(): List<Pair<String, String>> = emptyList()
 
-    open fun onMenu(id: String) {}
+    /** A menu item of this tool was chosen. Return true to keep the menu open (a setting that cycles). */
+    open fun onMenu(id: String): Boolean = false
+
+    /** The user answered a permission request; re-check and re-acquire. Main thread. */
+    open fun onPermissionsChanged() {}
 
     open fun onDestroy() {}
 }

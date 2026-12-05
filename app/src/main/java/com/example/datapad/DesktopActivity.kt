@@ -37,6 +37,11 @@ class DesktopActivity : Activity() {
         requestedOrientation = TURNS[prefs.screenTurn]
         DisplayRotation.start(this)
 
+        val app = application as DatapadApp
+        app.runtime.askPermissions = { perms ->
+            requestPermissions(perms, REQ_TOOL)
+            true
+        }
         desktop = DesktopView(this, application as DatapadApp)
         setContentView(desktop)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -57,8 +62,22 @@ class DesktopActivity : Activity() {
         if (hasFocus) enterImmersive()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // A permission may have been granted or revoked in Settings meanwhile.
+        (application as DatapadApp).runtime.permissionsChanged()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_TOOL) (application as DatapadApp).runtime.permissionsChanged()
+    }
+
     override fun onDestroy() {
-        if (current?.get() === this) current = null
+        if (current?.get() === this) {
+            current = null
+            (application as DatapadApp).runtime.askPermissions = null
+        }
         super.onDestroy()
     }
 
@@ -173,6 +192,7 @@ class DesktopActivity : Activity() {
     companion object {
         private const val TAG = "DesktopActivity"
         private const val REQ_NOTIFY = 1
+        private const val REQ_TOOL = 2
         private const val VOL_SETTLE_MS = 600L
 
         /**

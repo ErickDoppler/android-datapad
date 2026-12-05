@@ -19,12 +19,20 @@ import android.util.Log
  */
 class SensorHub(context: Context) {
 
+    private val app = context.applicationContext
+
     private val sm = context.applicationContext.getSystemService(SensorManager::class.java)
     private val thread = HandlerThread("datapad-sensors").apply { start() }
     private val handler = Handler(thread.looper)
     private val sources = HashMap<Int, Source>()
 
+    /** The one GPS listener (location + satellites), on the same thread. */
+    val gps: GpsSource by lazy { GpsSource(app, thread.looper) }
+
     fun has(type: Int): Boolean = sm?.getDefaultSensor(type) != null
+
+    /** Sensor.REPORTING_MODE_* of the default sensor for [type], or -1 if there is none. */
+    fun reportingMode(type: Int): Int = sm?.getDefaultSensor(type)?.reportingMode ?: -1
 
     /**
      * Starts receiving [type] at [periodUs] (or faster, if another client
@@ -41,13 +49,14 @@ class SensorHub(context: Context) {
         override fun open(periodUs: Int): Boolean {
             val s = sm.getDefaultSensor(type) ?: return false
             val ok = sm.registerListener(this, s, periodUs, handler)
-            Log.i(TAG, "${s.name}: open at ${periodUs / 1000} ms -> $ok")
+            // Debug level: timer gauges open and close their sensor every few seconds.
+            Log.d(TAG, "${s.name}: open at ${periodUs / 1000} ms -> $ok")
             return ok
         }
 
         override fun close() {
             sm.unregisterListener(this)
-            Log.i(TAG, "sensor $type: closed")
+            Log.d(TAG, "sensor $type: closed")
         }
 
         override fun onSensorChanged(event: SensorEvent) = emit(event)

@@ -34,6 +34,26 @@ class Runtime(
     /** The desktop view, when there is one, redraws through this. */
     var onRedraw: (() -> Unit)? = null
 
+    /** The desktop window, while open, asks the user for permissions through this. */
+    var askPermissions: ((Array<String>) -> Boolean)? = null
+
+    /** The user answered a permission request: every tool re-checks. */
+    fun permissionsChanged() {
+        for (inst in instances.values.toList()) {
+            try {
+                inst.tool.onPermissionsChanged()
+            } catch (e: Exception) {
+                Log.e(TAG, "area ${inst.area.id}: onPermissionsChanged failed", e)
+            }
+        }
+        requestRedraw()
+    }
+
+    private fun storeConfig(areaId: Int, json: String) {
+        val a = desktop.layout?.area(areaId) ?: return
+        if (a.config != json) desktop.updateArea(a.copy(config = json))
+    }
+
     private var redrawPosted = false
     private val redrawNow = Runnable {
         redrawPosted = false
@@ -76,7 +96,11 @@ class Runtime(
                 continue
             }
             val type = ToolRegistry.byId(a.tool) ?: continue // a tool from a newer version
-            val ctx = ToolContext(id, app, bus, sensors, a.config, ::requestRedraw)
+            val ctx = ToolContext(
+                id, app, bus, sensors, a.config, ::requestRedraw,
+                storeConfig = { json -> storeConfig(id, json) },
+                permissionAsker = { perms -> askPermissions?.invoke(perms) ?: false },
+            )
             val tool = try {
                 type.create(ctx)
             } catch (e: Exception) {

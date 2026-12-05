@@ -62,11 +62,12 @@ class GForceTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun menuItems() = listOf("reset_peak" to "RESET PEAK")
 
-    override fun onMenu(id: String) {
+    override fun onMenu(id: String): Boolean {
         if (id == "reset_peak") {
             peak = g
             ctx.redraw(0)
         }
+        return false
     }
 
     override fun onCommand(name: String, args: Map<String, Any?>) {

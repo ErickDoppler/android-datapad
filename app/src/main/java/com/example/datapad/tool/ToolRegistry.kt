@@ -3,6 +3,9 @@ package com.example.datapad.tool
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.BatteryTool
 import com.example.datapad.tools.GForceTool
+import com.example.datapad.tools.GpsTool
+import com.example.datapad.tools.HumidityTool
+import com.example.datapad.tools.PressureTool
 
 /** Every tool SELECT TOOL offers. Add a [ToolType] here and it appears there. */
 object ToolRegistry {
@@ -15,6 +18,20 @@ object ToolRegistry {
             // Woken by the system's own battery broadcast: costs nothing to keep.
             defaultTriggers = emptySet(),
         ) { BatteryTool(it) },
+        ToolType(
+            "pressure", "BAROMETER", PowerClass.TIMER,
+            // The 3-hour trend needs an unbroken history; a 10 s sample costs next to nothing.
+            defaultTriggers = emptySet(),
+        ) { PressureTool(it) },
+        ToolType(
+            "humidity", "HUMIDITY", PowerClass.TIMER,
+            defaultTriggers = emptySet(),
+        ) { HumidityTool(it) },
+        ToolType(
+            "gps", "GPS", PowerClass.REALTIME,
+            // The receiver is the hungriest sensor there is.
+            defaultTriggers = ALL_TRIGGERS,
+        ) { GpsTool(it) },
         ToolType(
             "gforce", "G-FORCE", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,

@@ -267,7 +267,7 @@ Each step ends installable and runnable on a device with no sensors.
 4. ✅ (2026-12-05, BATTERY and G-FORCE on Note 3; double/triple tap to be confirmed by hand) **Tool runtime** — tool interface with power class (sleepy / timer /
    realtime), shared per-sensor sources (one mic stream, one GPS listener),
    the message bus (published values + commands), the power-trigger engine.
-5. **Timer gauges** — battery, pressure, humidity, GPS, each text / graph / icon,
+5. ✅ (2026-12-05, Note 3: battery, barometer, GPS search; its humidity sensor is silent) **Timer gauges** — battery, pressure, humidity, GPS, each text / graph / icon,
    "no sensor" when absent.
 6. **Mic analysis** — spectrum and waterfall, log axis, dB, shared stream.
 7. **Media** — player + playlist areas linked over the bus; built-in codecs
