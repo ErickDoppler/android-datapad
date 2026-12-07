@@ -253,6 +253,8 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   with the interpreters; `ManualTest` runs what they promise, `ExamplesTest`
   runs every shipped program. The examples are copied out to the user's folder
   once and never overwritten.
+- **`Examples/Games/ZorkI.java` is generated** from `zork/zork-engine.java`;
+  edit the engine and rebuild it as `zork/README.md` says.
 - **Raise the on-screen keyboard only through `ui/SoftKeys`** (text fields are
   `ui/Field`): it stays away while a real keyboard is attached. A box the
   keyboard can cover must scroll.
