@@ -4,6 +4,7 @@ import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.BatteryTool
 import com.example.datapad.tools.ClockTool
 import com.example.datapad.tools.CompassTool
+import com.example.datapad.tools.FilesTool
 import com.example.datapad.tools.ForecastTool
 import com.example.datapad.tools.LevelTool
 import com.example.datapad.tools.PlayerTool
@@ -142,6 +143,11 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap picks a track or records
         ) { PlaylistTool(it) },
+        ToolType(
+            "files", "FILE BROWSER", PowerClass.SLEEPY,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap opens the browser
+        ) { FilesTool(it) },
     )
 
     fun byId(id: String?): ToolType? = types.firstOrNull { it.id == id }

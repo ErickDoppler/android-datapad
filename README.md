@@ -16,6 +16,13 @@ Early work in progress. See [docs/VISION.md](docs/VISION.md) for the plan.
 
 On Windows without a POSIX shell: `download-tools.cmd`, then `build.cmd`.
 
+## Libraries
+
+- [androidx.core](https://developer.android.com/jetpack/androidx) (Apache-2.0)
+- [smbj](https://github.com/hierynomus/smbj) (Apache-2.0), for Windows and Samba
+  shares, with what it brings: SLF4J (MIT), Bouncy Castle (MIT-style),
+  mbassador (MIT) and asn-one (Apache-2.0). It adds about 12 MB to the APK.
+
 ## Contributing
 
 Anyone may clone, fork and download under the [MIT licence](LICENSE). Pull
@@ -24,8 +31,8 @@ requests are welcome; merging into `main` needs the owner's approval.
 ## Status
 
 Phase 1, steps 1–7: the shell, the desktop, the tool runtime, the gauges,
-the microphone analysers and music playback; ahead of the plan, Zooda and the
-desktop colours.
+the microphone analysers and music playback; ahead of the plan, Zooda, the file
+browser and the desktop colours.
 
 - A **launch screen** lists every gesture and button; tap anywhere to start.
   **SHOW AT LAUNCH** turns it off, **HELP** in the menu brings it back.
@@ -137,6 +144,42 @@ desktop colours.
     `Android/data/com.example.datapad/files/Recordings`, listed newest first.
     Recording goes on when you leave the datapad; stopping, halting or removing
     the area that started it ends it. The datapad cannot delete notes yet.
+  - **FILE BROWSER** (shown as **FILES**) — tap the two-pane icon for a
+    commander over most of the screen, in the manner of Norton Commander and
+    Far, with **VIEW, EDIT, COPY, MOVE, MKDIR, DELETE** and **EXIT** along the
+    bottom. Each pane shows names and sizes under its path and the **NAME /
+    EXT / SIZE** sort buttons; the line below tells the full size and date of
+    what you tapped. Long press (or right click) selects several; drag across
+    to copy. Every action asks first, a folder that is not empty asks twice,
+    and long jobs show a progress bar with **STOP**. **Long press DELETE** for
+    a secure delete (contents overwritten first; flash storage may still keep
+    old copies). Long press the path to type one, including a Windows or Samba
+    share, `\server\share`; it asks for a sign-in when the server wants one
+    and remembers it, encrypted, until ZZZ. A server name alone is not enough:
+    name the share. Android shows only the datapad's own folder until you
+    choose **ALLOW ACCESS TO ALL FILES** under the top of a pane.
+
+    Double tap opens: pictures, video and sound are shown or played (sound
+    goes to a **MEDIA PLAYER** area if there is one), `.bas` files open ready
+    to edit, and everything else in the viewer. There is no BASIC editor yet:
+    BASIC files use the text one.
+
+    **VIEW** and **EDIT** work inside the panel, with **SAVE, HEX / TEXT,
+    EDIT / VIEW, FIND, encoding** and **EXIT** along the bottom. Files are not
+    loaded whole, so a 120 MB log opens like a short note; drag the bar at the
+    side to jump through it. Editing a large text works on one part (64 KB) at
+    a time, with **PREVIOUS / NEXT PART**. HEX editing overwrites bytes. The
+    **encoding** button steps through UTF-8, DOS 866, Windows 1251, KOI8-R,
+    KOI8-U, ISO 8859-5 and Mac Cyrillic (hold it for the list); it is guessed
+    when a file opens, and saving changes only what you changed.
+
+    **FIND** takes wildcards: `*` any text on one line, `?` any one
+    character, `\n` a line end, `\t` a tab, `\*` `\?` `\` themselves. In the
+    replacement `*` and `?` put back what they caught: `*company?12\n` →
+    `*firm?34\n`. **FIND NEXT**, **REPLACE + NEXT** and **REPLACE ALL** (which
+    says how many first, up to 300,000 at a time); at the end of the file it
+    offers to start from the top. In HEX, **HEX BYTES** searches for
+    `0D 0A ??`.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.

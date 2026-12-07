@@ -7,6 +7,8 @@ import android.os.Process
 import android.util.Log
 import com.example.datapad.DatapadApp
 import com.example.datapad.desk.DesktopStore
+import com.example.datapad.files.FileHub
+import com.example.datapad.files.NetAuth
 import java.io.File
 
 /**
@@ -35,12 +37,15 @@ object AppWipe {
         }
         val folder = app.security.config.zzzFolder
         Thread({
+            // A running copy must stop writing before anything is erased.
+            app.files.shutdown()
             // The chosen folder first, while the settings that name it are still
             // there: cut short, ZZZ can simply be run again.
             if (folder.isNotEmpty()) {
                 val t = FolderWipe.run(app, folder)
                 Log.i(TAG, "ZZZ: chosen folder, ${t.files} files erased, ${t.failed} failed")
             }
+            app.files.auth.wipe()
             wipeOwn(app)
             activity.runOnUiThread { restart(activity) }
         }, "zzz").start()
@@ -80,5 +85,5 @@ object AppWipe {
     }
 
     /** Every preferences file the datapad writes. */
-    private val PREFS = listOf("datapad", SecurityStore.NAME)
+    private val PREFS = listOf("datapad", SecurityStore.NAME, FileHub.NAME, NetAuth.NAME)
 }

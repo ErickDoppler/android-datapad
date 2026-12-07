@@ -40,6 +40,9 @@ class Runtime(
     /** Set by the desktop view while it is shown: opens an area's tool panel. */
     var openPanel: ((Int) -> Boolean)? = null
 
+    /** Set by the desktop window while open: shows the file browser. */
+    var openFiles: (() -> Boolean)? = null
+
     /** Set by the desktop view while it is shown: gives an area the keyboard (true) or takes it back. */
     var keyboard: ((Int, Boolean) -> Boolean)? = null
 
@@ -118,6 +121,7 @@ class Runtime(
                 panelOpener = { openPanel?.invoke(id) ?: false },
                 keyboardSetter = { show -> keyboard?.invoke(id, show) ?: false },
                 keyboardTopGetter = { keyboardTop },
+                filesOpener = { openFiles?.invoke() ?: false },
             )
             val tool = try {
                 type.create(ctx)

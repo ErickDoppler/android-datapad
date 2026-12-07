@@ -232,6 +232,17 @@ heading, altitude, satellites/SNR, accuracy, …).
 - Save All / Load All are a snapshot; the live desktop is also saved after
   every edit, so a restart never loses it.
 
+### File browser (2026-12-07, ahead of the plan)
+
+- Network shares use **smbj** (approved by the author), SMB2/3 only.
+- Touch has no right button: **long press selects**, as right click does with a
+  mouse. A sideways drag copies; MOVE is the button.
+- VIEW and EDIT live inside the panel, with HEX, Cyrillic encodings and
+  wildcard find / replace; files up to 2 GB, none loaded whole.
+- Secure delete overwrites, then deletes; flash storage gives no guarantee.
+- Not yet: renaming, listing a server's shares, a BASIC editor (`.bas` opens in
+  the text editor), inserting bytes in HEX.
+
 ### Follow-ups these answers raise
 - Tracker playback needs a native library (libxmp or libopenmpt) via the NDK;
   wide video support likely needs Media3/ExoPlayer — a second dependency beyond

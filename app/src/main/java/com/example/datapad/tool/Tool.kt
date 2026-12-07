@@ -52,6 +52,7 @@ class ToolContext(
     private val panelOpener: () -> Boolean = { false },
     private val keyboardSetter: (Boolean) -> Boolean = { false },
     private val keyboardTopGetter: () -> Float = { Float.MAX_VALUE },
+    private val filesOpener: () -> Boolean = { false },
 ) {
     private var lastRedraw = 0L
 
@@ -80,6 +81,9 @@ class ToolContext(
      * False when no desktop window is open.
      */
     fun openPanel(): Boolean = panelOpener()
+
+    /** Opens the file browser over the desktop. False when no desktop window is open. */
+    fun openFiles(): Boolean = filesOpener()
 
     /**
      * Gives this tool the keyboard: the soft keyboard opens, and typing (soft or

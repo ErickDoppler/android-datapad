@@ -177,6 +177,13 @@ class SplashScreen(
                 Row("RED DOT", "record a voice note; again stops"),
                 Row("KEYS, NOTES, SERIAL, MEDIA", "taps are theirs: STOP in the menu"),
             )),
+            Section("IN FILES", listOf(
+                Row("DOUBLE TAP", "open the file or folder"),
+                Row("LONG PRESS, RIGHT CLICK", "select several"),
+                Row("DRAG ACROSS", "copy to the other pane"),
+                Row("LONG PRESS DELETE", "secure delete"),
+                Row("LONG PRESS THE PATH", "type a path or \\\\server\\share"),
+            )),
             Section("DRAW SPLIT", listOf(
                 Row("TAP / DRAG CELLS", "draw the new area"),
                 Row("PINCH", "brush size"),

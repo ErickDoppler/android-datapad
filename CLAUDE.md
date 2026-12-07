@@ -6,7 +6,8 @@ tool into each. The design, the decisions taken and the Phase 1 build order are 
 `docs/VISION.md` — read it before starting a step, and record new decisions there.
 
 Kotlin, self-drawn Views, no Compose, no AppCompat. `minSdk 28`, targetSdk 35.
-One dependency: `androidx.core-ktx`. Package and `applicationId` are both
+Two dependencies: `androidx.core-ktx` and `smbj` (network shares; the author
+approved it). Package and `applicationId` are both
 `com.example.datapad`.
 
 ## Build and deploy
@@ -223,6 +224,21 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   / mic latency cannot skew it (`ResonanceFinder`: max per bin, median of
   three to beat lone spikes). Phone mics clip on their own speaker: over 10 %
   clipped frames retries at a quarter of the gain, up to three times.
+- **The file browser must never lose a file** (`files/FileOps`, tested): the
+  source tree is scanned first; a copy goes to a temporary `.dp-*.part` and is
+  renamed into place; a move deletes only after the copy is in place; links are
+  never followed. The editor's SAVE goes the same way.
+- **Nothing in the viewer loads a whole file** (logs are 120 MB): `Doc` is a
+  piece table over a `RandomAccessFile`, `Rows` one Int per screen row,
+  `Search` runs over blocks of whole lines off the main thread. A share's file
+  is copied to the cache first, so the page never reads the network.
+- **Every byte survives a save.** Undefined table entries become private-use
+  characters and broken UTF-8 lone low surrogates; a character the encoding
+  lacks is refused, never written as `?`. All encodings keep ASCII, which the
+  line index relies on (UTF-16 would break it). The one-byte tables in
+  `Encodings.kt` are generated from the JDK's and tested against them.
+- **Saved share passwords** are Keystore AES-GCM in their own `netauth` prefs
+  (`files/NetAuth`); ZZZ shuts the file hub down, then erases them.
 
 ## Layout
 
@@ -264,5 +280,8 @@ saver/            SaverConfig (pure, tested), SaverView (the layer over the desk
                   MatrixSaver, WallSaver, HoleSaver + HoleLens (ray tracing, pure, tested)
 security/         SecurityConfig, SecretHash, ZzzTrigger, Wiper, FolderWipe (walk is pure, tested), SecurityStore,
                   LockView + ZzzView (layers), AppWipe (ZZZ itself), SecurityHost (settings to activity)
+files/            FileBrowser (+ BrowserView, Dialogs, Viewers), FileHub; Paths, FileSys, FileOps (pure, tested),
+                  SmbFs, NetAuth; TextScreen + PageView (view / edit / HEX / find) over Doc + Rows,
+                  Search, Wildcard, Encodings, TextFile (pure, tested)
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

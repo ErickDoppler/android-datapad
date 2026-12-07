@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import com.example.datapad.files.FileBrowser
 import com.example.datapad.saver.SaverConfig
 import com.example.datapad.saver.SaverView
 import com.example.datapad.security.AppWipe
@@ -42,6 +43,9 @@ import java.lang.ref.WeakReference
 class DesktopActivity : Activity() {
 
     private lateinit var desktop: DesktopView
+    private lateinit var browser: FileBrowser
+    /** The desktop and what opens over it: hidden together behind the lock and the screensaver. */
+    private lateinit var workspace: android.widget.FrameLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,16 +61,28 @@ class DesktopActivity : Activity() {
             true
         }
         desktop = DesktopView(this, application as DatapadApp)
+        browser = FileBrowser(this)
+        workspace = android.widget.FrameLayout(this).apply {
+            addView(desktop)
+            addView(browser)
+        }
         saverView = SaverView(this)
         lockView = LockView(this)
         zzzView = ZzzView(this)
-        // Bottom to top: the desktop, the lock, the screensaver, the ZZZ confirm.
+        // Bottom to top: the desktop (and file browser), the lock, the screensaver, the ZZZ confirm.
         setContentView(android.widget.FrameLayout(this).apply {
-            addView(desktop)
+            addView(workspace)
             addView(lockView)
             addView(saverView)
             addView(zzzView)
         })
+        app.runtime.openFiles = {
+            desktop.releaseKeyboard()
+            browser.post { browser.open() }
+            true
+        }
+        browser.onActivity = { poke() }
+        browser.onLongHold = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
         desktop.onPreviewSaver = { showSaver(it) }
         desktop.onUserActivity = { poke() }
         desktop.security = securityHost
@@ -104,6 +120,7 @@ class DesktopActivity : Activity() {
         super.onResume()
         // A permission may have been granted or revoked in Settings meanwhile.
         (application as DatapadApp).runtime.permissionsChanged()
+        browser.refresh()
         // BATTERY_CHANGED is sticky: registering hands back the current state at once.
         registerReceiver(powerReceiver, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { readPlugged(it) }
         resumed = true
@@ -146,7 +163,8 @@ class DesktopActivity : Activity() {
 
     private val idle = Runnable {
         val c = (application as DatapadApp).desktop.saver
-        if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing) showSaver(c.kind)
+        if (resumed && browser.watching) poke()
+        else if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing) showSaver(c.kind)
     }
 
     private val saverChanged: () -> Unit = {
@@ -187,13 +205,13 @@ class DesktopActivity : Activity() {
         val app = application as DatapadApp
         handler.removeCallbacks(idle)
         saverView.start(kind, app.desktop.theme, app.desktop.saver.clock)
-        if (saverView.showing) desktop.visibility = View.INVISIBLE
+        if (saverView.showing) workspace.visibility = View.INVISIBLE
         Log.i(TAG, "screensaver ${kind.id}")
     }
 
     private fun hideSaver() {
         saverView.stop()
-        desktop.visibility = if (lockView.showing) View.INVISIBLE else View.VISIBLE
+        workspace.visibility = if (lockView.showing) View.INVISIBLE else View.VISIBLE
         poke()
     }
 
@@ -346,7 +364,8 @@ class DesktopActivity : Activity() {
     private fun openLockLayer(kind: SecretHash.Kind, title: String, cancellable: Boolean, masked: Boolean = true) {
         flowGen++
         desktop.releaseKeyboard()
-        desktop.visibility = View.INVISIBLE
+        browser.releaseKeyboard()
+        workspace.visibility = View.INVISIBLE
         lockView.ask(kind, title, cancellable, masked)
     }
 
@@ -361,7 +380,7 @@ class DesktopActivity : Activity() {
         }
         flow = Flow.UNLOCK
         lockView.hide()
-        desktop.visibility = if (saverView.showing) View.INVISIBLE else View.VISIBLE
+        workspace.visibility = if (saverView.showing) View.INVISIBLE else View.VISIBLE
         poke()
     }
 
@@ -476,6 +495,7 @@ class DesktopActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (zzzView.wiping) return true
+        if (code == KeyEvent.KEYCODE_BACK && browser.showing && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) return true
         if (zzzView.showing) {
             // Any key is a no.
             if (event.action == KeyEvent.ACTION_DOWN) { zzzView.hide(); hint("ZZZ CANCELLED"); swallowKeys += code }
@@ -539,6 +559,7 @@ class DesktopActivity : Activity() {
         if (current?.get() === this) {
             current = null
             app.runtime.askPermissions = null
+            app.runtime.openFiles = null
         }
         super.onDestroy()
     }
@@ -549,7 +570,7 @@ class DesktopActivity : Activity() {
     override fun onBackPressed() {
         // Back closes the menu or leaves Draw Split. The desktop is the bottom
         // of the stack, so with nothing open Back does nothing.
-        desktop.onBack()
+        if (browser.showing) browser.back() else desktop.onBack()
     }
 
     // ------------------------------------------------------------ volume up
