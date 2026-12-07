@@ -16,6 +16,7 @@ import com.example.datapad.saver.SaverView
 import com.example.datapad.security.AppWipe
 import com.example.datapad.security.LockView
 import com.example.datapad.security.SecretHash
+import com.example.datapad.security.FolderWipe
 import com.example.datapad.security.SecurityConfig
 import com.example.datapad.security.SecurityHost
 import com.example.datapad.security.ZzzTrigger
@@ -272,6 +273,21 @@ class DesktopActivity : Activity() {
             lockView.say("${SecurityConfig.KEYS_MIN} TO ${SecurityConfig.KEYS_MAX} LETTERS OR DIGITS")
         }
 
+        override fun chooseZzzFolder() {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            try {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(flags), REQ_FOLDER)
+            } catch (e: android.content.ActivityNotFoundException) {
+                desktop.flash("NO FOLDER PICKER ON THIS DEVICE")
+            }
+        }
+
+        override fun removeZzzFolder() {
+            releaseFolder(store.config.zzzFolder)
+            store.config = store.config.copy(zzzFolder = "")
+        }
+
         override fun lockNow() {
             val app = application as DatapadApp
             if (store.secret == null) return
@@ -280,8 +296,42 @@ class DesktopActivity : Activity() {
         }
 
         override fun runZzz() {
-            zzzView.show()
+            showZzz()
         }
+    }
+
+    private fun showZzz() {
+        val folder = (application as DatapadApp).security.config.zzzFolder
+        zzzView.show(folder.takeIf { it.isNotEmpty() }?.let { FolderWipe.name(it) })
+    }
+
+    private fun releaseFolder(uri: String) {
+        if (uri.isEmpty()) return
+        try {
+            contentResolver.releasePersistableUriPermission(
+                android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: SecurityException) {} // already gone
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != REQ_FOLDER || resultCode != RESULT_OK || uri == null) return
+        val store = (application as DatapadApp).security
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "folder not granted for writing: $e")
+            hint("THAT FOLDER CANNOT BE ERASED")
+            return
+        }
+        if (store.config.zzzFolder != uri.toString()) releaseFolder(store.config.zzzFolder)
+        store.config = store.config.copy(zzzFolder = uri.toString())
+        desktop.invalidate()
     }
 
     private fun showLock() {
@@ -397,7 +447,7 @@ class DesktopActivity : Activity() {
     private fun zzz(r: ZzzTrigger.Result): Boolean = when (r) {
         is ZzzTrigger.Result.Fire -> {
             if (saverView.showing) hideSaver()
-            zzzView.show()
+            showZzz()
             Log.i(TAG, "ZZZ armed")
             true
         }
@@ -425,6 +475,7 @@ class DesktopActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (zzzView.wiping) return true
         if (zzzView.showing) {
             // Any key is a no.
             if (event.action == KeyEvent.ACTION_DOWN) { zzzView.hide(); hint("ZZZ CANCELLED"); swallowKeys += code }
@@ -605,6 +656,7 @@ class DesktopActivity : Activity() {
         private const val TAG = "DesktopActivity"
         private const val REQ_NOTIFY = 1
         private const val REQ_TOOL = 2
+        private const val REQ_FOLDER = 3
         private const val VOL_SETTLE_MS = 600L
 
         /**

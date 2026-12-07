@@ -45,7 +45,7 @@ class SecurityTest {
 
     @Test
     fun configRoundTripsAndFallsBack() {
-        val c = SecurityConfig(lockOnLeave = false, idleLockMin = 15, zzz = true, zzzVolumePairs = 5, zzzLongPresses = 3, zzzKeys = "A1B2", zzzMods = SecurityConfig.Mods.ALT_SHIFT)
+        val c = SecurityConfig(lockOnLeave = false, idleLockMin = 15, zzz = true, zzzVolumePairs = 5, zzzLongPresses = 3, zzzKeys = "A1B2", zzzMods = SecurityConfig.Mods.ALT_SHIFT, zzzFolder = "content://x/tree/primary%3AS")
         assertEquals(c, SecurityConfig.parse(c.toJson()))
         assertEquals(SecurityConfig(), SecurityConfig.parse(null))
         assertEquals(SecurityConfig(), SecurityConfig.parse("not json"))
@@ -175,5 +175,54 @@ class SecurityTest {
             root.deleteRecursively()
             outside.deleteRecursively()
         }
+    }
+
+    /** A folder tree in memory. [stuck] refuses to be deleted, [broken] cannot be listed. */
+    private class Node(
+        override val isFolder: Boolean,
+        val kids: MutableList<Node> = mutableListOf(),
+        val stuck: Boolean = false,
+        val broken: Boolean = false,
+    ) : Entry {
+        var parent: Node? = null
+        var zeroed = false
+
+        init { kids.forEach { it.parent = this } }
+
+        override fun children(): List<Entry> = if (broken) throw SecurityException("no") else kids.toList()
+        override fun overwrite() { zeroed = true }
+        override fun delete(): Boolean {
+            if (stuck || (isFolder && kids.isNotEmpty())) return false
+            parent?.kids?.remove(this)
+            return true
+        }
+    }
+
+    @Test
+    fun theChosenFolderIsEmptiedAndKept() {
+        val deep = Node(false)
+        val top = Node(false)
+        val root = Node(true, mutableListOf(top, Node(true, mutableListOf(Node(true, mutableListOf(deep))))))
+        assertEquals(TreeWiper.Tally(files = 2), TreeWiper.wipeContents(root))
+        assertTrue(root.kids.isEmpty())
+        assertTrue(top.zeroed && deep.zeroed)
+    }
+
+    @Test
+    fun oneStubbornFileDoesNotStopTheRest() {
+        val root = Node(true, mutableListOf(Node(false, stuck = true), Node(true, broken = true), Node(false)))
+        val t = TreeWiper.wipeContents(root)
+        assertEquals(1, t.files)
+        // The stuck file, the folder that cannot be listed; the empty-looking folder itself goes.
+        assertEquals(2, t.failed)
+        assertEquals(1, root.kids.size)
+    }
+
+    @Test
+    fun folderNames() {
+        val base = "content://com.android.externalstorage.documents/tree/"
+        assertEquals("Secret/Plans", FolderWipe.name(base + "primary%3ASecret%2FPlans"))
+        assertEquals("1A2B-3C4D: Stash", FolderWipe.name(base + "1A2B-3C4D%3AStash"))
+        assertEquals("CHOSEN FOLDER", FolderWipe.name("nonsense"))
     }
 }

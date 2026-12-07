@@ -25,6 +25,8 @@ data class SecurityConfig(
      */
     val zzzKeys: String = "",
     val zzzMods: Mods = Mods.CTRL_ALT,
+    /** The folder ZZZ erases besides the datapad's own storage: a picker tree URI; empty = none. */
+    val zzzFolder: String = "",
 ) {
     val idleLockMs: Long get() = idleLockMin * 60_000L
 
@@ -39,6 +41,7 @@ data class SecurityConfig(
         .put("zzzLongPresses", zzzLongPresses)
         .put("zzzKeys", zzzKeys)
         .put("zzzMods", zzzMods.id)
+        .put("zzzFolder", zzzFolder)
         .toString()
 
     /** The modifiers held while the keys are typed. */
@@ -91,6 +94,7 @@ data class SecurityConfig(
                     zzzKeys = if (o.has("zzzKeys")) keys(o.optString("zzzKeys")) ?: d.zzzKeys
                     else if (o.optBoolean("zzzKeyboard")) PRESET_SHORT else d.zzzKeys,
                     zzzMods = Mods.values().firstOrNull { it.id == o.optString("zzzMods") } ?: d.zzzMods,
+                    zzzFolder = o.optString("zzzFolder"),
                 )
             } catch (_: Exception) {
                 SecurityConfig()

@@ -190,6 +190,10 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   Note 3, so checking and hashing run on `DesktopActivity`'s `hasher` thread,
   never the main one (on it, a check skipped 59 frames). A result is dropped
   if the lock screen has moved on since (`flowGen`).
+- **The chosen ZZZ folder is a picker tree** (`FolderWipe`): no storage
+  permission, only that folder. It is erased first, off the main thread, while
+  the settings naming it still exist. Picking one on a test device grants the
+  app access to it: leave that tap to the user.
 - **ZZZ order matters** (`AppWipe`): freeze `DesktopStore` first, so nothing
   saves the layout back mid-wipe, then stop every tool, clear both prefs,
   overwrite and delete every app folder, and only then relaunch and kill the
@@ -253,7 +257,7 @@ bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 saver/            SaverConfig (pure, tested), SaverView (the layer over the desktop, clock),
                   MatrixSaver, WallSaver, HoleSaver + HoleLens (ray tracing, pure, tested)
-security/         SecurityConfig, SecretHash, ZzzTrigger, Wiper (pure, tested), SecurityStore,
+security/         SecurityConfig, SecretHash, ZzzTrigger, Wiper, FolderWipe (walk is pure, tested), SecurityStore,
                   LockView + ZzzView (layers), AppWipe (ZZZ itself), SecurityHost (settings to activity)
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

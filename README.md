@@ -164,7 +164,10 @@ desktop colours.
   starts again. A trigger only opens a red screen that asks for a 3-second
   hold; any other touch or key, or 10 s, cancels. **RUN ZZZ NOW** goes straight
   to that screen. Flash storage moves blocks around, so the overwrite is a
-  best effort; the triggers need the datapad in front.
+  best effort; the triggers need the datapad in front. **ERASE FOLDER** adds
+  one folder of your choosing, picked with Android's folder picker: ZZZ erases
+  every file inside it too (the empty folder stays). Android does not let the
+  top of the storage or Download itself be picked; make a folder.
 - **Hold when...** picks what puts a tool to sleep on its own: face down and
   still, battery under 25 %, screen off; and whether a power cut stops it.
   Tools run in the service, so they keep going with the desktop closed.

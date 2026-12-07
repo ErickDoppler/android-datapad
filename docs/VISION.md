@@ -289,9 +289,11 @@ Each step ends installable and runnable on a device with no sensors.
    (volume up+down N times, N 2-second presses, a keyboard sequence such as
    Ctrl+Alt+ZZZNOW, each showing
    what is left; a 3 s hold confirms). Not yet: shadow mode, the lock
-   conditions (place, face down, G, clap), and the
-   chosen ZZZ folder. Until there is a DOCS folder ZZZ wipes the app's own
-   storage, and the volume trigger works only with the datapad in front.
+   conditions (place, face down, G, clap). The chosen ZZZ folder is erased
+   besides the app's own storage (picked with the system folder picker); the
+   datapad does not yet save its DOCS there. The app's own
+   storage is always wiped, and the volume trigger works only with the datapad
+   in front.
 7. ✅ audio (2026-12-07, Note 3, silent test files: playlist to player, screen
    off, seek, STOP, restart) **Media** — player + playlist areas linked over the bus; built-in codecs
    first, tracker and wide-format support as a follow-up. Not yet: video (it

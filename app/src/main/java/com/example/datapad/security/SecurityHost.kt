@@ -16,6 +16,11 @@ interface SecurityHost {
     /** Ask for the ZZZ key sequence of the user's own choosing. */
     fun setZzzKeys()
 
+    /** Open Android's folder picker for the folder ZZZ is to erase. */
+    fun chooseZzzFolder()
+
+    fun removeZzzFolder()
+
     fun lockNow()
 
     /** Straight to the ZZZ confirm screen. */

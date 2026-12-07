@@ -27,6 +27,11 @@ class ZzzView(context: Context) : View(context) {
     private var shownAt = 0L
     private var holdFrom = 0L // 0 = not holding
     private val button = RectF()
+    private var folder: String? = null
+
+    /** The wipe is under way: nothing cancels it now. */
+    var wiping = false
+        private set
 
     private val red = 0xFFFF2A6D.toInt()
     private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); color = red }
@@ -41,7 +46,10 @@ class ZzzView(context: Context) : View(context) {
         setBackgroundColor(0xFF000000.toInt())
     }
 
-    fun show() {
+    /** [folder] names the chosen folder that will be erased too, if there is one. */
+    fun show(folder: String? = null) {
+        if (wiping) return
+        this.folder = folder
         shownAt = SystemClock.uptimeMillis()
         holdFrom = 0
         visibility = VISIBLE
@@ -58,7 +66,13 @@ class ZzzView(context: Context) : View(context) {
         if (!showing) return
         val now = SystemClock.uptimeMillis()
         when {
-            holdFrom > 0 && now - holdFrom >= HOLD_MS -> { hide(); onConfirm?.invoke(); return }
+            holdFrom > 0 && now - holdFrom >= HOLD_MS -> {
+                removeCallbacks(frame)
+                wiping = true
+                invalidate()
+                onConfirm?.invoke()
+                return
+            }
             holdFrom == 0L && now - shownAt >= TIMEOUT_MS -> { hide(); onCancel?.invoke(); return }
         }
         invalidate()
@@ -67,6 +81,7 @@ class ZzzView(context: Context) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (wiping) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (button.contains(e.x, e.y)) holdFrom = SystemClock.uptimeMillis()
@@ -93,6 +108,10 @@ class ZzzView(context: Context) : View(context) {
         center(c, "WIPE EVERYTHING THE DATAPAD KEEPS:", w / 2, y, text)
         y += text.fontSpacing
         center(c, "LAYOUT, DOCUMENTS, SETTINGS, LOCK.", w / 2, y, text)
+        folder?.let {
+            y += text.fontSpacing
+            center(c, "AND EVERY FILE IN: " + it.takeLast(40), w / 2, y, text)
+        }
         y += text.fontSpacing
         center(c, "IT CANNOT BE UNDONE.", w / 2, y, text)
         y += text.fontSpacing * 1.2f
@@ -108,6 +127,10 @@ class ZzzView(context: Context) : View(context) {
         c.drawRect(button, line)
         center(c, "HOLD 3 S TO WIPE", button.centerX(), button.centerY() - (text.ascent() + text.descent()) / 2, text)
         y = button.bottom + text.fontSpacing * 1.2f
+        if (wiping) {
+            center(c, "WIPING...", w / 2, y, text)
+            return
+        }
         val left = if (holdFrom > 0) "" else "TOUCH ANYWHERE ELSE TO CANCEL  (${((TIMEOUT_MS - (now - shownAt)) / 1000 + 1).coerceAtLeast(0)} S)"
         center(c, left, w / 2, y, text)
     }

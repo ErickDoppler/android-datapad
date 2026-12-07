@@ -7,6 +7,7 @@ import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Theme
 import com.example.datapad.saver.SaverConfig
 import com.example.datapad.security.SecretHash
+import com.example.datapad.security.FolderWipe
 import com.example.datapad.security.SecurityConfig
 import com.example.datapad.security.SecurityHost
 import com.example.datapad.tool.ToolStyle
@@ -136,7 +137,7 @@ class SettingsPanel(
         val cfg = store.config
         val secret = store.secret
         form.begin(RectF(r.left + s.text.textSize * 0.3f, r.top + s.text.textSize * 0.3f, r.right - s.text.textSize * 0.3f, r.bottom), s)
-        val labels = listOf("LOCK", "LOCK WHEN LEAVING", "LOCK AFTER IDLE", "ZZZ", "VOLUME UP+DOWN", "2-SECOND PRESSES", "KEYBOARD", "KEYS HELD")
+        val labels = listOf("LOCK", "LOCK WHEN LEAVING", "LOCK AFTER IDLE", "ZZZ", "VOLUME UP+DOWN", "2-SECOND PRESSES", "KEYBOARD", "KEYS HELD", "ERASE FOLDER")
         val w = labels.maxOf { it.length }
         fun l(i: Int) = labels[i].padEnd(w)
         fun set(c2: SecurityConfig) { store.config = c2 }
@@ -177,6 +178,14 @@ class SettingsPanel(
                 val mods = SecurityConfig.Mods.values()
                 form.choices(c, s, l(7), mods.map { it.label }, cfg.zzzMods.ordinal) { set(cfg.copy(zzzMods = mods[it])) }
             }
+            if (cfg.zzzFolder.isEmpty()) {
+                form.choices(c, s, l(8), listOf("NONE", "CHOOSE..."), 0) { if (it == 1) host.chooseZzzFolder() }
+            } else {
+                val name = FolderWipe.name(cfg.zzzFolder).takeLast(24)
+                form.choices(c, s, l(8), listOf(name, "CHANGE...", "REMOVE"), 0) {
+                    if (it == 1) host.chooseZzzFolder() else if (it == 2) host.removeZzzFolder()
+                }
+            }
             form.wideButton(c, s, "RUN ZZZ NOW", false) { host.runZzz() }
         }
         form.y += s.text.textSize * 0.3f
@@ -192,6 +201,7 @@ class SettingsPanel(
             return out
         }
         out += "ZZZ WIPES LAYOUT, DOCUMENTS, SETTINGS AND THE LOCK: OVERWRITTEN, THEN DELETED."
+        if (cfg.zzzFolder.isNotEmpty()) out += "IT ALSO ERASES EVERY FILE IN ${FolderWipe.name(cfg.zzzFolder)}; THE EMPTY FOLDER STAYS."
         out += if (cfg.zzzArmed) "A TRIGGER WORKS ON THE DESKTOP AND THE LOCK SCREEN, THEN A 3 S HOLD CONFIRMS."
         else "NO TRIGGER CHOSEN: ONLY RUN ZZZ NOW STARTS IT."
         if (cfg.zzzKeys.isNotEmpty()) out += "KEYBOARD: HOLD ${cfg.zzzMods.label} AND TYPE ${cfg.zzzKeys.toList().joinToString(" ")}."
