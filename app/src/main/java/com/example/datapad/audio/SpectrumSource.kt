@@ -15,7 +15,8 @@ import com.example.datapad.sensors.SharedSource
 
 /**
  * The one microphone: a single AudioRecord and a single [SpectrumAnalyzer]
- * on their own thread, shared by every spectrum and waterfall area. The
+ * on their own thread, shared by every spectrum and waterfall area and the
+ * recorder. The
  * first client opens it, the last one closes it.
  *
  * Asks for the least-processed input the device has (UNPROCESSED, else
@@ -25,6 +26,28 @@ import com.example.datapad.sensors.SharedSource
 class SpectrumSource(context: Context) : SharedSource<SpectrumFrame>() {
 
     private val app = context.applicationContext
+
+    /** Raw samples (-1..1), called on the mic thread with a buffer that is reused. */
+    fun interface PcmSink {
+        fun onPcm(buf: FloatArray, count: Int, rate: Int)
+    }
+
+    private val sinks = java.util.concurrent.CopyOnWriteArrayList<PcmSink>()
+
+    /** Opens the mic (or joins it) and hands [sink] its samples. Null when it cannot be opened. */
+    fun listen(sink: PcmSink): AutoCloseable? {
+        sinks += sink
+        val lease = acquire(0) {}
+        if (!isOpen) {
+            sinks -= sink
+            lease.close()
+            return null
+        }
+        return AutoCloseable {
+            sinks -= sink
+            lease.close()
+        }
+    }
 
     @Volatile
     private var thread: Thread? = null
@@ -103,6 +126,7 @@ class SpectrumSource(context: Context) : SharedSource<SpectrumFrame>() {
                 Log.w(TAG, "read error $got")
                 break
             }
+            for (s in sinks) s.onPcm(buf, got, rate)
             analyzer.feed(buf, got) { emit(it) }
         }
     }

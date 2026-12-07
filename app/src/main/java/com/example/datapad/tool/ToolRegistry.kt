@@ -140,7 +140,7 @@ object ToolRegistry {
         ToolType(
             "playlist", "PLAYLIST", PowerClass.SLEEPY,
             defaultTriggers = emptySet(),
-            desktopTaps = false, // a tap picks a track
+            desktopTaps = false, // a tap picks a track or records
         ) { PlaylistTool(it) },
     )
 

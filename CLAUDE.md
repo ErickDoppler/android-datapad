@@ -207,6 +207,10 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   the user's wish (`wantPlaying`) apart from the area's state, which decides
   whether it happens. The playlist finds players by the `role` value on the
   bus and sends the whole queue with `play`.
+- **The dictaphone is `media/Recorder`** (`ctx.sensors.recorder`): one recording
+  at a time, fed by the shared mic through `SpectrumSource.listen`, AAC in .m4a
+  (`.part` until complete). The tool that started it owns it and must call
+  `stopIfOwner` when it leaves RUNNING and in `onDestroy`.
 - **A tool never saves its config from `onDestroy` or straight from `onState`**:
   the area may already hold another tool. Post it, and cancel in `onDestroy`.
 - **Test audio on the tablet with silent files**: its media volume is the
@@ -252,7 +256,8 @@ tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool,
 text/             TextBuffer (notepad), TermBuffer (serial screen): pure, tested
 weather/          WeatherSource (URLs + parsers, pure, tested), WeatherIcon
 usb/              UsbSerial: the five USB-to-TTL chip drivers
-media/            PlayQueue (pure, tested), MediaLibrary (own Music folder + MediaStore), Deck
+media/            PlayQueue (pure, tested), MediaLibrary (own Music and Recordings folders +
+                  MediaStore), Deck, Recorder, VoiceGain (pure, tested)
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 saver/            SaverConfig (pure, tested), SaverView (the layer over the desktop, clock),

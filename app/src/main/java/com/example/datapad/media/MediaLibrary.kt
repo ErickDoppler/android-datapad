@@ -41,6 +41,19 @@ object MediaLibrary {
     fun folder(c: Context): File =
         (c.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(c.filesDir, "Music")).also { it.mkdirs() }
 
+    /** Where the recorder puts its files (Android/data/.../files/Recordings over USB). */
+    fun recordings(c: Context): File =
+        (c.getExternalFilesDir("Recordings") ?: File(c.filesDir, "Recordings")).also { it.mkdirs() }
+
+    /** The recordings, newest first (their names are their dates), on the main thread. */
+    fun scanRecordings(c: Context, done: (List<Track>) -> Unit) {
+        val app = c.applicationContext
+        worker.execute {
+            val list = own(recordings(app)).sortedByDescending { it.uri }
+            main.post { done(list) }
+        }
+    }
+
     /** Scans and hands the tracks to [done] on the main thread. */
     fun scan(c: Context, done: (List<Track>) -> Unit) {
         val app = c.applicationContext

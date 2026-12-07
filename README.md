@@ -121,7 +121,8 @@ desktop colours.
     Enter sends (CR, LF, CR+LF), local echo and a hex view. Tap to type; keys
     go out as pressed, Ctrl+letter as control codes. Android asks once per
     adapter before the datapad may use it.
-  - **MEDIA PLAYER** and **PLAYLIST** — music in two areas. The playlist shows
+  - **MEDIA PLAYER** and **PLAYLIST** — music and voice notes in two areas. The
+    playlist has two tabs, **MUSIC** and **RECORDINGS**. MUSIC shows
     the datapad's own Music folder (`Android/data/com.example.datapad/files/Music`
     over USB) and, once you choose **ALLOW MUSIC LIBRARY** in a media tool's
     menu, the device's music. Tap a track and it plays in the player; tap it
@@ -129,6 +130,13 @@ desktop colours.
     seek on, with **REPEAT** and **SHUFFLE** in its menu. Music goes on with the
     screen off; unplugging headphones pauses it. Audio only so far, in the
     formats Android plays itself: no video, no tracker modules yet.
+
+    The dictaphone is built into both: the red dot on the player, or **RECORD**
+    on the RECORDINGS tab, records until you press it again (playing also stops
+    it). Notes are mono M4A (AAC) files named by date and time in
+    `Android/data/com.example.datapad/files/Recordings`, listed newest first.
+    Recording goes on when you leave the datapad; stopping, halting or removing
+    the area that started it ends it. The datapad cannot delete notes yet.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.

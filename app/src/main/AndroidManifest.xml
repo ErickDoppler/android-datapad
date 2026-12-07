@@ -27,7 +27,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
-    <!-- Spectrum and waterfall. Asked for only when the user chooses ALLOW MIC. -->
+    <!-- Spectrum, waterfall and the dictaphone. Asked for only when the user chooses
+         ALLOW MIC or presses record. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- WEATHER: the only tool that talks to the Internet. -->

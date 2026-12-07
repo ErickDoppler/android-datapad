@@ -1,5 +1,6 @@
 package com.example.datapad.tools
 
+import android.Manifest
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -27,11 +28,14 @@ import java.io.File
  * pause, next and a bar to seek on. A PLAYLIST area fills the queue; with no
  * playlist, PLAY takes everything the library has.
  *
+ * The fourth button records a voice note ([com.example.datapad.media.Recorder]);
+ * playing and recording stop each other.
+ *
  * Music goes on with the screen off or the desktop closed. STOP pauses and
  * keeps the place, HALT also lets the file and the audio go.
  *
  * Commands: play { tracks, index } or { path }, pause, resume, toggle, next,
- * prev. Publishes: role, track (its URI), title, playing, position, duration.
+ * prev, record, stoprecord. Publishes: role, track (its URI), title, playing, position, duration.
  */
 class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
@@ -50,6 +54,9 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     private val prevBox = RectF()
     private val playBox = RectF()
     private val nextBox = RectF()
+    private val recBox = RectF()
+    private val recorder = ctx.sensors.recorder
+    private val recChanged: () -> Unit = { ctx.redraw(0) }
     private var dragging = false
     private var dragMs = 0L
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -69,11 +76,13 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
         val o = parse(ctx.config)
         queue.repeat = Repeat.of(o.optString("repeat"))
         queue.shuffle = o.optBoolean("shuffle")
+        recorder.addListener(recChanged)
         val last = o.optString("track")
         if (last.isNotEmpty()) {
             // Come back to the last track, paused, where it was.
             val at = o.optLong("at")
-            MediaLibrary.scan(ctx.app) { list ->
+            val scan = if ("/Recordings/" in last) MediaLibrary::scanRecordings else MediaLibrary::scan
+            scan(ctx.app) { list ->
                 val i = list.indexOfFirst { it.uri == last }
                 if (!closed && i >= 0 && queue.current == null) {
                     queue.set(list, i)
@@ -92,6 +101,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     // --------------------------------------------------------------- playback
 
     override fun onState(old: ToolState, new: ToolState) {
+        if (new.run != Run.RUNNING) recorder.stopIfOwner(this)
         when (new.run) {
             Run.RUNNING -> apply()
             Run.STOPPED -> { deck.run(false); saveSoon() }
@@ -171,6 +181,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     private fun play() {
+        recorder.stop()
         note = null
         failures = 0
         if (queue.current == null) {
@@ -201,6 +212,22 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
     private fun toggle() = if (wantPlaying) pause() else play()
 
+    private fun toggleRecord() {
+        note = null
+        when {
+            recorder.recording -> recorder.stop()
+            !ctx.sensors.spectrum.permitted -> note =
+                if (ctx.askPermissions(Manifest.permission.RECORD_AUDIO)) "ALLOW THE MIC, THEN PRESS RECORD"
+                else "OPEN THE DESKTOP TO ALLOW THE MIC"
+            state.run != Run.RUNNING -> note = "MENU: GO, THEN RECORD"
+            else -> {
+                pause()
+                note = recorder.start(this)
+            }
+        }
+        ctx.redraw(0)
+    }
+
     private fun skip(forward: Boolean) {
         failures = 0
         // PREVIOUS a few seconds in goes back to the start of this track first.
@@ -219,6 +246,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
                     else -> { play(); return }
                 }
                 failures = 0
+                recorder.stop()
                 wantPlaying = true
                 load(queue.current)
             }
@@ -227,6 +255,8 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
             "toggle" -> toggle()
             "next" -> skip(true)
             "prev" -> skip(false)
+            "record" -> if (!recorder.recording) toggleRecord()
+            "stoprecord" -> recorder.stop()
         }
     }
 
@@ -266,6 +296,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun menuItems(): List<Pair<String, String>> = buildList {
         add("toggle" to if (wantPlaying) "PAUSE" else "PLAY")
+        add("record" to if (recorder.recording) "STOP RECORDING" else "RECORD")
         add("repeat" to "REPEAT: " + queue.repeat.name)
         add("shuffle" to "SHUFFLE: " + if (queue.shuffle) "ON" else "OFF")
         if (!MediaLibrary.permitted(ctx.app)) add("allow" to "ALLOW MUSIC LIBRARY")
@@ -274,6 +305,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     override fun onMenu(id: String): Boolean {
         when (id) {
             "toggle" -> toggle()
+            "record" -> toggleRecord()
             "repeat" -> {
                 queue.repeat = Repeat.values()[(queue.repeat.ordinal + 1) % Repeat.values().size]
                 saveSoon()
@@ -299,6 +331,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
                 playBox.contains(x, y) -> toggle()
                 prevBox.contains(x, y) -> skip(false)
                 nextBox.contains(x, y) -> skip(true)
+                recBox.contains(x, y) -> toggleRecord()
                 onBar(x, y) -> seekTo(barMs(x))
             }
             TouchKind.DRAG_START -> {
@@ -341,7 +374,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
         y += s.dim.descent() + pad * 0.5f
 
         // Buttons at the bottom, times and the seek bar above them.
-        val btn = minOf(s.text.textSize * 3f, r.height() * 0.28f, (r.width() - pad * 4) / 3f)
+        val btn = minOf(s.text.textSize * 3f, r.height() * 0.28f, (r.width() - pad * 5) / 4f)
         val btnTop = r.bottom - pad - btn
         val barH = s.text.textSize * 0.6f
         val timeY = btnTop - pad - s.dim.descent()
@@ -353,7 +386,8 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
             c.drawText(fit(t?.title ?: "NOTHING QUEUED", s.text, room), r.left + pad, y - s.text.ascent(), s.text)
             y += s.text.fontSpacing
         }
-        val sub = note ?: t?.artist?.takeIf { it.isNotEmpty() }
+        val recording = if (recorder.recording) "RECORDING ${mediaTime(recorder.elapsedMs)}" else null
+        val sub = recording ?: note ?: t?.artist?.takeIf { it.isNotEmpty() }
             ?: if (t == null) "PRESS PLAY OR USE A PLAYLIST" else null
         if (sub != null && y + s.dim.fontSpacing <= barTop) {
             c.drawText(fit(sub, s.dim, room), r.left + pad, y - s.dim.ascent(), s.dim)
@@ -372,14 +406,16 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
             c.drawText(len, bar.right - s.dim.measureText(len), timeY, s.dim)
         }
 
-        val left = r.centerX() - btn * 1.5f - pad
+        val left = r.centerX() - btn * 2f - pad * 1.5f
         prevBox.set(left, btnTop, left + btn, btnTop + btn)
         playBox.set(prevBox.right + pad, btnTop, prevBox.right + pad + btn, btnTop + btn)
         nextBox.set(playBox.right + pad, btnTop, playBox.right + pad + btn, btnTop + btn)
+        recBox.set(nextBox.right + pad, btnTop, nextBox.right + pad + btn, btnTop + btn)
         icon.color = s.fill.color
         c.drawRect(prevBox, s.line)
         c.drawRect(playBox, s.line)
         c.drawRect(nextBox, s.line)
+        drawRecord(c, s, recBox, recorder.recording, icon)
         skipIcon(c, prevBox, forward = false)
         skipIcon(c, nextBox, forward = true)
         if (wantPlaying) {
@@ -413,6 +449,8 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onDestroy() {
         closed = true
+        recorder.stopIfOwner(this)
+        recorder.removeListener(recChanged)
         main.removeCallbacksAndMessages(null)
         deck.close()
     }
@@ -422,6 +460,19 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
         const val ROLE = "player"
         private const val TICK_MS = 500L
         private const val RESTART_MS = 3000L
+
+        private const val RED = 0xFFFF2A6D.toInt()
+
+        /** The record button: a red dot, or a red square to stop. Leaves [p] its colour. */
+        fun drawRecord(c: Canvas, s: ToolStyle, b: RectF, recording: Boolean, p: Paint) {
+            c.drawRect(b, s.line)
+            val was = p.color
+            p.color = RED
+            val u = minOf(b.width(), b.height()) * 0.2f
+            if (recording) c.drawRect(b.centerX() - u, b.centerY() - u, b.centerX() + u, b.centerY() + u, p)
+            else c.drawCircle(b.centerX(), b.centerY(), u * 1.1f, p)
+            p.color = was
+        }
 
         /** [text] cut to [room] pixels. */
         fun fit(text: String, p: Paint, room: Float): String {

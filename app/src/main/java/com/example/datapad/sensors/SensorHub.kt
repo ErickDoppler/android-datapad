@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import com.example.datapad.audio.SpectrumSource
+import com.example.datapad.media.Recorder
 
 /**
  * One [SharedSource] per Android sensor type, all delivering on a single
@@ -32,6 +33,9 @@ class SensorHub(context: Context) {
 
     /** The one microphone and its spectrum analysis, on a thread of its own. */
     val spectrum: SpectrumSource by lazy { SpectrumSource(app) }
+
+    /** The dictaphone, fed by the same microphone. */
+    val recorder: Recorder by lazy { Recorder(app, spectrum) }
 
     fun has(type: Int): Boolean = sm?.getDefaultSensor(type) != null
 

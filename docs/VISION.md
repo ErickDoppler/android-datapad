@@ -299,6 +299,11 @@ Each step ends installable and runnable on a device with no sensors.
    first, tracker and wide-format support as a follow-up. Not yet: video (it
    needs a surface under the area's shape), tracker modules, headset buttons.
    Music takes no hold trigger by default, and one player sounds at a time.
+   Dictaphone (2026-12-07): combined with the media tools instead of being
+   tools of its own: a record button on the player, and MUSIC | RECORDINGS tabs
+   in the playlist. Files are M4A (AAC): the author chose it over MP3, which
+   Android cannot encode without adding a library. Not yet: deleting or renaming
+   notes.
 8. **Add coolness** — scan lines, frames, tones, colours, background images,
    Reset.
 
