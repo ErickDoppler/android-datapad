@@ -204,7 +204,10 @@ browser and the desktop colours.
     screen off. Programs can read sensors, make sound and exchange messages with
     other areas. Manuals and examples (demos, games, instruments) are in
     **DATAPAD FILES / Code**; the manuals' source is in
-    `app/src/main/assets/runner/Docs`.
+    `app/src/main/assets/runner/Docs`. Among the games is **Zork I** (`ZorkI.java`):
+    the original story file, released by Microsoft under the MIT licence at
+    `historicalsource/zork1`, with an engine written for this runner.
+    The licence text is at the top of the file; it does not cover the Zork name.
 - With a real keyboard attached (USB or Bluetooth) the on-screen one stays
   away. When it is up, dialogs and tool settings it covers can be scrolled.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
