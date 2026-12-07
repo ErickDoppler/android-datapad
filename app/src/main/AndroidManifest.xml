@@ -63,6 +63,7 @@
     <application
         android:name=".DatapadApp"
         android:allowBackup="false"
+        android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"

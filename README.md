@@ -191,8 +191,9 @@ browser and the desktop colours.
     it, unsaved changes included, but **a file is only overwritten by SAVE**
     (tabs with changes are marked `*`), and it asks first if something else
     changed the file meanwhile. BASIC numbers the next line for you while you
-    write at the end; C and Java keep the indent. Files are plain text up to
-    128 KB: tokenised programs (`.prg`, `.tap`, GW-BASIC's binary save) cannot
+    write at the end; C and Java keep the indent. Files are plain text of any
+    size, though a very large one takes a while to open (about 10 seconds a
+    megabyte on a Note 3). Tokenised programs (`.prg`, `.tap`, GW-BASIC's binary save) cannot
     be opened here.
 - With a real keyboard attached (USB or Bluetooth) the on-screen one stays
   away. When it is up, dialogs and tool settings it covers can be scrolled.

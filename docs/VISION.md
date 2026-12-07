@@ -248,7 +248,9 @@ heading, altitude, satellites/SNR, accuracy, …).
   hold. Six dialects: C64, MS, Turbo and ZX BASIC, Arduino C, Micro Java.
 - It **does not run** programs; it edits and colours them.
 - Leaving saves the workspace, never the files: only SAVE overwrites.
-- Not yet: tokenised formats (`.prg`, `.tap`), files over 128 KB.
+- No size limit. Opening is the slow part (the whole text is laid out once);
+  typing and saving stay quick.
+- Not yet: tokenised formats (`.prg`, `.tap`).
 
 ### Follow-ups these answers raise
 - Tracker playback needs a native library (libxmp or libopenmpt) via the NDK;

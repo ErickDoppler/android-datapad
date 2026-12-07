@@ -60,6 +60,7 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
     private var workspace: Workspace? = null
     private val fields = HashMap<Int, CodeField>()
     private var lastFolder: String? = null
+    private var painted = emptyList<Int>() // the colours the kept fields were made with
 
     private val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val strip = LinearLayout(activity)
@@ -180,7 +181,10 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
     fun open() {
         if (showing) return
         look.apply(app.desktop.theme)
-        fields.clear()
+        // A laid out text is kept for the next opening: a long one takes long to lay out again.
+        val colours = listOf(look.accent, look.background, look.panel.color, look.textDim.color)
+        if (colours != painted) fields.clear()
+        painted = colours
         build()
         visibility = VISIBLE
         val ws = ws()
@@ -202,7 +206,6 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
         releaseKeyboard()
         dialogs.clear()
         body.removeAllViews()
-        fields.clear()
         visibility = GONE
         onClosed()
     }
@@ -275,6 +278,7 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
             body.addView(chooser(tab))
             closeSearch()
         } else {
+            if (tab.id !in fields && tab.text.length > SLOW) return opening(tab, dialect)
             val f = fields.getOrPut(tab.id) { newField(tab, dialect) }
             f.dialect = dialect
             body.addView(f, LayoutParams(-1, -1))
@@ -287,6 +291,21 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
         showStatus()
     }
 
+    /** Laying out a long program takes seconds: say so before the screen stands still. */
+    private fun opening(tab: Tab, dialect: Dialect) {
+        val note = dialogs.label("OPENING ${tab.name}...\n${tab.text.length / 1024}K: THIS TAKES A WHILE", look.accent, 14f)
+        note.gravity = Gravity.CENTER
+        body.addView(note, LayoutParams(-1, -1))
+        requestFocus()
+        showTabs()
+        showStatus()
+        main.postDelayed({
+            if (!showing || ws().current !== tab || tab.id in fields) return@postDelayed
+            fields[tab.id] = newField(tab, dialect)
+            show()
+        }, 100)
+    }
+
     private fun newField(tab: Tab, dialect: Dialect): CodeField {
         val f = CodeField(
             activity, look, tab.text, dialect,
@@ -294,9 +313,13 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
             onEdit = { edited(tab) },
             onCursor = { if (ws().current === tab) showStatus() },
         )
-        f.setSelection(tab.cursor.coerceIn(0, f.length()))
+        val cursor = tab.cursor
+        val x = tab.scrollX
+        val y = tab.scrollY
         f.post {
-            f.scrollTo(tab.scrollX, tab.scrollY)
+            // Only now: taking the focus before it is laid out throws the cursor to the end.
+            f.setSelection(cursor.coerceIn(0, f.length()))
+            f.scrollTo(x, y)
             showStatus() // line and column are known once it is laid out
         }
         return f
@@ -404,7 +427,7 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
         }
         status.setTextColor(look.textDim.color)
         val f = fields[tab.id]
-        status.text = if (f == null) "PICK A LANGUAGE" else {
+        status.text = if (f == null) { if (tab.dialect == null) "PICK A LANGUAGE" else "OPENING..." } else {
             val at = f.selectionStart.coerceAtLeast(0)
             val line = f.layout?.getLineForOffset(at) ?: 0
             val column = at - (f.layout?.getLineStart(line) ?: 0)
@@ -551,9 +574,7 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
         val fs = hub.fs(path)
         val info = fs.info(path) ?: throw IOException("NO SUCH FILE")
         if (info.isDir) throw IOException("THAT IS A FOLDER")
-        if (info.size > LIMIT) throw IOException("TOO BIG TO EDIT HERE (OVER ${LIMIT / 1024}K): USE FILES")
         val bytes = fs.read(path).use { it.readBytes() }
-        if (bytes.size > LIMIT) throw IOException("TOO BIG TO EDIT HERE (OVER ${LIMIT / 1024}K): USE FILES")
         if (TextFile.binary(bytes)) throw IOException("NOT A TEXT FILE (A TOKENISED PROGRAM CANNOT BE EDITED)")
         return TextFile.of(bytes, encoding ?: Encoding.guess(bytes))
     }
@@ -568,7 +589,13 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
         }
         say("READING ${Paths.name(path)}...")
         hub.worker.execute {
-            val result = runCatching { readText(path) }
+            val result = runCatching {
+                try {
+                    readText(path)
+                } catch (_: OutOfMemoryError) {
+                    throw IOException("NOT ENOUGH MEMORY FOR A FILE THIS SIZE")
+                }
+            }
             main.post {
                 val file = result.getOrNull()
                 if (file == null) {
@@ -789,7 +816,7 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
     private companion object {
         const val TAG = "CodeEditor"
 
-        /** A text field slows to a crawl on more. */
-        const val LIMIT = 128 * 1024
+        /** From this length the wait to lay a text out is worth announcing. */
+        const val SLOW = 150_000
     }
 }

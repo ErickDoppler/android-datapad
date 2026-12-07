@@ -21,6 +21,7 @@ import android.view.inputmethod.EditorInfo
 import com.example.datapad.desk.Theme
 import com.example.datapad.ui.Field
 import com.example.datapad.ui.Look
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 /**
@@ -41,9 +42,10 @@ class CodeField(
 
     var dialect = dialect
         set(value) {
+            if (value == field) return
             field = value
             gutterFor(lineCountSeen)
-            recolour(scan = true)
+            scan()
         }
 
     private class Ink(color: Int) : ForegroundColorSpan(color)
@@ -64,8 +66,10 @@ class CodeField(
     // Nullable on purpose: see onSelectionChanged.
     private var cursorListener: (() -> Unit)? = null
 
+    private var edits = 0 // a scan begun before the latest edit is thrown away
+
     private val rescan = Runnable {
-        recolour(scan = true)
+        scan()
         onEdit()
     }
 
@@ -110,12 +114,13 @@ class CodeField(
                     quiet = false
                 }
                 unmark()
+                edits++
                 removeCallbacks(rescan)
                 // A long program is not read again on every key.
-                postDelayed(rescan, if (s.length > 40_000) 400L else 90L)
+                postDelayed(rescan, if (s.length > BIG) 400L else 90L)
             }
         })
-        recolour(scan = true)
+        scan()
     }
 
     /** Colours that read on the desktop's background, light or dark. */
@@ -160,10 +165,30 @@ class CodeField(
         setPadding(gutter + pad, pad / 2, pad, pad / 2)
     }
 
-    /** Colours the lines in sight and some beyond; the rest wait until scrolled to. */
-    private fun recolour(scan: Boolean) {
+    /** Reads the text for what is to be coloured; a long one is coloured when the reading is done. */
+    private fun scan() {
         val s = text ?: return
-        if (scan) spans = Highlighter.scan(s, dialect)
+        val d = dialect
+        if (s.length <= BIG) {
+            spans = Highlighter.scan(s, d)
+            recolour()
+            return
+        }
+        val copy = s.toString()
+        val at = ++edits
+        scanner.execute {
+            val found = Highlighter.scan(copy, d)
+            post {
+                if (at != edits) return@post
+                spans = found
+                recolour()
+            }
+        }
+    }
+
+    /** Colours the lines in sight and some beyond; the rest wait until scrolled to. */
+    private fun recolour() {
+        val s = text ?: return
         for (ink in inks) s.removeSpan(ink)
         inks.clear()
         val l = layout
@@ -201,12 +226,30 @@ class CodeField(
         val l = layout ?: return
         val top = l.getLineStart(l.getLineForVertical(vert))
         val bottom = l.getLineEnd(l.getLineForVertical(vert + height))
-        if (top < colouredFrom || bottom > colouredTo) post { recolour(scan = false) }
+        if (top < colouredFrom || bottom > colouredTo) post { recolour() }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        post { recolour(scan = false) }
+        // The keyboard came up: the cursor stays in sight.
+        if (h < oldh && isFocused) post { bringPointIntoView(selectionStart.coerceAtLeast(0)) }
+        post { recolour() }
+    }
+
+    private var measuredWidth = -1
+
+    // Left to itself, a text field that does not wrap lays the whole text out
+    // again every time it is measured: seconds for a long program, whenever the
+    // keyboard comes or goes. At the same width the old layout is still right.
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w)
+        val exact = MeasureSpec.getMode(w) == MeasureSpec.EXACTLY && MeasureSpec.getMode(h) == MeasureSpec.EXACTLY
+        if (exact && width == measuredWidth && layout != null) {
+            setMeasuredDimension(width, MeasureSpec.getSize(h))
+            return
+        }
+        super.onMeasure(w, h)
+        measuredWidth = width
     }
 
     override fun onDraw(c: Canvas) {
@@ -315,6 +358,7 @@ class CodeField(
         return if (held) true else super.onTouchEvent(e)
     }
 
+
     override fun onDetachedFromWindow() {
         removeCallbacks(hold)
         super.onDetachedFromWindow()
@@ -323,5 +367,9 @@ class CodeField(
     companion object {
         const val TAB = "    "
         const val HOLD_MS = 1000L
+
+        /** From this length a program is read for colours away from the screen's thread. */
+        private const val BIG = 40_000
+        private val scanner = Executors.newSingleThreadExecutor { Thread(it, "highlight").apply { isDaemon = true } }
     }
 }
