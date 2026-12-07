@@ -4,6 +4,7 @@ import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.BatteryTool
 import com.example.datapad.tools.ClockTool
 import com.example.datapad.tools.CompassTool
+import com.example.datapad.tools.CodeTool
 import com.example.datapad.tools.FilesTool
 import com.example.datapad.tools.ForecastTool
 import com.example.datapad.tools.LevelTool
@@ -148,6 +149,11 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap opens the browser
         ) { FilesTool(it) },
+        ToolType(
+            "code", "CODE EDITOR", PowerClass.SLEEPY,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap opens the editor
+        ) { CodeTool(it) },
     )
 
     fun byId(id: String?): ToolType? = types.firstOrNull { it.id == id }

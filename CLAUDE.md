@@ -239,6 +239,14 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   `Encodings.kt` are generated from the JDK's and tested against them.
 - **Saved share passwords** are Keystore AES-GCM in their own `netauth` prefs
   (`files/NetAuth`); ZZZ shuts the file hub down, then erases them.
+- **The code editor writes a user's file only on SAVE** (`code/CodeEditor`).
+  Tabs are kept as copies in `filesDir/ide` (`WorkspaceStore`, frozen by ZZZ);
+  a tab is dirty when its text differs from what its file held, and SAVE
+  re-reads the file first to catch outside changes. It never runs code. Its
+  `CodeField` colours only the lines in sight (`Highlighter` is pure, tested).
+- **Raise the on-screen keyboard only through `ui/SoftKeys`** (text fields are
+  `ui/Field`): it stays away while a real keyboard is attached. A box the
+  keyboard can cover must scroll.
 
 ## Layout
 
@@ -283,5 +291,7 @@ security/         SecurityConfig, SecretHash, ZzzTrigger, Wiper, FolderWipe (wal
 files/            FileBrowser (+ BrowserView, Dialogs, Viewers), FileHub; Paths, FileSys, FileOps (pure, tested),
                   SmbFs, NetAuth; TextScreen + PageView (view / edit / HEX / find) over Doc + Rows,
                   Search, Wildcard, Encodings, TextFile (pure, tested)
+code/             CodeEditor (+ CodeField, FilePicker); Dialect, Highlighter, Words, Typing,
+                  Workspace + WorkspaceStore (pure, tested)
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

@@ -13,6 +13,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -20,8 +21,11 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import com.example.datapad.ui.Field
 import com.example.datapad.ui.Look
+import com.example.datapad.ui.SoftKeys
 
 /**
  * The browser's windows-on-top: questions, text fields, the editor and the
@@ -68,7 +72,7 @@ class Dialogs(context: Context, private val look: Look, private val onActivity: 
     }
 
     fun field(value: String, hint: String, password: Boolean = false, onDone: (() -> Unit)? = null): EditText =
-        EditText(context).apply {
+        Field(context).apply {
             setText(value)
             this.hint = hint
             setTextColor(look.accent)
@@ -82,8 +86,12 @@ class Dialogs(context: Context, private val look: Look, private val onActivity: 
                 if (password) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             // The full-screen "extract" keyboard of landscape would hide the dialog.
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_DONE && onDone != null) { onDone(); true } else false
+            // DONE from the on-screen keyboard, Enter from a real one (which would otherwise move on to a button).
+            setOnEditorActionListener { _, action, event ->
+                val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER || event?.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+                if (onDone == null || !(action == EditorInfo.IME_ACTION_DONE || enter)) return@setOnEditorActionListener false
+                if (event == null || (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)) onDone()
+                true
             }
             watch(this) {}
         }
@@ -101,7 +109,7 @@ class Dialogs(context: Context, private val look: Look, private val onActivity: 
         field.post {
             field.requestFocus()
             field.setSelection(field.text.length)
-            context.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+            SoftKeys.show(field)
         }
     }
 
@@ -109,7 +117,7 @@ class Dialogs(context: Context, private val look: Look, private val onActivity: 
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
     }
 
-    /** Shows [view] over everything; [full] makes it fill the browser, else it is a box near the top. */
+    /** Shows [view] over everything; [full] makes it fill the panel, else it is a box near the top. */
     fun push(view: View, full: Boolean = false, onBack: (() -> Unit)? = null, onGone: () -> Unit = {}) {
         val scrim = FrameLayout(context).apply {
             setBackgroundColor(0xB0000000.toInt())
@@ -122,7 +130,8 @@ class Dialogs(context: Context, private val look: Look, private val onActivity: 
         } else {
             LayoutParams(minOf(w * 8 / 10, dp(560f)), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = h / 40 }
         }
-        scrim.addView(view, params)
+        // A box scrolls when the keyboard leaves it less room than it needs.
+        scrim.addView(if (full) view else ScrollView(context).apply { addView(view) }, params)
         addView(scrim, LayoutParams(-1, -1))
         layers += Layer(scrim, onBack ?: { pop() }, onGone)
     }
@@ -156,6 +165,27 @@ class Dialogs(context: Context, private val look: Look, private val onActivity: 
         head.addView(row(button(ok) { onOk() }, button("CANCEL") { pop() }))
         box.addView(head)
         return box
+    }
+
+    /**
+     * A box of things to pick from. CANCEL sits beside the title, and
+     * [pushChoices] lets a tap outside leave as well: the datapad hides
+     * Android's Back button.
+     */
+    fun choices(title: String): LinearLayout {
+        val box = box("")
+        box.removeAllViews()
+        val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label(title, size = 16f), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(button("CANCEL") { pop() })
+        box.addView(head)
+        return box
+    }
+
+    fun pushChoices(box: LinearLayout) {
+        box.isClickable = true // a tap between the buttons stays inside
+        push(box)
+        layers.last().view.setOnClickListener { pop() }
     }
 
     fun box(title: String, danger: Boolean = false): LinearLayout = LinearLayout(context).apply {

@@ -434,7 +434,7 @@ class TextScreen(
 
     private fun chooseEncoding() {
         if (task != null) return
-        val box = dialogs.box("ENCODING")
+        val box = dialogs.choices("ENCODING")
         var row: LinearLayout? = null
         for ((i, e) in Encoding.entries.withIndex()) {
             if (i % 4 == 0) {
@@ -443,7 +443,7 @@ class TextScreen(
             }
             row!!.addView(dialogs.button(e.label) { dialogs.pop(); switchEncoding(e) }, LayoutParams(0, -2, 1f))
         }
-        dialogs.push(box)
+        dialogs.pushChoices(box)
     }
 
     private fun type(digit: Int) {

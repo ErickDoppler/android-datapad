@@ -36,6 +36,7 @@ import com.example.datapad.tool.ToolStyle
 import com.example.datapad.tool.TouchKind
 import com.example.datapad.ui.ContextMenu
 import com.example.datapad.ui.Look
+import com.example.datapad.ui.SoftKeys
 import com.example.datapad.ui.Panel
 import com.example.datapad.ui.SettingsPanel
 import com.example.datapad.ui.SplashScreen
@@ -931,7 +932,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 imm?.restartInput(this)
             }
             requestFocus()
-            imm?.showSoftInput(this, 0)
+            SoftKeys.show(this)
         } else if (keyArea == areaId) {
             dropKeyboard()
         }
@@ -1070,6 +1071,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private var panelDownY = 0f
     private var panelDown = false
     private var panelDrag = false
+    private var panelScrolling = false
+    private var panelScroll = 0f
+    private var panelScrollFrom = 0f
     private val panelSolid = Paint(look.panel).apply { alpha = 255 } // nothing shows through a form
 
     /** Opens [areaId]'s tool panel. */
@@ -1100,9 +1104,16 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         val bar = look.text.fontSpacing * 1.8f
         panelClose.set(panelBox.right - bar, panelBox.top, panelBox.right, panelBox.top + bar)
         panelInner.set(panelBox.left, panelBox.top + bar, panelBox.right, panelBox.bottom)
+        panelScroll = 0f
         mode = Mode.PANEL
         invalidate()
     }
+
+    /** Where the panel can be seen to: its foot, or the top of the keyboard. */
+    private fun panelFoot() = minOf(panelInner.bottom, runtime.keyboardTop).coerceAtLeast(panelInner.top)
+
+    /** Scrolled no further than brings the foot of the panel above the keyboard. */
+    private fun panelScrolled(to: Float) = to.coerceIn(0f, panelInner.bottom - panelFoot())
 
     private fun touchPanel(e: MotionEvent) {
         val tool = panel ?: return leaveMode()
@@ -1116,26 +1127,35 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 panelDownX = e.x
                 panelDownY = e.y
                 panelDown = true
+                panelScrolling = false
+                panelScroll = panelScrolled(panelScroll)
+                panelScrollFrom = panelScroll
                 panelDrag = false
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!panelDown) return
-                if (panelDrag) {
-                    tool.onTouch(TouchKind.DRAG, e.x, e.y)
+                if (panelScrolling) {
+                    panelScroll = panelScrolled(panelScrollFrom + panelDownY - e.y)
+                } else if (panelDrag) {
+                    tool.onTouch(TouchKind.DRAG, e.x, e.y + panelScroll)
                 } else if (hypot(e.x - panelDownX, e.y - panelDownY) > look.dp(8f)) {
-                    panelDrag = tool.onTouch(TouchKind.DRAG_START, panelDownX, panelDownY)
-                    if (panelDrag) tool.onTouch(TouchKind.DRAG, e.x, e.y) else panelDown = false
+                    panelDrag = tool.onTouch(TouchKind.DRAG_START, panelDownX, panelDownY + panelScroll)
+                    when {
+                        panelDrag -> tool.onTouch(TouchKind.DRAG, e.x, e.y + panelScroll)
+                        panelFoot() < panelInner.bottom -> panelScrolling = true // the keyboard hides part of it
+                        else -> panelDown = false
+                    }
                 }
             }
             MotionEvent.ACTION_UP -> {
                 if (!panelDown) return
-                if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y)
-                else tool.onTouch(TouchKind.TAP, panelDownX, panelDownY)
+                if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y + panelScroll)
+                else if (!panelScrolling) tool.onTouch(TouchKind.TAP, panelDownX, panelDownY + panelScroll)
                 panelDown = false
                 panelDrag = false
             }
             MotionEvent.ACTION_CANCEL -> {
-                if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y)
+                if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y + panelScroll)
                 panelDown = false
                 panelDrag = false
             }
@@ -1156,7 +1176,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         canvas.drawLine(panelClose.left + inset, panelClose.top + inset, panelClose.right - inset, panelClose.bottom - inset, look.dangerX)
         canvas.drawLine(panelClose.right - inset, panelClose.top + inset, panelClose.left + inset, panelClose.bottom - inset, look.dangerX)
         canvas.save()
-        canvas.clipRect(panelInner)
+        panelScroll = panelScrolled(panelScroll)
+        canvas.clipRect(panelInner.left, panelInner.top, panelInner.right, panelFoot())
+        canvas.translate(0f, -panelScroll)
         try {
             p.draw(canvas, panelInner, styleFor(1f))
         } catch (e: Exception) {

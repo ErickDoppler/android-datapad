@@ -39,6 +39,7 @@ object AppWipe {
         Thread({
             // A running copy must stop writing before anything is erased.
             app.files.shutdown()
+            app.code.freeze()
             // The chosen folder first, while the settings that name it are still
             // there: cut short, ZZZ can simply be run again.
             if (folder.isNotEmpty()) {

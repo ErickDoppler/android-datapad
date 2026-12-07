@@ -160,11 +160,11 @@ browser and the desktop colours.
     choose **ALLOW ACCESS TO ALL FILES** under the top of a pane.
 
     Double tap opens: pictures, video and sound are shown or played (sound
-    goes to a **MEDIA PLAYER** area if there is one), `.bas` files open ready
-    to edit, and everything else in the viewer. There is no BASIC editor yet:
-    BASIC files use the text one.
+    goes to a **MEDIA PLAYER** area if there is one), `.bas`, `.ino`, `.pde`
+    and `.java` files open in the **CODE EDITOR**, and everything else in the
+    viewer.
 
-    **VIEW** and **EDIT** work inside the panel, with **SAVE, HEX / TEXT,
+    **VIEW** and **EDIT** also work inside the panel, with **SAVE, HEX / TEXT,
     EDIT / VIEW, FIND, encoding** and **EXIT** along the bottom. Files are not
     loaded whole, so a 120 MB log opens like a short note; drag the bar at the
     side to jump through it. Editing a large text works on one part (64 KB) at
@@ -180,6 +180,22 @@ browser and the desktop colours.
     says how many first, up to 300,000 at a time); at the end of the file it
     offers to start from the top. In HEX, **HEX BYTES** searches for
     `0D 0A ??`.
+  - **CODE EDITOR** (shown as **CODE**) — tap the icon for a small editor with
+    syntax colouring for **C64 BASIC, MS BASIC, TB BASIC** (Turbo Basic), **ZX
+    BASIC, ARDUINO C** and **MICRO JAVA**. It only edits: nothing is run,
+    compiled or uploaded. Tabs along the top hold several files; **+** opens a
+    new space and asks which language. Along the bottom: **SAVE, UNDO, REDO,
+    FIND, TAB**, the dialect and **EXIT**. **Hold the text or a tab for one
+    second** for the menu: NEW, OPEN, SAVE, SAVE AS, CLOSE, CLEAR, DIALECT,
+    FIND, SELECT ALL, COPY, CUT, PASTE. Leaving keeps every tab as you left
+    it, unsaved changes included, but **a file is only overwritten by SAVE**
+    (tabs with changes are marked `*`), and it asks first if something else
+    changed the file meanwhile. BASIC numbers the next line for you while you
+    write at the end; C and Java keep the indent. Files are plain text up to
+    128 KB: tokenised programs (`.prg`, `.tap`, GW-BASIC's binary save) cannot
+    be opened here.
+- With a real keyboard attached (USB or Bluetooth) the on-screen one stays
+  away. When it is up, dialogs and tool settings it covers can be scrolled.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.

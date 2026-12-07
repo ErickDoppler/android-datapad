@@ -13,10 +13,7 @@ class TextFile private constructor(
     val bom: Boolean,
 ) {
     /** @throws CannotEncode for characters [encoding] does not have. */
-    fun encode(edited: String): ByteArray {
-        val body = if (crlf) edited.replace("\n", "\r\n") else edited
-        return encoding.encode(if (bom) BOM + body else body)
-    }
+    fun encode(edited: String): ByteArray = encode(edited, encoding, crlf, bom)
 
     /** Where in [text] the byte at [offset] of the original [bytes] is. */
     fun charAt(bytes: ByteArray, offset: Int): Int {
@@ -27,6 +24,12 @@ class TextFile private constructor(
 
     companion object {
         private const val BOM = "﻿"
+
+        /** [text] with plain "\n" ends, written the way a file was. @throws CannotEncode */
+        fun encode(text: String, encoding: Encoding, crlf: Boolean, bom: Boolean): ByteArray {
+            val body = if (crlf) text.replace("\n", "\r\n") else text
+            return encoding.encode(if (bom) BOM + body else body)
+        }
 
         /** Zero bytes mean it is not text. */
         fun binary(sample: ByteArray): Boolean = sample.any { it == 0.toByte() }

@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import com.example.datapad.bus.Bus
+import com.example.datapad.code.WorkspaceStore
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.DesktopStore
 import com.example.datapad.files.FileHub
@@ -27,6 +28,7 @@ class DatapadApp : Application() {
     val runtime by lazy { Runtime(this, desktop, bus, sensors) }
     val security by lazy { SecurityStore(this) }
     val files by lazy { FileHub(this) }
+    val code by lazy { WorkspaceStore(java.io.File(filesDir, "ide")) }
 
     /**
      * Whether the desktop is behind the lock screen. Process-wide, so a new

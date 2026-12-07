@@ -10,11 +10,11 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
-import android.widget.CheckBox
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.datapad.DatapadApp
+import com.example.datapad.code.Dialect
 import com.example.datapad.media.Track
 import com.example.datapad.tools.PlayerTool
 import com.example.datapad.ui.Look
@@ -44,6 +44,9 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
 
     /** Told when the user does something, so the screensaver waits. */
     var onActivity: () -> Unit = {}
+
+    /** Opens a source file in the code editor; the second argument is run if the editor will not have it. */
+    var onEdit: (String, () -> Unit) -> Unit = { _, refused -> refused() }
 
     /** Told of a long hold, for the ZZZ trigger. */
     var onLongHold: (Long) -> Unit = {}
@@ -102,6 +105,11 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
     }
 
     fun releaseKeyboard() = dialogs.hideKeyboard()
+
+    /** The code editor above has gone. */
+    fun takeFocus() {
+        if (showing && !dialogs.open) view.requestFocus()
+    }
 
     /** Back from Android's settings, or from elsewhere: the folders may have changed. */
     fun refresh() {
@@ -178,39 +186,7 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
         view.invalidate()
     }
 
-    private fun signIn(e: AuthNeeded, retry: () -> Unit) {
-        val saved = hub.auth.get(e.host)
-        lateinit var connect: () -> Unit
-        val box = dialogs.form("SIGN IN: ${e.host}", "CONNECT") { connect() }
-        dialogs.add(box, dialogs.label(e.message ?: "", look.textDim.color), 6f)
-        val user = dialogs.field(
-            saved?.let { if (it.domain.isEmpty()) it.user else "${it.domain}\\${it.user}" } ?: "", "user, or DOMAIN\\user",
-        )
-        val password = dialogs.field("", "password", password = true) { connect() }
-        val remember = CheckBox(activity).apply {
-            text = "REMEMBER (ZZZ ERASES IT)"
-            isChecked = true
-            setTextColor(look.accent)
-            typeface = android.graphics.Typeface.MONOSPACE
-        }
-        connect = {
-            val typed = user.text.toString().trim()
-            if (typed.isNotEmpty()) {
-                val domain = typed.substringBefore('\\', "")
-                hub.auth.put(e.host, Login(typed.substringAfter('\\'), password.text.toString(), domain), remember.isChecked)
-                dialogs.pop()
-                hub.worker.execute {
-                    hub.smb.disconnect(e.host)
-                    main.post(retry)
-                }
-            }
-        }
-        dialogs.add(box, user)
-        dialogs.add(box, password)
-        dialogs.add(box, remember)
-        dialogs.push(box)
-        dialogs.focus(user)
-    }
+    private fun signIn(e: AuthNeeded, retry: () -> Unit) = signIn(activity, look, dialogs, hub, e, retry)
 
     // ------------------------------------------------------------- BrowserView
 
@@ -517,12 +493,13 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
         if (hub.job == null) cacheDir.deleteRecursively()
     }
 
-    /** A double tap: media is played, anything else opens in the viewer, BASIC ready to edit. */
+    /** A double tap: media is played, source code opens in the code editor, anything else in the viewer. */
     private fun openFile(p: Pane, item: FileItem) {
         val path = Paths.child(p.path, item.name)
         val kind = FileKind.of(item.name)
         if (kind != FileKind.AUDIO && kind != FileKind.VIDEO && kind != FileKind.IMAGE) {
-            return openDoc(p, item, edit = kind == FileKind.BASIC)
+            val view = { openDoc(p, item, edit = kind == FileKind.BASIC) }
+            return if (Dialect.wants(item.name)) onEdit(path, view) else view()
         }
         if (kind == FileKind.AUDIO && !Paths.isNet(path) && toPlayerArea(p, item)) return
         if (!Paths.isNet(path)) return viewers.show(kind, path)
