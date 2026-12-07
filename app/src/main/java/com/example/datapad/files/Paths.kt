@@ -66,6 +66,12 @@ object Paths {
         return if (cut <= 0) "/" else p.substring(0, cut)
     }
 
+    /**
+     * Where ".." leads. [tops] are the tops of the device's drives: above them
+     * are only system folders nobody can read, so it goes to [PLACES].
+     */
+    fun up(p: String, tops: Collection<String>): String = if (p in tops) PLACES else parent(p)
+
     fun name(p: String): String = p.substringAfterLast(sep(p))
 
     /** The last two levels, for a pane's header. */

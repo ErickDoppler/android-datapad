@@ -263,13 +263,15 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
             }
             item.name == Pane.UP -> {
                 val leaving = Paths.name(pane.path)
-                val up = Paths.parent(pane.path)
+                val up = hub.up(pane.path)
                 load(pane, up, keep = if (up == Paths.PLACES) null else leaving)
             }
             item.isDir -> load(pane, Paths.child(pane.path, item.name))
             else -> openFile(pane, item)
         }
     }
+
+    override fun up(path: String) = hub.up(path)
 
     override fun editPath(pane: Pane) {
         lateinit var go: () -> Unit

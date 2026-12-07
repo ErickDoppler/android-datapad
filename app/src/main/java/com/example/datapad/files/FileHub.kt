@@ -93,8 +93,8 @@ class FileHub(context: Context) {
 
     // ---------------------------------------------------------------- places
 
-    /** The drives of this device, then the shares visited: label to address. */
-    fun places(): List<Pair<String, String>> {
+    /** The tops of this device's drives: label to path. */
+    private fun drives(): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         @Suppress("DEPRECATION")
         out += "INTERNAL STORAGE" to Environment.getExternalStorageDirectory().path
@@ -103,6 +103,15 @@ class FileHub(context: Context) {
             val root = dir.path.substringBefore("/Android/")
             out += "CARD ${File(root).name}" to root
         }
+        return out
+    }
+
+    /** Where ".." leads from [path]. */
+    fun up(path: String): String = Paths.up(path, drives().map { it.second })
+
+    /** The drives of this device, then the shares visited: label to address. */
+    fun places(): List<Pair<String, String>> {
+        val out = ArrayList(drives())
         app.getExternalFilesDir(null)?.let { out += "DATAPAD FILES" to it.path }
         for (share in shares()) out += share to share
         return out

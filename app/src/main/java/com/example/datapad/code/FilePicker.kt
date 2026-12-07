@@ -72,7 +72,7 @@ class FilePicker(
                 val result = runCatching { sortItems(hub.fs(asked).list(asked), SortKey.NAME, false) }
                 main.post {
                     if (mine != generation) return@post
-                    rows.addView(row("[..]", look.accent) { list(Paths.parent(asked)) })
+                    rows.addView(row("[..]", look.accent) { list(hub.up(asked)) })
                     val items: List<FileItem> = result.getOrDefault(emptyList())
                     for (item in items.take(MOST)) {
                         val path = Paths.child(asked, item.name)

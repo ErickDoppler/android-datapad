@@ -27,6 +27,10 @@ class PathsTest {
         assertEquals("/a", Paths.parent("/a/b"))
         assertEquals("/", Paths.parent("/a"))
         assertEquals(Paths.PLACES, Paths.parent("/"))
+        // Above the top of a drive are the places, not the system's folders.
+        val tops = listOf("/storage/emulated/0", "/storage/AB12-CD34")
+        assertEquals(Paths.PLACES, Paths.up("/storage/AB12-CD34", tops))
+        assertEquals("/storage/AB12-CD34", Paths.up("/storage/AB12-CD34/DOCS", tops))
         assertEquals(Triple("s", "d", "a\\b"), Paths.netParts("\\\\s\\d\\a\\b"))
     }
 
