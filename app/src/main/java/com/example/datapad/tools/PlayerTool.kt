@@ -1,0 +1,432 @@
+package com.example.datapad.tools
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import com.example.datapad.media.Deck
+import com.example.datapad.media.MediaLibrary
+import com.example.datapad.media.PlayQueue
+import com.example.datapad.media.Repeat
+import com.example.datapad.media.Track
+import com.example.datapad.media.mediaTime
+import com.example.datapad.tool.Run
+import com.example.datapad.tool.Tool
+import com.example.datapad.tool.ToolContext
+import com.example.datapad.tool.ToolState
+import com.example.datapad.tool.ToolStyle
+import com.example.datapad.tool.TouchKind
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * The media player: one track at a time from its queue, with previous, play /
+ * pause, next and a bar to seek on. A PLAYLIST area fills the queue; with no
+ * playlist, PLAY takes everything the library has.
+ *
+ * Music goes on with the screen off or the desktop closed. STOP pauses and
+ * keeps the place, HALT also lets the file and the audio go.
+ *
+ * Commands: play { tracks, index } or { path }, pause, resume, toggle, next,
+ * prev. Publishes: role, track (its URI), title, playing, position, duration.
+ */
+class PlayerTool(ctx: ToolContext) : Tool(ctx) {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val queue = PlayQueue()
+    private val deck = Deck(ctx.app, ::onReady, ::onEnded, ::onFailed, ::onInterrupted)
+
+    /** What the user asked for; the area's state decides whether it happens now. */
+    private var wantPlaying = false
+    private var resumeAtMs = 0L
+    private var failures = 0
+    private var note: String? = null
+    private var closed = false
+
+    private val bar = RectF()
+    private val prevBox = RectF()
+    private val playBox = RectF()
+    private val nextBox = RectF()
+    private var dragging = false
+    private var dragMs = 0L
+    private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shape = Path()
+
+    private val saver = Runnable { saveNow() }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            publish()
+            ctx.redraw(0)
+            if (deck.playing) main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    init {
+        val o = parse(ctx.config)
+        queue.repeat = Repeat.of(o.optString("repeat"))
+        queue.shuffle = o.optBoolean("shuffle")
+        val last = o.optString("track")
+        if (last.isNotEmpty()) {
+            // Come back to the last track, paused, where it was.
+            val at = o.optLong("at")
+            MediaLibrary.scan(ctx.app) { list ->
+                val i = list.indexOfFirst { it.uri == last }
+                if (!closed && i >= 0 && queue.current == null) {
+                    queue.set(list, i)
+                    resumeAtMs = at
+                    publish()
+                    ctx.redraw(0)
+                }
+            }
+        }
+        ctx.publish("role", ROLE)
+        ctx.publish("playing", false)
+    }
+
+    private fun parse(json: String) = try { JSONObject(json) } catch (_: Exception) { JSONObject() }
+
+    // --------------------------------------------------------------- playback
+
+    override fun onState(old: ToolState, new: ToolState) {
+        when (new.run) {
+            Run.RUNNING -> apply()
+            Run.STOPPED -> { deck.run(false); saveSoon() }
+            Run.HALTED -> {
+                if (deck.loaded) resumeAtMs = deck.positionMs
+                deck.close()
+                saveSoon()
+            }
+        }
+        watch()
+    }
+
+    /** Brings the deck in line with the wish and the area's state. */
+    private fun apply() {
+        if (state.run != Run.RUNNING) return
+        val t = queue.current ?: return
+        if (wantPlaying && !deck.loaded) deck.open(t.uri, resumeAtMs)
+        deck.run(wantPlaying)
+        watch()
+    }
+
+    private fun watch() {
+        main.removeCallbacks(tick)
+        main.post(tick)
+    }
+
+    private fun load(t: Track?) {
+        if (t == null) return
+        deck.close()
+        resumeAtMs = 0
+        note = null
+        if (state.run == Run.RUNNING) {
+            deck.open(t.uri, 0)
+            deck.run(wantPlaying)
+        }
+        saveSoon()
+        watch()
+    }
+
+    private fun onReady() {
+        failures = 0
+        watch()
+    }
+
+    private fun onEnded() {
+        val t = queue.next(auto = true)
+        if (t == null) {
+            wantPlaying = false
+            deck.run(false)
+            deck.seek(0)
+            resumeAtMs = 0
+            watch()
+        } else {
+            load(t)
+        }
+    }
+
+    private fun onFailed() {
+        // Skip a file that will not play, but not round and round when none will.
+        failures++
+        val bad = queue.current?.title ?: "?"
+        if (failures >= queue.tracks.size) {
+            wantPlaying = false
+            note = "CANNOT PLAY $bad"
+        } else {
+            load(queue.next(auto = false))
+            note = "SKIPPED $bad"
+        }
+        watch()
+    }
+
+    private fun onInterrupted() {
+        wantPlaying = false
+        deck.run(false)
+        saveSoon()
+        watch()
+    }
+
+    private fun play() {
+        note = null
+        failures = 0
+        if (queue.current == null) {
+            MediaLibrary.scan(ctx.app) { list ->
+                if (closed) return@scan
+                if (list.isEmpty()) {
+                    note = "NO MUSIC FOUND"
+                } else {
+                    queue.set(list)
+                    wantPlaying = true
+                    load(queue.current)
+                }
+                ctx.redraw(0)
+            }
+            return
+        }
+        wantPlaying = true
+        apply()
+        ctx.redraw(0)
+    }
+
+    private fun pause() {
+        wantPlaying = false
+        deck.run(false)
+        saveSoon()
+        watch()
+    }
+
+    private fun toggle() = if (wantPlaying) pause() else play()
+
+    private fun skip(forward: Boolean) {
+        failures = 0
+        // PREVIOUS a few seconds in goes back to the start of this track first.
+        if (!forward && position() > RESTART_MS) seekTo(0)
+        else load(if (forward) queue.next(auto = false) else queue.previous())
+    }
+
+    override fun onCommand(name: String, args: Map<String, Any?>) {
+        when (name) {
+            "play" -> {
+                val list = (args["tracks"] as? List<*>)?.filterIsInstance<Track>()
+                val path = args["path"] as? String
+                when {
+                    !list.isNullOrEmpty() -> queue.set(list, (args["index"] as? Number)?.toInt() ?: 0)
+                    path != null -> File(path).let { queue.set(listOf(Track(Uri.fromFile(it).toString(), it.nameWithoutExtension))) }
+                    else -> { play(); return }
+                }
+                failures = 0
+                wantPlaying = true
+                load(queue.current)
+            }
+            "pause" -> pause()
+            "resume" -> play()
+            "toggle" -> toggle()
+            "next" -> skip(true)
+            "prev" -> skip(false)
+        }
+    }
+
+    // ------------------------------------------------------------------ state
+
+    private fun publish() {
+        val t = queue.current
+        ctx.publish("track", t?.uri ?: "")
+        ctx.publish("title", t?.title ?: "")
+        ctx.publish("playing", deck.playing)
+        ctx.publish("position", (position() / 1000).toInt())
+        ctx.publish("duration", (length() / 1000).toInt())
+    }
+
+    private fun length() = deck.durationMs.takeIf { it > 0 } ?: queue.current?.durationMs ?: 0L
+
+    private fun position() = if (deck.loaded) deck.positionMs else resumeAtMs
+
+    // Saved a moment later and cancelled on destroy: a tool being removed must
+    // not write its settings over whatever takes its area.
+    private fun saveSoon() {
+        main.removeCallbacks(saver)
+        main.post(saver)
+    }
+
+    private fun saveNow() {
+        val old = parse(ctx.config)
+        val o = JSONObject().put("repeat", queue.repeat.id).put("shuffle", queue.shuffle)
+        val t = queue.current
+        if (t != null) o.put("track", t.uri).put("at", position())
+        // The last track is still being looked up: keep what was saved.
+        else if (old.has("track")) o.put("track", old.optString("track")).put("at", old.optLong("at"))
+        ctx.saveConfig(o.toString())
+    }
+
+    // ------------------------------------------------------------------- menu
+
+    override fun menuItems(): List<Pair<String, String>> = buildList {
+        add("toggle" to if (wantPlaying) "PAUSE" else "PLAY")
+        add("repeat" to "REPEAT: " + queue.repeat.name)
+        add("shuffle" to "SHUFFLE: " + if (queue.shuffle) "ON" else "OFF")
+        if (!MediaLibrary.permitted(ctx.app)) add("allow" to "ALLOW MUSIC LIBRARY")
+    }
+
+    override fun onMenu(id: String): Boolean {
+        when (id) {
+            "toggle" -> toggle()
+            "repeat" -> {
+                queue.repeat = Repeat.values()[(queue.repeat.ordinal + 1) % Repeat.values().size]
+                saveSoon()
+                ctx.redraw(0)
+                return true
+            }
+            "shuffle" -> {
+                queue.shuffle = !queue.shuffle
+                saveSoon()
+                ctx.redraw(0)
+                return true
+            }
+            "allow" -> ctx.askPermissions(MediaLibrary.permission)
+        }
+        return false
+    }
+
+    // ------------------------------------------------------------------ touch
+
+    override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
+        when (kind) {
+            TouchKind.TAP -> when {
+                playBox.contains(x, y) -> toggle()
+                prevBox.contains(x, y) -> skip(false)
+                nextBox.contains(x, y) -> skip(true)
+                onBar(x, y) -> seekTo(barMs(x))
+            }
+            TouchKind.DRAG_START -> {
+                if (!onBar(x, y)) return false
+                dragging = true
+                dragMs = barMs(x)
+            }
+            TouchKind.DRAG -> if (dragging) { dragMs = barMs(x); ctx.redraw() }
+            TouchKind.DRAG_END -> if (dragging) { dragging = false; seekTo(dragMs) }
+        }
+        return true
+    }
+
+    /** The bar is thin: a finger anywhere near its height counts. */
+    private fun onBar(x: Float, y: Float) =
+        length() > 0 && x >= bar.left - bar.height() && x <= bar.right + bar.height() &&
+            y >= bar.top - bar.height() * 1.5f && y <= bar.bottom + bar.height() * 1.5f
+
+    private fun barMs(x: Float) = (((x - bar.left) / bar.width()).coerceIn(0f, 1f) * length()).toLong()
+
+    private fun seekTo(ms: Long) {
+        resumeAtMs = ms
+        deck.seek(ms)
+        saveSoon()
+        publish()
+        ctx.redraw(0)
+    }
+
+    // ------------------------------------------------------------------- draw
+
+    override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
+        val pad = s.text.textSize * 0.5f
+        val room = r.width() - pad * 2
+        val t = queue.current
+        var y = r.top + pad - s.dim.ascent()
+        var head = "PLAYER"
+        if (t != null) head += "  ${queue.index + 1}/${queue.tracks.size}"
+        head += "  REPEAT ${queue.repeat.name}" + if (queue.shuffle) "  SHUFFLE" else ""
+        c.drawText(fit(head, s.dim, room), r.left + pad, y, s.dim)
+        y += s.dim.descent() + pad * 0.5f
+
+        // Buttons at the bottom, times and the seek bar above them.
+        val btn = minOf(s.text.textSize * 3f, r.height() * 0.28f, (r.width() - pad * 4) / 3f)
+        val btnTop = r.bottom - pad - btn
+        val barH = s.text.textSize * 0.6f
+        val timeY = btnTop - pad - s.dim.descent()
+        val barTop = timeY + s.dim.ascent() - pad * 0.3f - barH
+        bar.set(r.left + pad, barTop, r.right - pad, barTop + barH)
+
+        // The title and what is wrong, in whatever room is left above the bar.
+        if (y + s.text.fontSpacing <= barTop) {
+            c.drawText(fit(t?.title ?: "NOTHING QUEUED", s.text, room), r.left + pad, y - s.text.ascent(), s.text)
+            y += s.text.fontSpacing
+        }
+        val sub = note ?: t?.artist?.takeIf { it.isNotEmpty() }
+            ?: if (t == null) "PRESS PLAY OR USE A PLAYLIST" else null
+        if (sub != null && y + s.dim.fontSpacing <= barTop) {
+            c.drawText(fit(sub, s.dim, room), r.left + pad, y - s.dim.ascent(), s.dim)
+        }
+
+        val total = length()
+        val at = if (dragging) dragMs else position()
+        if (bar.top > r.top) {
+            c.drawRect(bar, s.line)
+            if (total > 0) {
+                val w = bar.width() * (at.toFloat() / total).coerceIn(0f, 1f)
+                c.drawRect(bar.left, bar.top, bar.left + w, bar.bottom, s.fill)
+            }
+            c.drawText(mediaTime(at), bar.left, timeY, s.dim)
+            val len = if (total > 0) mediaTime(total) else "--:--"
+            c.drawText(len, bar.right - s.dim.measureText(len), timeY, s.dim)
+        }
+
+        val left = r.centerX() - btn * 1.5f - pad
+        prevBox.set(left, btnTop, left + btn, btnTop + btn)
+        playBox.set(prevBox.right + pad, btnTop, prevBox.right + pad + btn, btnTop + btn)
+        nextBox.set(playBox.right + pad, btnTop, playBox.right + pad + btn, btnTop + btn)
+        icon.color = s.fill.color
+        c.drawRect(prevBox, s.line)
+        c.drawRect(playBox, s.line)
+        c.drawRect(nextBox, s.line)
+        skipIcon(c, prevBox, forward = false)
+        skipIcon(c, nextBox, forward = true)
+        if (wantPlaying) {
+            val u = btn / 10f
+            val cx = playBox.centerX()
+            val cy = playBox.centerY()
+            c.drawRect(cx - u * 1.8f, cy - u * 2.2f, cx - u * 0.6f, cy + u * 2.2f, icon)
+            c.drawRect(cx + u * 0.6f, cy - u * 2.2f, cx + u * 1.8f, cy + u * 2.2f, icon)
+        } else {
+            triangle(c, playBox.centerX() + btn * 0.04f, playBox.centerY(), btn * 0.24f, forward = true)
+        }
+    }
+
+    private fun skipIcon(c: Canvas, b: RectF, forward: Boolean) {
+        val h = b.height() * 0.17f
+        val d = if (forward) 1f else -1f
+        triangle(c, b.centerX() - d * h * 0.4f, b.centerY(), h, forward)
+        val x = b.centerX() + d * h * 0.8f
+        c.drawRect(x - h * 0.18f, b.centerY() - h, x + h * 0.18f, b.centerY() + h, icon)
+    }
+
+    private fun triangle(c: Canvas, cx: Float, cy: Float, h: Float, forward: Boolean) {
+        val d = if (forward) h * 0.85f else -h * 0.85f
+        shape.rewind()
+        shape.moveTo(cx - d, cy - h)
+        shape.lineTo(cx + d, cy)
+        shape.lineTo(cx - d, cy + h)
+        shape.close()
+        c.drawPath(shape, icon)
+    }
+
+    override fun onDestroy() {
+        closed = true
+        main.removeCallbacksAndMessages(null)
+        deck.close()
+    }
+
+    companion object {
+        /** Published as "role", so playlists can find players. */
+        const val ROLE = "player"
+        private const val TICK_MS = 500L
+        private const val RESTART_MS = 3000L
+
+        /** [text] cut to [room] pixels. */
+        fun fit(text: String, p: Paint, room: Float): String {
+            val n = p.breakText(text, true, room.coerceAtLeast(0f), null)
+            return if (n >= text.length) text else text.substring(0, n)
+        }
+    }
+}

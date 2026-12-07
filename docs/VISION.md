@@ -291,8 +291,11 @@ Each step ends installable and runnable on a device with no sensors.
    conditions (place, face down, G, clap), longer key sequences, and the
    chosen ZZZ folder. Until there is a DOCS folder ZZZ wipes the app's own
    storage, and the volume trigger works only with the datapad in front.
-7. **Media** — player + playlist areas linked over the bus; built-in codecs
-   first, tracker and wide-format support as a follow-up.
+7. ✅ audio (2026-12-07, Note 3, silent test files: playlist to player, screen
+   off, seek, STOP, restart) **Media** — player + playlist areas linked over the bus; built-in codecs
+   first, tracker and wide-format support as a follow-up. Not yet: video (it
+   needs a surface under the area's shape), tracker modules, headset buttons.
+   Music takes no hold trigger by default, and one player sounds at a time.
 8. **Add coolness** — scan lines, frames, tones, colours, background images,
    Reset.
 

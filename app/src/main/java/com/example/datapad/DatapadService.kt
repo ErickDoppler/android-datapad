@@ -128,6 +128,7 @@ class DatapadService : Service() {
 
     // Main thread only: set by the microphone source when it opens and closes.
     private var micInUse = false
+    private val playing = HashSet<Any>()
 
     /**
      * Re-states the foreground types: specialUse always, microphone while the
@@ -137,7 +138,8 @@ class DatapadService : Service() {
      * opens when the user puts a spectrum on screen.
      */
     private fun foregroundTypes() = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
-        (if (micInUse) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+        (if (micInUse) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) or
+        (if (playing.isNotEmpty()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
 
     private fun restate(): Boolean {
         val types = foregroundTypes()
@@ -171,6 +173,14 @@ class DatapadService : Service() {
             val ok = s.restate()
             if (!ok && on) s.micInUse = false
             return ok
+        }
+
+        /** Adds the mediaPlayback type while any player ([who]) makes sound. Main thread. */
+        fun useMedia(who: Any, on: Boolean) {
+            val s = instance ?: return
+            val was = s.playing.isNotEmpty()
+            if (on) s.playing.add(who) else s.playing.remove(who)
+            if (was != s.playing.isNotEmpty()) s.restate()
         }
 
         fun start(context: Context) {

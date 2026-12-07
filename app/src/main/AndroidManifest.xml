@@ -19,6 +19,14 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- MEDIA PLAYER: the mediaPlayback type is added while it makes sound, and the
+         CPU stays awake for it. The music library is asked for only from a media
+         tool's menu; the datapad's own Music folder needs no permission. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
     <!-- Spectrum and waterfall. Asked for only when the user chooses ALLOW MIC. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -72,7 +80,7 @@
         <service
             android:name=".DatapadService"
             android:exported="false"
-            android:foregroundServiceType="specialUse|microphone">
+            android:foregroundServiceType="specialUse|microphone|mediaPlayback">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's datapad desktop and its background tools running until the user quits it." />

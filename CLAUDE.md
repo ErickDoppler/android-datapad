@@ -198,6 +198,15 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   runs from one step's end to the next one's start, so a 2-second press
   leaves the full 3 s for the next. Never press the volume keys on the test
   tablet to try the volume trigger: that changes the user's volume.
+- **Media goes through `media/Deck`** (one MediaPlayer, audio focus, headphones
+  pulled, wake lock, the `mediaPlayback` type while it sounds). The tool keeps
+  the user's wish (`wantPlaying`) apart from the area's state, which decides
+  whether it happens. The playlist finds players by the `role` value on the
+  bus and sends the whole queue with `play`.
+- **A tool never saves its config from `onDestroy` or straight from `onState`**:
+  the area may already hold another tool. Post it, and cancel in `onDestroy`.
+- **Test audio on the tablet with silent files**: its media volume is the
+  user's and is left alone.
 - **Zooda plays on the alarm stream** (`ToneEngine`, 48 kHz float). `ToneSynth`
   is pure and time-based, so patterns are unit-tested. Leaving RUNNING —
   double tap, **triple tap (HALT)**, the menu — stops the sound in `onState`;
@@ -235,10 +244,11 @@ tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool,
                   SystemTool, CompassTool (+ Heading, pure), LevelTool (+ Tilt, pure),
                   MicTool (base) + SpectrumTool, WaterfallTool, ZoodaTool, SensorsTool,
                   WifiTool + BluetoothTool (ScanList, RadioMath pure), NotepadTool, KeypadTool,
-                  WeatherTool, SerialTool
+                  WeatherTool, SerialTool, PlayerTool + PlaylistTool
 text/             TextBuffer (notepad), TermBuffer (serial screen): pure, tested
 weather/          WeatherSource (URLs + parsers, pure, tested), WeatherIcon
 usb/              UsbSerial: the five USB-to-TTL chip drivers
+media/            PlayQueue (pure, tested), MediaLibrary (own Music folder + MediaStore), Deck
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 saver/            SaverConfig (pure, tested), SaverView (the layer over the desktop, clock),

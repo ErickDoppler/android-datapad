@@ -6,6 +6,8 @@ import com.example.datapad.tools.ClockTool
 import com.example.datapad.tools.CompassTool
 import com.example.datapad.tools.ForecastTool
 import com.example.datapad.tools.LevelTool
+import com.example.datapad.tools.PlayerTool
+import com.example.datapad.tools.PlaylistTool
 import com.example.datapad.tools.MagnetTool
 import com.example.datapad.tools.SystemTool
 import com.example.datapad.tools.GForceTool
@@ -129,6 +131,17 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
             desktopTaps = false,
         ) { SerialTool(it) },
+        ToolType(
+            "player", "MEDIA PLAYER", PowerClass.REALTIME,
+            // Music goes on with the screen off or the device face down.
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // the transport buttons
+        ) { PlayerTool(it) },
+        ToolType(
+            "playlist", "PLAYLIST", PowerClass.SLEEPY,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap picks a track
+        ) { PlaylistTool(it) },
     )
 
     fun byId(id: String?): ToolType? = types.firstOrNull { it.id == id }

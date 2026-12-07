@@ -23,8 +23,9 @@ requests are welcome; merging into `main` needs the owner's approval.
 
 ## Status
 
-Phase 1, steps 1–6: the shell, the desktop, the tool runtime, the gauges and
-the microphone analysers; ahead of the plan, Zooda and the desktop colours.
+Phase 1, steps 1–7: the shell, the desktop, the tool runtime, the gauges,
+the microphone analysers and music playback; ahead of the plan, Zooda and the
+desktop colours.
 
 - A **launch screen** lists every gesture and button; tap anywhere to start.
   **SHOW AT LAUNCH** turns it off, **HELP** in the menu brings it back.
@@ -120,6 +121,14 @@ the microphone analysers; ahead of the plan, Zooda and the desktop colours.
     Enter sends (CR, LF, CR+LF), local echo and a hex view. Tap to type; keys
     go out as pressed, Ctrl+letter as control codes. Android asks once per
     adapter before the datapad may use it.
+  - **MEDIA PLAYER** and **PLAYLIST** — music in two areas. The playlist shows
+    the datapad's own Music folder (`Android/data/com.example.datapad/files/Music`
+    over USB) and, once you choose **ALLOW MUSIC LIBRARY** in a media tool's
+    menu, the device's music. Tap a track and it plays in the player; tap it
+    again to pause. The player has previous, play / pause, next and a bar to
+    seek on, with **REPEAT** and **SHUFFLE** in its menu. Music goes on with the
+    screen off; unplugging headphones pauses it. Audio only so far, in the
+    formats Android plays itself: no video, no tracker modules yet.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.
