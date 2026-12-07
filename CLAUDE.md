@@ -239,6 +239,23 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   `Encodings.kt` are generated from the JDK's and tested against them.
 - **Saved share passwords** are Keystore AES-GCM in their own `netauth` prefs
   (`files/NetAuth`); ZZZ shuts the file hub down, then erases them.
+- **The code editor writes a user's file only on SAVE** (`code/CodeEditor`).
+  Tabs are kept as copies in `filesDir/ide` (`WorkspaceStore`, frozen by ZZZ);
+  a tab is dirty when its text differs from what its file held, and SAVE
+  re-reads the file first to catch outside changes. It never runs code. Its
+  `CodeField` colours only the lines in sight (`Highlighter` is pure, tested).
+- **Runner programs are sandboxed** (`runner/`). Each area has its own
+  `Machine`, `RamDrive`, `Env`, interpreter and thread; nothing is shared but
+  the drive pool. Programs reach the datapad only through `World`. A RAM drive
+  is visible to the file browser only when BROWSE DRIVE mounts it. Interpreter
+  loops must call `env.step()` so STOP and PAUSE work.
+- **The manuals in `assets/runner/Docs` are the language spec.** Change them
+  with the interpreters; `ManualTest` runs what they promise, `ExamplesTest`
+  runs every shipped program. The examples are copied out to the user's folder
+  once and never overwritten.
+- **Raise the on-screen keyboard only through `ui/SoftKeys`** (text fields are
+  `ui/Field`): it stays away while a real keyboard is attached. A box the
+  keyboard can cover must scroll.
 
 ## Layout
 
@@ -283,5 +300,10 @@ security/         SecurityConfig, SecretHash, ZzzTrigger, Wiper, FolderWipe (wal
 files/            FileBrowser (+ BrowserView, Dialogs, Viewers), FileHub; Paths, FileSys, FileOps (pure, tested),
                   SmbFs, NetAuth; TextScreen + PageView (view / edit / HEX / find) over Doc + Rows,
                   Search, Wildcard, Encodings, TextFile (pure, tested)
+code/             CodeEditor (+ CodeField, FilePicker); Dialect, Highlighter, Words, Typing,
+                  Workspace + WorkspaceStore (pure, tested)
+runner/           Machine, RamDrive, Env, Sandbox, Mail, BASIC (BasicLexer, Basic, BasicVm, BasicExpr),
+                  C and Java (CLexer, CTypes, CCompiler, CLibrary) (all pure, tested);
+                  RunnerHub, RunnerWindows, SensorFeed, Tones, FontGlyphs, Examples; tools/RunnerTool
 docs/VISION.md    the design, decisions, Phase 1 order
 ```

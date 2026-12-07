@@ -1,0 +1,15 @@
+REM The first program: printing, variables, loops and a question.
+CLS
+COLOR 14
+PRINT "HELLO FROM THE DATAPAD"
+COLOR 7
+PRINT
+INPUT "WHAT IS YOUR NAME"; N$
+PRINT "NICE TO MEET YOU, "; N$
+PRINT
+FOR I = 1 TO 10
+  COLOR I + 5
+  PRINT I; "x 7 ="; I * 7
+NEXT I
+COLOR 7
+PRINT : PRINT "DONE. LONG-PRESS THE AREA FOR THE MENU."

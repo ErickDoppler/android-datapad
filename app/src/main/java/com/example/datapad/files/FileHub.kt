@@ -8,6 +8,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import com.example.datapad.runner.RamDrive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,7 +33,19 @@ class FileHub(context: Context) {
     val auth = NetAuth(app)
     val smb = SmbFs { auth.get(it) }
 
-    fun fs(path: String): FileSys = if (Paths.isNet(path)) smb else LocalFs
+    /**
+     * A program's RAM drive, while its own window has the file browser open on
+     * it. Nothing else can reach one.
+     */
+    var mounted: RamDrive? = null
+
+    fun fs(path: String): FileSys = fs(path, mounted)
+
+    private fun fs(path: String, drive: RamDrive?): FileSys = when {
+        RamDrive.isRam(path) -> drive ?: NoFs
+        Paths.isNet(path) -> smb
+        else -> LocalFs
+    }
 
     /** Listings and other short work. Two threads, so a dead server does not hold up the other pane. */
     val worker = Executors.newFixedThreadPool(2)
@@ -53,7 +66,9 @@ class FileHub(context: Context) {
     /** False when a job is already running. Main thread. */
     fun start(verb: String, work: (FileOps) -> Outcome): Boolean {
         if (job != null) return false
-        val ops = FileOps(::fs)
+        // A job keeps the drive it started with, should the browser be closed meanwhile.
+        val drive = mounted
+        val ops = FileOps({ fs(it, drive) })
         val j = Job(verb, ops.progress)
         job = j
         wake.acquire(MAX_MS)
@@ -78,8 +93,8 @@ class FileHub(context: Context) {
 
     // ---------------------------------------------------------------- places
 
-    /** The drives of this device, then the shares visited: label to address. */
-    fun places(): List<Pair<String, String>> {
+    /** The tops of this device's drives: label to path. */
+    private fun drives(): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         @Suppress("DEPRECATION")
         out += "INTERNAL STORAGE" to Environment.getExternalStorageDirectory().path
@@ -88,6 +103,15 @@ class FileHub(context: Context) {
             val root = dir.path.substringBefore("/Android/")
             out += "CARD ${File(root).name}" to root
         }
+        return out
+    }
+
+    /** Where ".." leads from [path]. */
+    fun up(path: String): String = Paths.up(path, drives().map { it.second })
+
+    /** The drives of this device, then the shares visited: label to address. */
+    fun places(): List<Pair<String, String>> {
+        val out = ArrayList(drives())
         app.getExternalFilesDir(null)?.let { out += "DATAPAD FILES" to it.path }
         for (share in shares()) out += share to share
         return out

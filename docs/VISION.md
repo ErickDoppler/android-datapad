@@ -240,8 +240,27 @@ heading, altitude, satellites/SNR, accuracy, …).
 - VIEW and EDIT live inside the panel, with HEX, Cyrillic encodings and
   wildcard find / replace; files up to 2 GB, none loaded whole.
 - Secure delete overwrites, then deletes; flash storage gives no guarantee.
-- Not yet: renaming, listing a server's shares, a BASIC editor (`.bas` opens in
-  the text editor), inserting bytes in HEX.
+- Not yet: renaming, listing a server's shares, inserting bytes in HEX.
+
+### Code editor (2026-12-07, ahead of the plan)
+
+- A tool with its own panel: tabs, action keys below, the menu on a one second
+  hold. Six dialects: C64, MS, Turbo and ZX BASIC, Arduino C, Micro Java.
+- It **does not run** programs; it edits and colours them.
+- Leaving saves the workspace, never the files: only SAVE overwrites.
+- No size limit. Opening is the slow part (the whole text is laid out once);
+  typing and saving stay quick.
+- Not yet: tokenised formats (`.prg`, `.tap`).
+
+### BASIC runner (2026-12-08, ahead of the plan)
+
+- One area, one program, one sandbox; up to 10. Interpreters of our own for the
+  six dialects of the editor, not emulators of the old machines.
+- One screen and memory map for all: VGA 640 × 480, three pages from address 0,
+  standard VGA palette, 80 × 30 text. 16 MB per program, screen included.
+- RAM drive: up to 5 % of the device's memory, shared by the sandboxes.
+- PAUSE freezes, STOP halts and rewinds, RUN continues or starts.
+- Messages between areas are strings.
 
 ### Follow-ups these answers raise
 - Tracker playback needs a native library (libxmp or libopenmpt) via the NDK;

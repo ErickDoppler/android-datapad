@@ -36,6 +36,8 @@ class ToolType(
     val powerClass: PowerClass,
     val defaultTriggers: Set<Trigger>,
     val desktopTaps: Boolean = true,
+    /** False for a tool that runs and stops on its own terms: the menu has no GO, HALT or triggers. */
+    val desktopPower: Boolean = true,
     val create: (ToolContext) -> Tool,
 )
 
@@ -53,6 +55,8 @@ class ToolContext(
     private val keyboardSetter: (Boolean) -> Boolean = { false },
     private val keyboardTopGetter: () -> Float = { Float.MAX_VALUE },
     private val filesOpener: () -> Boolean = { false },
+    private val codeOpener: () -> Boolean = { false },
+    private val windowOpener: (Any) -> Boolean = { false },
 ) {
     private var lastRedraw = 0L
 
@@ -84,6 +88,12 @@ class ToolContext(
 
     /** Opens the file browser over the desktop. False when no desktop window is open. */
     fun openFiles(): Boolean = filesOpener()
+
+    /** Opens the code editor over the desktop. False when no desktop window is open. */
+    fun openCode(): Boolean = codeOpener()
+
+    /** Asks the desktop window to show something over itself for this tool. False when none is open. */
+    fun openWindow(request: Any): Boolean = windowOpener(request)
 
     /**
      * Gives this tool the keyboard: the soft keyboard opens, and typing (soft or

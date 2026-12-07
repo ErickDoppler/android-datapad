@@ -43,6 +43,12 @@ class Runtime(
     /** Set by the desktop window while open: shows the file browser. */
     var openFiles: (() -> Boolean)? = null
 
+    /** Set by the desktop window while open: shows the code editor. */
+    var openCode: (() -> Boolean)? = null
+
+    /** Set by the desktop window while open: shows what a tool asks for ([ToolContext.openWindow]). */
+    var openWindow: ((Any) -> Boolean)? = null
+
     /** Set by the desktop view while it is shown: gives an area the keyboard (true) or takes it back. */
     var keyboard: ((Int, Boolean) -> Boolean)? = null
 
@@ -122,6 +128,8 @@ class Runtime(
                 keyboardSetter = { show -> keyboard?.invoke(id, show) ?: false },
                 keyboardTopGetter = { keyboardTop },
                 filesOpener = { openFiles?.invoke() ?: false },
+                codeOpener = { openCode?.invoke() ?: false },
+                windowOpener = { openWindow?.invoke(it) ?: false },
             )
             val tool = try {
                 type.create(ctx)

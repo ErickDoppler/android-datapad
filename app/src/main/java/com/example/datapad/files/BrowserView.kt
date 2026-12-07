@@ -80,6 +80,9 @@ class BrowserView(context: Context, private val look: Look, private val panes: L
         /** A finger rested somewhere for [ms] (the ZZZ trigger counts these). */
         fun held(ms: Long)
         fun info(): Pair<String, Boolean>
+
+        /** Where ".." leads from [path]. */
+        fun up(path: String): String
     }
 
     private class PaneBox {
@@ -295,7 +298,7 @@ class BrowserView(context: Context, private val look: Look, private val panes: L
         if (item != null && item.isDir && !(p === from && item in carried)) {
             val to = when {
                 p.path == Paths.PLACES -> p.targets[item.name]
-                item.name == Pane.UP -> Paths.parent(p.path).takeIf { it != Paths.PLACES }
+                item.name == Pane.UP -> host.up(p.path).takeIf { it != Paths.PLACES }
                 else -> Paths.child(p.path, item.name)
             }
             if (to != null) {

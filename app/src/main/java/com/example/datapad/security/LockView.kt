@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import com.example.datapad.ui.SoftKeys
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -206,7 +207,7 @@ class LockView(context: Context) : View(context) {
     private fun showKeyboard() {
         if (!showing) return
         requestFocus()
-        context.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0)
+        SoftKeys.show(this)
     }
 
     private fun hideKeyboard() {

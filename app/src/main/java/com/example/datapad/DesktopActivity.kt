@@ -11,7 +11,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import com.example.datapad.code.CodeEditor
 import com.example.datapad.files.FileBrowser
+import com.example.datapad.runner.RunnerRequest
+import com.example.datapad.runner.RunnerWindows
 import com.example.datapad.saver.SaverConfig
 import com.example.datapad.saver.SaverView
 import com.example.datapad.security.AppWipe
@@ -22,6 +25,7 @@ import com.example.datapad.security.SecurityConfig
 import com.example.datapad.security.SecurityHost
 import com.example.datapad.security.ZzzTrigger
 import com.example.datapad.security.ZzzView
+import com.example.datapad.ui.SoftKeys
 import android.os.SystemClock
 import com.example.datapad.sensors.DisplayRotation
 import android.net.Uri
@@ -44,6 +48,8 @@ class DesktopActivity : Activity() {
 
     private lateinit var desktop: DesktopView
     private lateinit var browser: FileBrowser
+    private lateinit var editor: CodeEditor
+    private lateinit var runnerWindows: RunnerWindows
     /** The desktop and what opens over it: hidden together behind the lock and the screensaver. */
     private lateinit var workspace: android.widget.FrameLayout
 
@@ -62,14 +68,18 @@ class DesktopActivity : Activity() {
         }
         desktop = DesktopView(this, application as DatapadApp)
         browser = FileBrowser(this)
+        editor = CodeEditor(this)
+        runnerWindows = RunnerWindows(this)
         workspace = android.widget.FrameLayout(this).apply {
             addView(desktop)
+            addView(runnerWindows)
             addView(browser)
+            addView(editor)
         }
         saverView = SaverView(this)
         lockView = LockView(this)
         zzzView = ZzzView(this)
-        // Bottom to top: the desktop (and file browser), the lock, the screensaver, the ZZZ confirm.
+        // Bottom to top: the desktop (with the file browser and code editor), the lock, the screensaver, the ZZZ confirm.
         setContentView(android.widget.FrameLayout(this).apply {
             addView(workspace)
             addView(lockView)
@@ -81,6 +91,26 @@ class DesktopActivity : Activity() {
             browser.post { browser.open() }
             true
         }
+        app.runtime.openCode = {
+            desktop.releaseKeyboard()
+            editor.post { editor.open() }
+            true
+        }
+        app.runtime.openWindow = { request ->
+            if (request is RunnerRequest) {
+                desktop.releaseKeyboard()
+                runnerWindows.post { runnerRequest(request) }
+                true
+            } else false
+        }
+        runnerWindows.onActivity = { poke() }
+        browser.onEdit = { path, refused ->
+            browser.releaseKeyboard()
+            editor.openPath(path, refused)
+        }
+        editor.onActivity = { poke() }
+        editor.onLongHold = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
+        editor.onClosed = { browser.refresh(); browser.takeFocus() }
         browser.onActivity = { poke() }
         browser.onLongHold = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
         desktop.onPreviewSaver = { showSaver(it) }
@@ -116,6 +146,12 @@ class DesktopActivity : Activity() {
         if (hasFocus) enterImmersive()
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // A real keyboard just arrived: the one on screen goes.
+        if (SoftKeys.hardware(this)) SoftKeys.hide(window.decorView)
+    }
+
     override fun onResume() {
         super.onResume()
         // A permission may have been granted or revoked in Settings meanwhile.
@@ -130,6 +166,7 @@ class DesktopActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        editor.sync()
         handler.removeCallbacks(idle)
         handler.removeCallbacks(idleLock)
         try { unregisterReceiver(powerReceiver) } catch (_: Exception) {}
@@ -365,6 +402,8 @@ class DesktopActivity : Activity() {
         flowGen++
         desktop.releaseKeyboard()
         browser.releaseKeyboard()
+        editor.releaseKeyboard()
+        runnerWindows.releaseKeyboard()
         workspace.visibility = View.INVISIBLE
         lockView.ask(kind, title, cancellable, masked)
     }
@@ -495,7 +534,7 @@ class DesktopActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         if (zzzView.wiping) return true
-        if (code == KeyEvent.KEYCODE_BACK && browser.showing && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) return true
+        if (code == KeyEvent.KEYCODE_BACK && (browser.showing || editor.showing) && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) return true
         if (zzzView.showing) {
             // Any key is a no.
             if (event.action == KeyEvent.ACTION_DOWN) { zzzView.hide(); hint("ZZZ CANCELLED"); swallowKeys += code }
@@ -541,6 +580,8 @@ class DesktopActivity : Activity() {
             lockView.key(event)
             return true
         }
+        // Keys meant for the editor must not land on what is behind it.
+        if (editor.showing && !lockView.showing && !editor.hasFocus()) editor.requestFocus()
         return super.dispatchKeyEvent(event)
     }
 
@@ -560,6 +601,8 @@ class DesktopActivity : Activity() {
             current = null
             app.runtime.askPermissions = null
             app.runtime.openFiles = null
+            app.runtime.openCode = null
+            app.runtime.openWindow = null
         }
         super.onDestroy()
     }
@@ -570,7 +613,21 @@ class DesktopActivity : Activity() {
     override fun onBackPressed() {
         // Back closes the menu or leaves Draw Split. The desktop is the bottom
         // of the stack, so with nothing open Back does nothing.
-        if (browser.showing) browser.back() else desktop.onBack()
+        when {
+            editor.showing -> editor.back()
+            browser.showing -> browser.back()
+            runnerWindows.showing -> runnerWindows.back()
+            else -> desktop.onBack()
+        }
+    }
+
+    private fun runnerRequest(request: RunnerRequest) {
+        when (request) {
+            is RunnerRequest.Open -> runnerWindows.open(request.picked)
+            is RunnerRequest.Dump -> runnerWindows.dump(request.sandbox) { desktop.flash(it) }
+            is RunnerRequest.Browse -> browser.openDrive(request.drive)
+            is RunnerRequest.Edit -> editor.openPath(request.path) { desktop.flash("THE EDITOR CANNOT OPEN IT") }
+        }
     }
 
     // ------------------------------------------------------------ volume up

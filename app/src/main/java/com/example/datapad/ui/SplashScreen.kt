@@ -184,6 +184,10 @@ class SplashScreen(
                 Row("LONG PRESS DELETE", "secure delete"),
                 Row("LONG PRESS THE PATH", "type a path or \\\\server\\share"),
             )),
+            Section("IN CODE", listOf(
+                Row("HOLD 1 S, TEXT OR TAB", "open, save, close, clear..."),
+                Row("+", "new file: pick the language"),
+            )),
             Section("DRAW SPLIT", listOf(
                 Row("TAP / DRAG CELLS", "draw the new area"),
                 Row("PINCH", "brush size"),
