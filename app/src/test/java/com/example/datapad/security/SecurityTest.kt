@@ -45,14 +45,14 @@ class SecurityTest {
 
     @Test
     fun configRoundTripsAndFallsBack() {
-        val c = SecurityConfig(lockOnLeave = false, idleLockMin = 15, zzz = true, zzzVolumePairs = 5, zzzLongPresses = 3, zzzKeyboard = true)
+        val c = SecurityConfig(lockOnLeave = false, idleLockMin = 15, zzz = true, zzzVolumePairs = 5, zzzLongPresses = 3, zzzKeys = "A1B2", zzzMods = SecurityConfig.Mods.ALT_SHIFT)
         assertEquals(c, SecurityConfig.parse(c.toJson()))
         assertEquals(SecurityConfig(), SecurityConfig.parse(null))
         assertEquals(SecurityConfig(), SecurityConfig.parse("not json"))
         assertEquals(0, SecurityConfig.parse("""{"zzzVolumePairs":4}""").zzzVolumePairs)
         assertFalse(SecurityConfig(zzz = true).zzzArmed)
-        assertFalse(SecurityConfig(zzz = false, zzzKeyboard = true).zzzArmed)
-        assertTrue(SecurityConfig(zzz = true, zzzKeyboard = true).zzzArmed)
+        assertFalse(SecurityConfig(zzz = false, zzzKeys = "ZZZ").zzzArmed)
+        assertTrue(SecurityConfig(zzz = true, zzzKeys = "ZZZ").zzzArmed)
     }
 
     @Test
@@ -83,18 +83,61 @@ class SecurityTest {
 
     @Test
     fun pressesAndKeyboard() {
-        val t = ZzzTrigger(SecurityConfig(zzz = true, zzzLongPresses = 3, zzzKeyboard = true))
+        val t = ZzzTrigger(SecurityConfig(zzz = true, zzzLongPresses = 3, zzzKeys = "ZZZ"))
         assertTrue(t.onLongPress(1500, 0) is ZzzTrigger.Result.None) // too short
         assertTrue(t.onLongPress(2100, 0) is ZzzTrigger.Result.Progress)
         assertTrue(t.onLongPress(2100, 2500) is ZzzTrigger.Result.Progress)
         assertTrue(t.onLongPress(2100, 5000) is ZzzTrigger.Result.Fire)
-        // A keyboard step resets the presses, and needs three of its own.
-        assertTrue(t.onKeyboardCombo(6000) is ZzzTrigger.Result.Progress)
-        assertTrue(t.onKeyboardCombo(6500) is ZzzTrigger.Result.Progress)
-        assertTrue(t.onKeyboardCombo(7000) is ZzzTrigger.Result.Fire)
+        // A keyboard step resets the presses, and needs the whole sequence of its own.
+        assertTrue(t.onKey('Z', 6000) is ZzzTrigger.Result.Progress)
+        assertTrue(t.onKey('Z', 6500) is ZzzTrigger.Result.Progress)
+        assertTrue(t.onKey('Z', 7000) is ZzzTrigger.Result.Fire)
         // With the master switch off nothing counts.
         t.config = t.config.copy(zzz = false)
-        assertTrue(t.onKeyboardCombo(8000) is ZzzTrigger.Result.None)
+        assertTrue(t.onKey('Z', 8000) is ZzzTrigger.Result.None)
+    }
+
+    private fun said(r: ZzzTrigger.Result) = (r as ZzzTrigger.Result.Progress).text
+
+    @Test
+    fun aLongSequenceShowsWhatIsLeft() {
+        val t = ZzzTrigger(SecurityConfig(zzz = true, zzzKeys = "ZZZNOW"))
+        assertEquals("ZZZ: PRESS CTRL+ALT+Z+Z+N+O+W", said(t.onKey('Z', 0)))
+        assertEquals("ZZZ: PRESS CTRL+ALT+Z+N+O+W", said(t.onKey('Z', 500)))
+        assertEquals("ZZZ: PRESS CTRL+ALT+N+O+W", said(t.onKey('Z', 1000)))
+        // One Z too many still leaves three behind.
+        assertEquals("ZZZ: PRESS CTRL+ALT+N+O+W", said(t.onKey('Z', 1500)))
+        t.onKey('N', 2000)
+        t.onKey('O', 2500)
+        assertTrue(t.onKey('W', 3000) is ZzzTrigger.Result.Fire)
+    }
+
+    @Test
+    fun aWrongKeyOrAPauseStartsTheSequenceAgain() {
+        val t = ZzzTrigger(SecurityConfig(zzz = true, zzzKeys = "ABC", zzzMods = SecurityConfig.Mods.CTRL_SHIFT))
+        t.onKey('A', 0)
+        t.onKey('B', 100)
+        assertTrue(t.onKey('X', 200) is ZzzTrigger.Result.None)
+        assertTrue(t.onKey('C', 300) is ZzzTrigger.Result.None)
+        // A wrong key that begins the sequence counts as its first.
+        t.onKey('A', 400)
+        assertEquals("ZZZ: PRESS CTRL+SHIFT+B+C", said(t.onKey('A', 500)))
+        t.onKey('B', 600)
+        assertTrue(t.onKey('C', 3601) is ZzzTrigger.Result.None)
+    }
+
+    @Test
+    fun keySequenceRulesAndTheOldSwitch() {
+        assertEquals("ZZZ9", SecurityConfig.keys("zzZ9"))
+        assertNull(SecurityConfig.keys("ZZ"))
+        assertNull(SecurityConfig.keys("ABCDEFGHIJKLM"))
+        assertNull(SecurityConfig.keys("AB C"))
+        assertNull(SecurityConfig.keys("ЯЯЯ"))
+        assertEquals("ZZZ", SecurityConfig.parse("""{"zzzKeyboard":true}""").zzzKeys)
+        assertEquals("", SecurityConfig.parse("""{"zzzKeyboard":false}""").zzzKeys)
+        assertEquals("", SecurityConfig.parse("""{"zzzKeys":"a b"}""").zzzKeys)
+        assertTrue(SecurityConfig.Mods.CTRL_ALT.held(true, true, false))
+        assertFalse(SecurityConfig.Mods.CTRL_ALT.held(true, false, true))
     }
 
     @Test

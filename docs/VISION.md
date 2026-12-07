@@ -286,9 +286,10 @@ Each step ends installable and runnable on a device with no sensors.
    And (2026-12-05, Note 3): the **screensavers** (MATRIX, BLACK WALL, BLACK
    HOLE) in a SCREENSAVER settings tab; then a SECURITY tab with the **lock**
    (PIN or password; at start, on leaving, after idle, LOCK NOW) and **ZZZ**
-   (volume up+down N times, N 2-second presses, Ctrl+Alt+Z ×3, each showing
+   (volume up+down N times, N 2-second presses, a keyboard sequence such as
+   Ctrl+Alt+ZZZNOW, each showing
    what is left; a 3 s hold confirms). Not yet: shadow mode, the lock
-   conditions (place, face down, G, clap), longer key sequences, and the
+   conditions (place, face down, G, clap), and the
    chosen ZZZ folder. Until there is a DOCS folder ZZZ wipes the app's own
    storage, and the volume trigger works only with the datapad in front.
 7. ✅ audio (2026-12-07, Note 3, silent test files: playlist to player, screen

@@ -44,6 +44,7 @@ class LockView(context: Context) : View(context) {
     private var kind = SecretHash.Kind.PIN
     private var title = "LOCKED"
     private var cancellable = false
+    private var masked = true
     private var note: String? = null
     private var noteIsError = false
     private var waitUntil = 0L // wall clock
@@ -95,8 +96,13 @@ class LockView(context: Context) : View(context) {
 
     // ------------------------------------------------------------------ state
 
-    /** Shows the screen asking for [kind] under [title]. [cancellable] adds a ✕ (settings, not the lock). */
-    fun ask(kind: SecretHash.Kind, title: String, cancellable: Boolean) {
+    /**
+     * Shows the screen asking for [kind] under [title]. [cancellable] adds a ✕
+     * (settings, not the lock). Only something that is not a secret shows what
+     * is typed ([masked] false).
+     */
+    fun ask(kind: SecretHash.Kind, title: String, cancellable: Boolean, masked: Boolean = true) {
+        this.masked = masked
         this.kind = kind
         this.title = title
         this.cancellable = cancellable
@@ -277,7 +283,7 @@ class LockView(context: Context) : View(context) {
         val fieldW = min(infoW - 2 * pad, unit * 0.9f)
         fieldBox.set(infoW / 2 - fieldW / 2, y, infoW / 2 + fieldW / 2, y + fieldH)
         c.drawRect(fieldBox, line)
-        val shown = if (len == 0) (if (kind == SecretHash.Kind.PIN) "" else "TAP TO TYPE") else "*".repeat(len)
+        val shown = if (len == 0) (if (kind == SecretHash.Kind.PIN) "" else "TAP TO TYPE") else if (masked) "*".repeat(len) else String(entry, 0, len).uppercase(Locale.US)
         center(c, shown, fieldBox.centerX(), fieldBox.centerY() - (text.ascent() + text.descent()) / 2, if (len == 0) dim else text)
         y = fieldBox.bottom + pad - dim.ascent()
 

@@ -13,6 +13,9 @@ interface SecurityHost {
     /** Take the lock off, after the current secret. */
     fun removeSecret()
 
+    /** Ask for the ZZZ key sequence of the user's own choosing. */
+    fun setZzzKeys()
+
     fun lockNow()
 
     /** Straight to the ZZZ confirm screen. */

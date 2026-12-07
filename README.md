@@ -157,8 +157,10 @@ desktop colours.
   lock): each file is overwritten, then deleted, and the app starts again as
   new. It is OFF by default. Once on, pick its triggers, which work on the
   desktop and on the lock screen alike: **VOLUME UP+DOWN** 3, 5 or 7 times,
-  **2-SECOND PRESSES** 3 or 5 times, or **CTRL+ALT+Z** three times on a
-  keyboard. Each step shows what is left, and more than 3 s between steps
+  **2-SECOND PRESSES** 3 or 5 times, or **KEYBOARD**: keys typed in order with
+  Ctrl+Alt (or Ctrl+Shift, or Alt+Shift) held on a USB or Bluetooth keyboard —
+  ZZZ, ZZZNOW or 3 to 12 letters and digits of your own. Each step shows what
+  is left, and more than 3 s between steps
   starts again. A trigger only opens a red screen that asks for a 3-second
   hold; any other touch or key, or 10 s, cancels. **RUN ZZZ NOW** goes straight
   to that screen. Flash storage moves blocks around, so the overwrite is a

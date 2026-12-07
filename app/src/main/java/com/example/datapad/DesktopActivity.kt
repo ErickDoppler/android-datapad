@@ -16,6 +16,7 @@ import com.example.datapad.saver.SaverView
 import com.example.datapad.security.AppWipe
 import com.example.datapad.security.LockView
 import com.example.datapad.security.SecretHash
+import com.example.datapad.security.SecurityConfig
 import com.example.datapad.security.SecurityHost
 import com.example.datapad.security.ZzzTrigger
 import com.example.datapad.security.ZzzView
@@ -207,7 +208,7 @@ class DesktopActivity : Activity() {
     private lateinit var zzzView: ZzzView
     private val trigger by lazy { ZzzTrigger((application as DatapadApp).security.config) }
 
-    private enum class Flow { UNLOCK, VERIFY_TO_SET, VERIFY_TO_REMOVE, NEW, REPEAT }
+    private enum class Flow { UNLOCK, VERIFY_TO_SET, VERIFY_TO_REMOVE, NEW, REPEAT, ZZZ_KEYS }
 
     private var flow = Flow.UNLOCK
     private var flowKind = SecretHash.Kind.PIN
@@ -265,6 +266,12 @@ class DesktopActivity : Activity() {
             openLockLayer(current.kind, "ENTER THE ${current.kind.label} TO REMOVE IT", true)
         }
 
+        override fun setZzzKeys() {
+            flow = Flow.ZZZ_KEYS
+            openLockLayer(SecretHash.Kind.PASSWORD, "TYPE THE ZZZ KEYS", true, masked = false)
+            lockView.say("${SecurityConfig.KEYS_MIN} TO ${SecurityConfig.KEYS_MAX} LETTERS OR DIGITS")
+        }
+
         override fun lockNow() {
             val app = application as DatapadApp
             if (store.secret == null) return
@@ -286,11 +293,11 @@ class DesktopActivity : Activity() {
         Log.i(TAG, "locked")
     }
 
-    private fun openLockLayer(kind: SecretHash.Kind, title: String, cancellable: Boolean) {
+    private fun openLockLayer(kind: SecretHash.Kind, title: String, cancellable: Boolean, masked: Boolean = true) {
         flowGen++
         desktop.releaseKeyboard()
         desktop.visibility = View.INVISIBLE
-        lockView.ask(kind, title, cancellable)
+        lockView.ask(kind, title, cancellable, masked)
     }
 
     /** Leaves a settings flow (set, change, remove); back to the lock if locked. */
@@ -336,6 +343,16 @@ class DesktopActivity : Activity() {
                     endFlow()
                     desktop.flash("LOCK REMOVED")
                 } else wrong()
+            }
+            Flow.ZZZ_KEYS -> {
+                val keys = SecurityConfig.keys(String(chars))
+                if (keys == null) {
+                    lockView.say("${SecurityConfig.KEYS_MIN} TO ${SecurityConfig.KEYS_MAX} LATIN LETTERS OR DIGITS", true)
+                } else {
+                    s.config = s.config.copy(zzzKeys = keys)
+                    endFlow()
+                    desktop.flash("ZZZ KEYS SET")
+                }
             }
             Flow.NEW -> {
                 val problem = SecretHash.problem(flowKind, chars)
@@ -424,8 +441,13 @@ class DesktopActivity : Activity() {
                     volUpClicks = 0
                 }
                 if (zzz(trigger.onVolume(code == KeyEvent.KEYCODE_VOLUME_UP, now))) { swallowKeys += code; return true }
-            } else if (code == KeyEvent.KEYCODE_Z && event.isCtrlPressed && event.isAltPressed) {
-                val r = trigger.onKeyboardCombo(now)
+            } else if (cfg.zzzMods.held(event.isCtrlPressed, event.isAltPressed, event.isShiftPressed)) {
+                val key = when (code) {
+                    in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> 'A' + (code - KeyEvent.KEYCODE_A)
+                    in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (code - KeyEvent.KEYCODE_0)
+                    else -> null
+                }
+                val r = if (key == null) ZzzTrigger.Result.None else trigger.onKey(key, now)
                 zzz(r)
                 if (r != ZzzTrigger.Result.None) { swallowKeys += code; return true }
             }

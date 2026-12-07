@@ -136,7 +136,7 @@ class SettingsPanel(
         val cfg = store.config
         val secret = store.secret
         form.begin(RectF(r.left + s.text.textSize * 0.3f, r.top + s.text.textSize * 0.3f, r.right - s.text.textSize * 0.3f, r.bottom), s)
-        val labels = listOf("LOCK", "LOCK WHEN LEAVING", "LOCK AFTER IDLE", "ZZZ", "VOLUME UP+DOWN", "2-SECOND PRESSES", "CTRL+ALT+Z X3")
+        val labels = listOf("LOCK", "LOCK WHEN LEAVING", "LOCK AFTER IDLE", "ZZZ", "VOLUME UP+DOWN", "2-SECOND PRESSES", "KEYBOARD", "KEYS HELD")
         val w = labels.maxOf { it.length }
         fun l(i: Int) = labels[i].padEnd(w)
         fun set(c2: SecurityConfig) { store.config = c2 }
@@ -167,7 +167,16 @@ class SettingsPanel(
             form.choices(c, s, l(5), presses.map { if (it == 0) "OFF" else "$it TIMES" }, presses.indexOf(cfg.zzzLongPresses)) {
                 set(cfg.copy(zzzLongPresses = presses[it]))
             }
-            form.choices(c, s, l(6), listOf("OFF", "ON"), if (cfg.zzzKeyboard) 1 else 0) { set(cfg.copy(zzzKeyboard = it == 1)) }
+            val own = cfg.zzzKeys.takeIf { it.isNotEmpty() && it != SecurityConfig.PRESET_SHORT && it != SecurityConfig.PRESET_LONG }
+            val sequences = listOf("", SecurityConfig.PRESET_SHORT, SecurityConfig.PRESET_LONG)
+            val names = listOf("OFF", SecurityConfig.PRESET_SHORT, SecurityConfig.PRESET_LONG, own?.let { "OWN: $it" } ?: "OWN...")
+            form.choices(c, s, l(6), names, if (own != null) 3 else sequences.indexOf(cfg.zzzKeys)) {
+                if (it < sequences.size) set(cfg.copy(zzzKeys = sequences[it])) else host.setZzzKeys()
+            }
+            if (cfg.zzzKeys.isNotEmpty()) {
+                val mods = SecurityConfig.Mods.values()
+                form.choices(c, s, l(7), mods.map { it.label }, cfg.zzzMods.ordinal) { set(cfg.copy(zzzMods = mods[it])) }
+            }
             form.wideButton(c, s, "RUN ZZZ NOW", false) { host.runZzz() }
         }
         form.y += s.text.textSize * 0.3f
@@ -185,7 +194,8 @@ class SettingsPanel(
         out += "ZZZ WIPES LAYOUT, DOCUMENTS, SETTINGS AND THE LOCK: OVERWRITTEN, THEN DELETED."
         out += if (cfg.zzzArmed) "A TRIGGER WORKS ON THE DESKTOP AND THE LOCK SCREEN, THEN A 3 S HOLD CONFIRMS."
         else "NO TRIGGER CHOSEN: ONLY RUN ZZZ NOW STARTS IT."
-        if (cfg.zzzVolumePairs > 0 || cfg.zzzKeyboard) out += "KEYS REACH THE DATAPAD ONLY WHILE IT IS ON SCREEN."
+        if (cfg.zzzKeys.isNotEmpty()) out += "KEYBOARD: HOLD ${cfg.zzzMods.label} AND TYPE ${cfg.zzzKeys.toList().joinToString(" ")}."
+        if (cfg.zzzVolumePairs > 0 || cfg.zzzKeys.isNotEmpty()) out += "KEYS REACH THE DATAPAD ONLY WHILE IT IS ON SCREEN."
         if (cfg.zzzLongPresses > 0) out += "ON THE DESKTOP A 2-SECOND PRESS IS A HOLD LET GO INSIDE THE RING."
         return out
     }

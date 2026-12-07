@@ -4,7 +4,7 @@ package com.example.datapad.security
  * Counts the steps of the ZZZ triggers and says what is left. Pure: fed
  * events with their time, unit-tested. Main thread.
  *
- * Each trigger is a run of the same step. A pause longer than [GAP_MS] between
+ * Each trigger is a run of steps of one kind. A pause longer than [GAP_MS] between
  * one step ending and the next beginning, or a step of another trigger, starts
  * it again. A trigger only arms the wipe: the confirm screen still has to be held.
  */
@@ -69,18 +69,25 @@ class ZzzTrigger(var config: SecurityConfig) {
         return Result.Progress("ZZZ: 2-SECOND PRESS DETECTED. PRESS FOR 2 SECONDS $left MORE TIME" + if (left > 1) "S." else ".")
     }
 
-    /** Ctrl+Alt+Z on a keyboard. */
-    fun onKeyboardCombo(now: Long): Result {
-        if (!config.zzz || !config.zzzKeyboard) return Result.None
+    /**
+     * A letter or digit typed with the configured modifiers held. [count] is how
+     * much of the sequence the latest keys spell, so one key too many does not
+     * lose what still fits (ZZZZNOW completes ZZZNOW).
+     */
+    fun onKey(key: Char, now: Long): Result {
+        val want = config.zzzKeys
+        if (!config.zzz || want.isEmpty()) return Result.None
         step(Kind.KEYBOARD, now)
-        count++
-        if (count >= KEYBOARD_TIMES) { reset(); return Result.Fire }
-        return Result.Progress("ZZZ: PRESS CTRL+ALT+Z ${KEYBOARD_TIMES - count} MORE TIME" + if (KEYBOARD_TIMES - count > 1) "S" else "")
+        val typed = want.take(count) + key
+        count = (minOf(typed.length, want.length) downTo 1).firstOrNull { typed.endsWith(want.take(it)) } ?: 0
+        if (count == 0) return Result.None
+        if (count >= want.length) { reset(); return Result.Fire }
+        val left = want.drop(count).toList().joinToString("+")
+        return Result.Progress("ZZZ: PRESS ${config.zzzMods.label}+$left")
     }
 
     companion object {
         const val GAP_MS = 3_000L
         const val PRESS_MS = 2_000L
-        const val KEYBOARD_TIMES = 3
     }
 }
