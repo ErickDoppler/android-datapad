@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.example.datapad.DatapadApp
 import com.example.datapad.code.Dialect
 import com.example.datapad.media.Track
+import com.example.datapad.runner.RamDrive
 import com.example.datapad.tools.PlayerTool
 import com.example.datapad.ui.Look
 import java.text.SimpleDateFormat
@@ -90,12 +91,46 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
         if (hub.job != null) showProgress()
     }
 
+    /** Opened from a program's menu: its RAM drive on the left, to copy to and from. */
+    fun openDrive(drive: RamDrive) {
+        close()
+        hub.mounted = drive
+        look.apply(app.desktop.theme)
+        view.recolour()
+        visibility = VISIBLE
+        hub.onJobDone = ::jobDone
+        active = 0
+        for (p in panes) {
+            val m = hub.pane(p.index)
+            p.sort = m.sort
+            p.reverse = m.reverse
+        }
+        load(panes[0], RamDrive.ROOT)
+        load(panes[1], hub.pane(1).path)
+        view.requestFocus()
+        if (hub.job != null) showProgress()
+    }
+
     fun close() {
         if (!showing) return
         releaseKeyboard()
         dialogs.clear()
         progressShown = false
-        for (p in panes) hub.remember(p.index, FileHub.PaneMemory(p.path, p.sort, p.reverse))
+        if (hub.mounted == null) {
+            for (p in panes) hub.remember(p.index, FileHub.PaneMemory(p.path, p.sort, p.reverse))
+        } else {
+            // Nothing of the program's drive is left behind in the panes.
+            hub.mounted = null
+            for (p in panes) {
+                p.generation++
+                p.path = Paths.PLACES
+                p.items = emptyList()
+                p.selected.clear()
+                p.cursor = 0
+                p.scroll = 0f
+                p.error = null
+            }
+        }
         visibility = GONE
         clearCache()
     }
@@ -158,7 +193,7 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
                 val e = result.exceptionOrNull()
                 if (e == null) {
                     hub.visited(path)
-                    if (!Paths.isNet(path) && !hub.hasAccess() && !ownFolder(path)) p.error = "LIMITED: ALLOW ACCESS UNDER PLACES"
+                    if (!Paths.isNet(path) && !RamDrive.isRam(path) && !hub.hasAccess() && !ownFolder(path)) p.error = "LIMITED: ALLOW ACCESS UNDER PLACES"
                     if (keep != null) view.reveal(p)
                 } else {
                     p.error = FileOps.reason(e)
@@ -178,6 +213,7 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
     private fun showPlaces(p: Pane, keep: String?) {
         p.loading = false
         val places = ArrayList(hub.places())
+        if (hub.mounted != null) places.add(0, "PROGRAM DRIVE" to RamDrive.ROOT)
         places += NETWORK to NETWORK
         if (!hub.hasAccess()) places += ALLOW to ALLOW
         p.targets = places.toMap()
@@ -495,6 +531,7 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
 
     /** A double tap: media is played, source code opens in the code editor, anything else in the viewer. */
     private fun openFile(p: Pane, item: FileItem) {
+        if (RamDrive.isRam(p.path)) return say("COPY IT OUT OF THE PROGRAM DRIVE FIRST")
         val path = Paths.child(p.path, item.name)
         val kind = FileKind.of(item.name)
         if (kind != FileKind.AUDIO && kind != FileKind.VIDEO && kind != FileKind.IMAGE) {
@@ -532,6 +569,7 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
 
     /** VIEW and EDIT, inside the panel. A share's file is worked on here and written back on SAVE. */
     private fun openDoc(p: Pane, item: FileItem, edit: Boolean) {
+        if (RamDrive.isRam(p.path)) return say("COPY IT OUT OF THE PROGRAM DRIVE FIRST")
         // The line index counts in Ints.
         if (item.size >= Int.MAX_VALUE) return say("TOO BIG TO OPEN (2G OR MORE)")
         val target = Paths.child(p.path, item.name)

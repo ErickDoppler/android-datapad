@@ -1,5 +1,6 @@
 package com.example.datapad.files
 
+import com.example.datapad.runner.RamDrive
 import java.util.Locale
 
 /** One entry of a folder. */
@@ -56,7 +57,7 @@ object Paths {
 
     /** One level up; [PLACES] above the top of a drive or share. */
     fun parent(p: String): String {
-        if (p == PLACES || p == "/") return PLACES
+        if (p == PLACES || p == "/" || p == RamDrive.ROOT) return PLACES
         if (isNet(p)) {
             val parts = p.removePrefix("\\\\").split('\\')
             return if (parts.size <= 2) PLACES else "\\\\" + parts.dropLast(1).joinToString("\\")
@@ -70,6 +71,7 @@ object Paths {
     /** The last two levels, for a pane's header. */
     fun label(p: String): String {
         if (p == PLACES) return "PLACES"
+        if (p == RamDrive.ROOT) return "PROGRAM DRIVE"
         val s = sep(p)
         val parts = p.split(s).filter { it.isNotEmpty() }
         if (parts.size <= 2) return p

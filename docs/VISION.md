@@ -252,6 +252,16 @@ heading, altitude, satellites/SNR, accuracy, …).
   typing and saving stay quick.
 - Not yet: tokenised formats (`.prg`, `.tap`).
 
+### BASIC runner (2026-12-08, ahead of the plan)
+
+- One area, one program, one sandbox; up to 10. Interpreters of our own for the
+  six dialects of the editor, not emulators of the old machines.
+- One screen and memory map for all: VGA 640 × 480, three pages from address 0,
+  standard VGA palette, 80 × 30 text. 16 MB per program, screen included.
+- RAM drive: up to 5 % of the device's memory, shared by the sandboxes.
+- PAUSE freezes, STOP halts and rewinds, RUN continues or starts.
+- Messages between areas are strings.
+
 ### Follow-ups these answers raise
 - Tracker playback needs a native library (libxmp or libopenmpt) via the NDK;
   wide video support likely needs Media3/ExoPlayer — a second dependency beyond

@@ -8,6 +8,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import com.example.datapad.runner.RamDrive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,7 +33,19 @@ class FileHub(context: Context) {
     val auth = NetAuth(app)
     val smb = SmbFs { auth.get(it) }
 
-    fun fs(path: String): FileSys = if (Paths.isNet(path)) smb else LocalFs
+    /**
+     * A program's RAM drive, while its own window has the file browser open on
+     * it. Nothing else can reach one.
+     */
+    var mounted: RamDrive? = null
+
+    fun fs(path: String): FileSys = fs(path, mounted)
+
+    private fun fs(path: String, drive: RamDrive?): FileSys = when {
+        RamDrive.isRam(path) -> drive ?: NoFs
+        Paths.isNet(path) -> smb
+        else -> LocalFs
+    }
 
     /** Listings and other short work. Two threads, so a dead server does not hold up the other pane. */
     val worker = Executors.newFixedThreadPool(2)
@@ -53,7 +66,9 @@ class FileHub(context: Context) {
     /** False when a job is already running. Main thread. */
     fun start(verb: String, work: (FileOps) -> Outcome): Boolean {
         if (job != null) return false
-        val ops = FileOps(::fs)
+        // A job keeps the drive it started with, should the browser be closed meanwhile.
+        val drive = mounted
+        val ops = FileOps({ fs(it, drive) })
         val j = Job(verb, ops.progress)
         job = j
         wake.acquire(MAX_MS)

@@ -13,6 +13,8 @@ import android.view.View
 import android.view.WindowManager
 import com.example.datapad.code.CodeEditor
 import com.example.datapad.files.FileBrowser
+import com.example.datapad.runner.RunnerRequest
+import com.example.datapad.runner.RunnerWindows
 import com.example.datapad.saver.SaverConfig
 import com.example.datapad.saver.SaverView
 import com.example.datapad.security.AppWipe
@@ -47,6 +49,7 @@ class DesktopActivity : Activity() {
     private lateinit var desktop: DesktopView
     private lateinit var browser: FileBrowser
     private lateinit var editor: CodeEditor
+    private lateinit var runnerWindows: RunnerWindows
     /** The desktop and what opens over it: hidden together behind the lock and the screensaver. */
     private lateinit var workspace: android.widget.FrameLayout
 
@@ -66,8 +69,10 @@ class DesktopActivity : Activity() {
         desktop = DesktopView(this, application as DatapadApp)
         browser = FileBrowser(this)
         editor = CodeEditor(this)
+        runnerWindows = RunnerWindows(this)
         workspace = android.widget.FrameLayout(this).apply {
             addView(desktop)
+            addView(runnerWindows)
             addView(browser)
             addView(editor)
         }
@@ -91,6 +96,14 @@ class DesktopActivity : Activity() {
             editor.post { editor.open() }
             true
         }
+        app.runtime.openWindow = { request ->
+            if (request is RunnerRequest) {
+                desktop.releaseKeyboard()
+                runnerWindows.post { runnerRequest(request) }
+                true
+            } else false
+        }
+        runnerWindows.onActivity = { poke() }
         browser.onEdit = { path, refused ->
             browser.releaseKeyboard()
             editor.openPath(path, refused)
@@ -390,6 +403,7 @@ class DesktopActivity : Activity() {
         desktop.releaseKeyboard()
         browser.releaseKeyboard()
         editor.releaseKeyboard()
+        runnerWindows.releaseKeyboard()
         workspace.visibility = View.INVISIBLE
         lockView.ask(kind, title, cancellable, masked)
     }
@@ -588,6 +602,7 @@ class DesktopActivity : Activity() {
             app.runtime.askPermissions = null
             app.runtime.openFiles = null
             app.runtime.openCode = null
+            app.runtime.openWindow = null
         }
         super.onDestroy()
     }
@@ -601,7 +616,17 @@ class DesktopActivity : Activity() {
         when {
             editor.showing -> editor.back()
             browser.showing -> browser.back()
+            runnerWindows.showing -> runnerWindows.back()
             else -> desktop.onBack()
+        }
+    }
+
+    private fun runnerRequest(request: RunnerRequest) {
+        when (request) {
+            is RunnerRequest.Open -> runnerWindows.open(request.picked)
+            is RunnerRequest.Dump -> runnerWindows.dump(request.sandbox) { desktop.flash(it) }
+            is RunnerRequest.Browse -> browser.openDrive(request.drive)
+            is RunnerRequest.Edit -> editor.openPath(request.path) { desktop.flash("THE EDITOR CANNOT OPEN IT") }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.example.datapad.files
 
+import com.example.datapad.runner.RamDrive
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -45,6 +46,20 @@ interface FileSys {
     fun canonical(path: String): String = path
 }
 
+/** A place that is not there: a program's drive seen from outside its window. */
+object NoFs : FileSys {
+    private fun no(): Nothing = throw IOException("NOT AVAILABLE")
+    override fun list(dir: String): List<FileItem> = no()
+    override fun info(path: String): FileItem? = no()
+    override fun read(path: String): InputStream = no()
+    override fun write(path: String): OutputStream = no()
+    override fun mkdir(path: String) = no()
+    override fun delete(path: String) = no()
+    override fun rename(from: String, to: String, replace: Boolean) = no()
+    override fun canRename(from: String, to: String) = false
+    override fun scrub(path: String, size: Long, step: (Int) -> Unit) = no()
+}
+
 /** The device's own storage. */
 object LocalFs : FileSys {
 
@@ -86,7 +101,8 @@ object LocalFs : FileSys {
     }
 
     // Another volume makes the rename itself fail, and the caller copies instead.
-    override fun canRename(from: String, to: String) = !Paths.isNet(from) && !Paths.isNet(to)
+    override fun canRename(from: String, to: String) =
+        !Paths.isNet(from) && !Paths.isNet(to) && !RamDrive.isRam(from) && !RamDrive.isRam(to)
 
     override fun scrub(path: String, size: Long, step: (Int) -> Unit) {
         val random = SecureRandom()

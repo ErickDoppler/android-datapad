@@ -8,6 +8,7 @@ import com.example.datapad.code.WorkspaceStore
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.DesktopStore
 import com.example.datapad.files.FileHub
+import com.example.datapad.runner.RunnerHub
 import com.example.datapad.sensors.DisplayRotation
 import com.example.datapad.sensors.SensorHub
 import com.example.datapad.tool.Runtime
@@ -28,6 +29,7 @@ class DatapadApp : Application() {
     val runtime by lazy { Runtime(this, desktop, bus, sensors) }
     val security by lazy { SecurityStore(this) }
     val files by lazy { FileHub(this) }
+    val runner by lazy { RunnerHub(this) }
     val code by lazy { WorkspaceStore(java.io.File(filesDir, "ide")) }
 
     /**

@@ -655,7 +655,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private fun header(areaId: Int): String {
         val a = layout!!.area(areaId)!!
         val type = ToolRegistry.byId(a.tool)
-        val state = runtime.tool(areaId)?.state?.let { st ->
+        // A tool that is not run and halted by the desktop has no such state to show.
+        val state = runtime.tool(areaId)?.state?.takeIf { type?.desktopPower != false }?.let { st ->
             st.heldBy?.let { "HELD:${it.label}" } ?: st.run.name
         }
         return listOfNotNull("AREA $areaId", type?.label ?: "EMPTY", state,
@@ -673,9 +674,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         items += ContextMenu.Item("select", "SELECT TOOL")
         if (tool != null) {
             for ((id, label) in tool.menuItems()) items += ContextMenu.Item("tool:$id", label)
-            items += ContextMenu.Item("go", if (a.power == Power.RUN) "STOP" else "GO")
-            items += ContextMenu.Item("halt", if (a.power == Power.HALT) "WAKE" else "HALT")
-            items += ContextMenu.Item("triggers", "HOLD WHEN...")
+            if (runtime.type(areaId)?.desktopPower != false) {
+                items += ContextMenu.Item("go", if (a.power == Power.RUN) "STOP" else "GO")
+                items += ContextMenu.Item("halt", if (a.power == Power.HALT) "WAKE" else "HALT")
+                items += ContextMenu.Item("triggers", "HOLD WHEN...")
+            }
         }
         items += ContextMenu.Item("cool", "ADD COOLNESS", false)
         items += ContextMenu.Item("settings", "SETTINGS")

@@ -195,6 +195,16 @@ browser and the desktop colours.
     size, though a very large one takes a while to open (about 10 seconds a
     megabyte on a Note 3). Tokenised programs (`.prg`, `.tap`, GW-BASIC's binary save) cannot
     be opened here.
+  - **BASIC RUNNER** (shown as **RUNNER**) — tap an empty one and pick a
+    program in any of the six languages above; the area becomes its screen
+    (640 × 480, 256 colours, text and graphics). The menu has **OPEN AND RUN,
+    RUN, PAUSE, STOP, EDIT, KEYBOARD, BROWSE DRIVE, DUMP RAM, CLEAR RAM** and
+    **FONT** (UTF-8, DOS 866, WIN 1251). Up to 10 programs run at once, each
+    sandboxed with 16 MB and its own RAM drive, and they keep running with the
+    screen off. Programs can read sensors, make sound and exchange messages with
+    other areas. Manuals and examples (demos, games, instruments) are in
+    **DATAPAD FILES / Code**; the manuals' source is in
+    `app/src/main/assets/runner/Docs`.
 - With a real keyboard attached (USB or Bluetooth) the on-screen one stays
   away. When it is up, dialogs and tool settings it covers can be scrolled.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and

@@ -17,6 +17,7 @@ import com.example.datapad.tools.GpsTool
 import com.example.datapad.tools.HumidityTool
 import com.example.datapad.tools.LightTool
 import com.example.datapad.tools.PressureTool
+import com.example.datapad.tools.RunnerTool
 import com.example.datapad.tools.SpectrumTool
 import com.example.datapad.tools.WaterfallTool
 import com.example.datapad.tools.ZoodaTool
@@ -154,6 +155,13 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap opens the editor
         ) { CodeTool(it) },
+        ToolType(
+            "runner", "BASIC RUNNER", PowerClass.SLEEPY,
+            // A program runs until it is paused or stopped, screen on or off.
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // taps are the program's
+            desktopPower = false,
+        ) { RunnerTool(it) },
     )
 
     fun byId(id: String?): ToolType? = types.firstOrNull { it.id == id }
