@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Rect
+import android.view.Surface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -55,6 +57,8 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     private var closed = false
 
     private val bar = RectF()
+    private var picture: Rect? = null
+    private val black = Paint().apply { color = android.graphics.Color.BLACK }
     private val prevBox = RectF()
     private val playBox = RectF()
     private val nextBox = RectF()
@@ -372,6 +376,21 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
     // ------------------------------------------------------------------- draw
 
+    override fun videoBox(): Rect? = picture
+
+    override fun onSurface(surface: Surface?) = deck.setSurface(surface)
+
+    /** The largest box of the picture's shape inside [room]. */
+    private fun fitPicture(room: RectF): Rect? {
+        if (deck.videoWidth <= 0 || deck.videoHeight <= 0 || room.width() < 16 || room.height() < 16) return null
+        val scale = minOf(room.width() / deck.videoWidth, room.height() / deck.videoHeight)
+        val w = deck.videoWidth * scale
+        val h = deck.videoHeight * scale
+        val x = room.centerX() - w / 2
+        val y = room.centerY() - h / 2
+        return Rect(x.toInt(), y.toInt(), (x + w).toInt(), (y + h).toInt())
+    }
+
     override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
         val pad = s.text.textSize * 0.5f
         val room = r.width() - pad * 2
@@ -391,15 +410,19 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
         val barTop = timeY + s.dim.ascent() - pad * 0.3f - barH
         bar.set(r.left + pad, barTop, r.right - pad, barTop + barH)
 
+        // A video takes the room above the bar; its title is in the head line then.
+        picture = if (note == null && !recorder.recording) fitPicture(RectF(r.left + pad, y, r.right - pad, barTop - pad * 0.5f)) else null
+        picture?.let { c.drawRect(it, black) }
+
         // The title and what is wrong, in whatever room is left above the bar.
-        if (y + s.text.fontSpacing <= barTop) {
+        if (picture == null && y + s.text.fontSpacing <= barTop) {
             c.drawText(fit(t?.title ?: "NOTHING QUEUED", s.text, room), r.left + pad, y - s.text.ascent(), s.text)
             y += s.text.fontSpacing
         }
         val recording = if (recorder.recording) "RECORDING ${mediaTime(recorder.elapsedMs)}" else null
         val sub = recording ?: note ?: t?.artist?.takeIf { it.isNotEmpty() }
             ?: if (t == null) "PRESS PLAY OR USE A PLAYLIST" else null
-        if (sub != null && y + s.dim.fontSpacing <= barTop) {
+        if (picture == null && sub != null && y + s.dim.fontSpacing <= barTop) {
             c.drawText(fit(sub, s.dim, room), r.left + pad, y - s.dim.ascent(), s.dim)
         }
 

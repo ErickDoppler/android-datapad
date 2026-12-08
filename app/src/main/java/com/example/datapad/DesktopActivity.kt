@@ -72,8 +72,11 @@ class DesktopActivity : Activity() {
         browser = FileBrowser(this)
         editor = CodeEditor(this)
         runnerWindows = RunnerWindows(this)
+        val videos = com.example.datapad.ui.VideoLayer(this)
+        desktop.videos = videos
         workspace = android.widget.FrameLayout(this).apply {
             addView(desktop)
+            addView(videos)
             addView(runnerWindows)
             addView(browser)
             addView(editor)

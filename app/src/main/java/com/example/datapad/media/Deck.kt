@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.example.datapad.DatapadService
 
@@ -59,6 +60,27 @@ class Deck(
         override fun onReceive(c: Context?, i: Intent?) = onInterrupted()
     }
 
+    private var surface: Surface? = null
+
+    /** The size of the picture; 0 x 0 for sound alone, or before it is known. */
+    var videoWidth = 0
+        private set
+    var videoHeight = 0
+        private set
+
+    /** Where the picture goes. Without one a video plays as sound alone. */
+    fun setSurface(s: Surface?) {
+        surface = s
+        val p = player ?: return
+        try {
+            p.setSurface(s)
+            // A paused picture draws nothing on a new surface until it is moved.
+            if (s != null && prepared && !p.isPlaying) p.seekTo(p.currentPosition)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "surface refused: $e")
+        }
+    }
+
     /** True while a file is loaded or loading. */
     val loaded get() = player != null
 
@@ -78,6 +100,12 @@ class Deck(
             p.setAudioAttributes(attributes)
             p.setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK)
             p.setDataSource(app, Uri.parse(uri))
+            surface?.let { p.setSurface(it) }
+            p.setOnVideoSizeChangedListener { _, w, h ->
+                videoWidth = w
+                videoHeight = h
+                onReady()
+            }
             p.setOnPreparedListener {
                 prepared = true
                 if (startAt > 0 && startAt < p.duration - 1000) p.seekTo(startAt.toInt())
@@ -152,6 +180,8 @@ class Deck(
         player?.release()
         player = null
         prepared = false
+        videoWidth = 0
+        videoHeight = 0
         pausedByOthers = false
         dropFocus()
     }

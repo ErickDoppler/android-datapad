@@ -27,7 +27,7 @@ object MediaLibrary {
     private const val TAG = "MediaLibrary"
 
     /** What Android's own player can be expected to open. */
-    private val EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mid", "midi", "amr", "3gp", "mp4")
+    private val EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mid", "midi", "amr", "3gp", "mp4", "m4v", "mkv", "webm")
 
     private val worker by lazy { Executors.newSingleThreadExecutor { Thread(it, "media-scan") } }
     private val main by lazy { Handler(Looper.getMainLooper()) }

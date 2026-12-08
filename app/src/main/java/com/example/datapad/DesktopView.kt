@@ -41,6 +41,7 @@ import com.example.datapad.ui.Panel
 import com.example.datapad.ui.SettingsPanel
 import com.example.datapad.ui.CoolPanel
 import com.example.datapad.ui.Looks
+import com.example.datapad.ui.VideoSlot
 import com.example.datapad.desk.Corners
 import com.example.datapad.ui.SplashScreen
 import com.example.datapad.ui.SplitEditor
@@ -86,6 +87,28 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             if (mode == Mode.PANEL && panelArea >= 0 && runtime.tool(panelArea) == null) leaveMode()
             if (keyArea >= 0 && runtime.tool(keyArea) == null) dropKeyboard()
         }
+    }
+
+    /** Set by the activity: the layer that shows videos, told after each draw. */
+    var videos: com.example.datapad.ui.VideoLayer? = null
+
+    private var videoShown = ""
+
+    private fun updateVideos(l: Layout) {
+        val layer = videos ?: return
+        val visible = mode == Mode.DESK
+        val slots = if (!visible) emptyList() else l.areas.mapNotNull { a ->
+            val tool = runtime.tool(a.id) ?: return@mapNotNull null
+            if (tool.state.run != Run.RUNNING) return@mapNotNull null
+            val box = tool.videoBox() ?: return@mapNotNull null
+            val g = geometry[a.id] ?: return@mapNotNull null
+            VideoSlot(a.id, tool, box, g.clip)
+        }
+        // Views may not be added or moved from inside a draw.
+        val now = "$visible " + slots.joinToString { "${it.areaId} ${System.identityHashCode(it.tool)} ${it.box} ${System.identityHashCode(it.clip)}" }
+        if (now == videoShown) return
+        videoShown = now
+        post { layer.show(slots, visible) }
     }
 
     /** Set by the activity: the system's picture picker, for ADD COOLNESS. */
@@ -1304,6 +1327,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         }
 
         looks.drawScanLines(canvas, width, height, cool)
+        updateVideos(l)
 
         if (animating) postInvalidateOnAnimation()
     }

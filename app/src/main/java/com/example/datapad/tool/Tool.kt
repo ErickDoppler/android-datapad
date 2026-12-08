@@ -220,5 +220,11 @@ abstract class Tool(protected val ctx: ToolContext) {
     /** The user answered a permission request; re-check and re-acquire. Main thread. */
     open fun onPermissionsChanged() {}
 
+    /** Where the tool's moving picture goes on screen, as of its last [draw]; null when it shows none. */
+    open fun videoBox(): android.graphics.Rect? = null
+
+    /** The surface for that picture, or null when it is gone (the desktop closed). Main thread. */
+    open fun onSurface(surface: android.view.Surface?) {}
+
     open fun onDestroy() {}
 }
