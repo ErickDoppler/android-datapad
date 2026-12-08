@@ -252,6 +252,30 @@ class FileOps(private val fsOf: (String) -> FileSys, val progress: Progress = Pr
     private fun tempName() = ".dp-" + UUID.randomUUID().toString().take(12) + ".part"
 
     companion object {
+        /**
+         * Gives [old] in [dir] the name [new]. Never writes over another file. A
+         * change of letter case alone goes by way of a temporary name, since a
+         * share or shared storage would see the target as already there.
+         */
+        fun rename(fs: FileSys, dir: String, old: String, new: String) {
+            if (old == new) return
+            val from = Paths.child(dir, old)
+            val to = Paths.child(dir, new)
+            if (!old.equals(new, true)) {
+                if (fs.info(to) != null) throw IOException("ALREADY EXISTS: $new")
+                fs.rename(from, to, false)
+                return
+            }
+            val between = Paths.child(dir, ".dp-${System.nanoTime()}.part")
+            fs.rename(from, between, false)
+            try {
+                fs.rename(between, to, false)
+            } catch (e: IOException) {
+                fs.rename(between, from, false)
+                throw e
+            }
+        }
+
         private const val BLOCK = 128 * 1024
         private const val MAX_DEPTH = 64
 

@@ -82,6 +82,9 @@ class TextScreen(
     private val partBar = LinearLayout(activity)
     private val keypad = LinearLayout(activity)
 
+    /** HEX: typing puts new bytes in instead of writing over. */
+    private val insertKey = key("INS") { toggleInsert() }
+
     private val saveKey = key("F2 SAVE") { save() }
     private val hexKey = key("F4 HEX") { toggleHex() }
     private val editKey = key("F6 EDIT") { toggleEdit() }
@@ -160,7 +163,7 @@ class TextScreen(
         addView(partBar, LayoutParams(-1, dp(36f)))
 
         for (c in "0123456789ABCDEF") strip(keypad, key(c.toString()) { type(Character.digit(c, 16)) })
-        strip(keypad, key("<") { moveCursor(-1) }, key(">") { moveCursor(1) })
+        strip(keypad, key("<") { moveCursor(-1) }, key(">") { moveCursor(1) }, insertKey, key("DEL") { deleteByte(0) })
         for (i in 0 until keypad.childCount) keypad.getChildAt(i).setPadding(0, 0, 0, 0)
         addView(keypad, LayoutParams(-1, dp(40f)))
 
@@ -240,7 +243,7 @@ class TextScreen(
         replaceRow.visibility = if (editing) VISIBLE else GONE
         asBytes.visibility = if (hex) VISIBLE else GONE
         showKeypad()
-        page.cursor = if (editing && hex && doc.size > 0) at.coerceIn(0, doc.size - 1) else -1
+        page.cursor = if (editing && hex) at.coerceIn(0, lastCursor()) else -1
         page.lowNibble = false
         if (typing) {
             load(at)
@@ -446,9 +449,45 @@ class TextScreen(
         dialogs.pushChoices(box)
     }
 
+    /** How far the HEX cursor goes: in insert mode, one past the last byte. */
+    private fun lastCursor() = if (page.inserting) doc.size else (doc.size - 1).coerceAtLeast(0)
+
+    private fun toggleInsert() {
+        if (!(editing && hex)) return
+        page.inserting = !page.inserting
+        insertKey.setTextColor(if (page.inserting) look.danger else look.accent)
+        page.lowNibble = false
+        page.cursor = page.cursor.coerceIn(0, lastCursor())
+        say(if (page.inserting) "INSERT: DIGITS ADD NEW BYTES" else "OVERWRITE")
+        page.invalidate()
+    }
+
+    /** Takes out the byte [offset] from the cursor: 0 the one it is on, -1 the one before. */
+    private fun deleteByte(offset: Int) {
+        if (!(editing && hex) || page.cursor < 0) return
+        val at = page.cursor + offset
+        if (at < 0 || at >= doc.size) return
+        replace(at, at + 1, ByteArray(0))
+        page.hit = null
+        page.cursor = at.coerceIn(0, lastCursor())
+        page.lowNibble = false
+        page.reveal(page.cursor)
+        header()
+    }
+
     private fun type(digit: Int) {
         val at = page.cursor
-        if (!(editing && hex) || at < 0 || at >= doc.size) return
+        if (!(editing && hex) || at < 0) return
+        // The first digit of an inserted byte makes it; the second fills it in.
+        if (page.inserting && !page.lowNibble) {
+            replace(at, at, byteArrayOf((digit shl 4).toByte()))
+            page.hit = null
+            page.lowNibble = true
+            page.invalidate()
+            header()
+            return
+        }
+        if (at >= doc.size) return
         val old = doc.bytes(at, at + 1)[0].toInt() and 0xFF
         val new = if (page.lowNibble) (old and 0xF0) or digit else (old and 0x0F) or (digit shl 4)
         replace(at, at + 1, byteArrayOf(new.toByte()))
@@ -459,7 +498,7 @@ class TextScreen(
 
     private fun moveCursor(by: Long) {
         if (page.cursor < 0) return
-        page.cursor = (page.cursor + by).coerceIn(0, doc.size - 1)
+        page.cursor = (page.cursor + by).coerceIn(0, lastCursor())
         page.lowNibble = false
         page.reveal(page.cursor)
         header()
@@ -720,6 +759,16 @@ class TextScreen(
                 KeyEvent.KEYCODE_DPAD_UP -> -16L
                 KeyEvent.KEYCODE_DPAD_DOWN -> 16L
                 else -> 0L
+            }
+            val edit: (() -> Unit)? = when (code) {
+                KeyEvent.KEYCODE_INSERT -> ({ toggleInsert() })
+                KeyEvent.KEYCODE_FORWARD_DEL -> ({ deleteByte(0) })
+                KeyEvent.KEYCODE_DEL -> ({ deleteByte(-1) })
+                else -> null
+            }
+            if (edit != null) {
+                if (down) edit()
+                return true
             }
             if (digit >= 0 || move != 0L) {
                 if (down) if (digit >= 0) type(digit) else moveCursor(move)

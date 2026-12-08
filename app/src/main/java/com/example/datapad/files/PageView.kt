@@ -33,6 +33,9 @@ class PageView(context: Context, private val look: Look) : View(context) {
     var cursor = -1L
     var lowNibble = false
 
+    /** HEX editing in insert mode: the cursor is a bar before the byte, and may stand after the last one. */
+    var inserting = false
+
     /** A tap on a byte in HEX. */
     var onPick: (Long) -> Unit = {}
     var onMoved: () -> Unit = {}
@@ -61,7 +64,9 @@ class PageView(context: Context, private val look: Look) : View(context) {
     private val count: Long
         get() {
             val d = doc ?: return 0
-            return if (hex) (d.size + perRow - 1) / perRow else (rows?.count ?: 0).toLong()
+            // A cursor after the last byte needs somewhere to be.
+            val length = if (hex && cursor == d.size) d.size + 1 else d.size
+            return if (hex) (length + perRow - 1) / perRow else (rows?.count ?: 0).toLong()
         }
 
     private val visibleRows: Int get() = ((height - pad) / rowHeight).toInt().coerceAtLeast(1)
@@ -180,13 +185,22 @@ class PageView(context: Context, private val look: Look) : View(context) {
                 c.drawRect(hexX(i), y, hexX(i) + charWidth * 2, y + rowHeight, lit)
                 c.drawRect(charX(i), y, charX(i) + charWidth, y + rowHeight, lit)
             }
-            if (at == cursor) {
-                val x = hexX(i) + if (lowNibble) charWidth else 0f
-                c.drawRect(x, y, x + charWidth, y + rowHeight, caret)
-                c.drawRect(charX(i), y, charX(i) + charWidth, y + rowHeight, caret)
-            }
+            if (at == cursor) drawCursor(c, i, y)
             c.drawText(pair, hexX(i), base, paint)
             c.drawText(glyph, charX(i), base, paint)
+        }
+        val end = cursor - from
+        if (cursor == d.size && end in 0 until perRow) drawCursor(c, end.toInt(), y)
+    }
+
+    private fun drawCursor(c: Canvas, i: Int, y: Float) {
+        val x = hexX(i) + if (lowNibble) charWidth else 0f
+        if (inserting && !lowNibble) {
+            c.drawLine(x - charWidth / 4, y, x - charWidth / 4, y + rowHeight, caret)
+            c.drawLine(charX(i), y, charX(i), y + rowHeight, caret)
+        } else {
+            c.drawRect(x, y, x + charWidth, y + rowHeight, caret)
+            c.drawRect(charX(i), y, charX(i) + charWidth, y + rowHeight, caret)
         }
     }
 

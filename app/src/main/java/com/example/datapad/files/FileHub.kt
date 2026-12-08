@@ -128,6 +128,7 @@ class FileHub(context: Context) {
     fun visited(path: String) {
         if (!Paths.isNet(path)) return
         val (host, share, _) = Paths.netParts(path)
+        if (share.isEmpty()) return
         val top = "\\\\$host\\$share"
         val all = shares()
         if (all.any { it.equals(top, true) }) return

@@ -281,7 +281,7 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
         go = {
             val path = Paths.normalise(field.text.toString())
             if (path == null) {
-                field.error = "A SERVER AND A SHARE, OR /PATH"
+                field.error = "A SERVER, A SHARE OR /PATH"
             } else {
                 dialogs.pop()
                 load(pane, path)
@@ -319,6 +319,7 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
             }
             Button.COPY, Button.MOVE -> transfer(p.path, p.marked(), other.path, button == Button.MOVE)
             Button.MKDIR -> makeFolder(p)
+            Button.RENAME -> rename(p)
             Button.DELETE -> if (p.path == Paths.PLACES) {
                 p.current?.let { c -> p.targets[c.name]?.takeIf(Paths::isNet)?.let(::askForget) }
             } else delete(p, secure = false)
@@ -364,6 +365,8 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
         val verb = if (move) "MOVE" else "COPY"
         if (items.isEmpty()) return say("SELECT SOMETHING TO $verb")
         if (dir == Paths.PLACES || dest == Paths.PLACES) return say("OPEN A FOLDER IN THE OTHER PANE")
+        if (Paths.isServer(dest)) return say("OPEN A SHARE IN THE OTHER PANE")
+        if (move && Paths.isServer(dir)) return say("A SHARE CANNOT BE MOVED")
         say("CHECKING...")
         hub.worker.execute {
             // What would stop it, and what is there already.
@@ -395,6 +398,8 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
     }
 
     private fun delete(p: Pane, secure: Boolean) {
+        if (p.path == Paths.PLACES) return
+        if (Paths.isServer(p.path)) return say("A SHARE CANNOT BE DELETED")
         val items = p.marked()
         if (items.isEmpty()) return say("SELECT SOMETHING TO DELETE")
         val dir = p.path
@@ -426,8 +431,41 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
         )
     }
 
+    private fun rename(p: Pane) {
+        val item = p.current
+        if (p.path == Paths.PLACES || item == null || item.name == Pane.UP) return say("PICK A FILE OR FOLDER FIRST")
+        if (Paths.isServer(p.path)) return say("A SHARE CANNOT BE RENAMED HERE")
+        val dir = p.path
+        val old = item.name
+        lateinit var go: () -> Unit
+        val box = dialogs.form("RENAME", "RENAME") { go() }
+        dialogs.add(box, dialogs.label(old, look.textDim.color), 6f)
+        val field = dialogs.field(old, "new name") { go() }
+        go = {
+            val name = field.text.toString().trim()
+            val bad = Paths.badName(name, Paths.isNet(dir))
+            if (bad != null) {
+                field.error = bad
+            } else {
+                dialogs.pop()
+                hub.worker.execute {
+                    val r = runCatching { FileOps.rename(hub.fs(dir), dir, old, name) }
+                    main.post {
+                        p.selected.remove(old)
+                        r.exceptionOrNull()?.let { failed(it) {} }
+                        refreshAll(p, if (r.isSuccess) name else old)
+                    }
+                }
+            }
+        }
+        dialogs.add(box, field)
+        dialogs.push(box)
+        dialogs.focus(field)
+    }
+
     private fun makeFolder(p: Pane) {
         if (p.path == Paths.PLACES) return say("OPEN A FOLDER FIRST")
+        if (Paths.isServer(p.path)) return say("OPEN A SHARE FIRST")
         val dir = p.path
         lateinit var make: () -> Unit
         val box = dialogs.form("NEW FOLDER", "CREATE") { make() }

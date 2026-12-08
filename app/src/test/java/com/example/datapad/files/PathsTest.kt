@@ -13,8 +13,9 @@ class PathsTest {
         assertEquals("\\\\nas\\media\\films", Paths.normalise("smb://nas/media/films/"))
         assertEquals("\\\\nas\\media", Paths.normalise("//nas/media"))
         assertEquals("/storage/emulated/0", Paths.normalise("/storage//emulated/0/Download/.."))
-        // A server alone names no folder yet.
-        assertNull(Paths.normalise("\\\\server"))
+        // A server alone is the list of its shares.
+        assertEquals("\\\\server", Paths.normalise("\\\\server\\"))
+        assertNull(Paths.normalise("\\\\"))
         assertNull(Paths.normalise("\\\\server\\docs\\..\\.."))
         assertNull(Paths.normalise("docs"))
         assertNull(Paths.normalise(""))
@@ -23,7 +24,10 @@ class PathsTest {
     @Test
     fun upFromTheTopIsThePlaces() {
         assertEquals("\\\\s\\d\\a", Paths.parent("\\\\s\\d\\a\\b"))
-        assertEquals(Paths.PLACES, Paths.parent("\\\\s\\d"))
+        assertEquals("\\\\s", Paths.parent("\\\\s\\d"))
+        assertEquals(Paths.PLACES, Paths.parent("\\\\s"))
+        assertEquals(true, Paths.isServer("\\\\s"))
+        assertEquals(false, Paths.isServer("\\\\s\\d"))
         assertEquals("/a", Paths.parent("/a/b"))
         assertEquals("/", Paths.parent("/a"))
         assertEquals(Paths.PLACES, Paths.parent("/"))

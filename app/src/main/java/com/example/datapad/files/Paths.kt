@@ -22,6 +22,9 @@ object Paths {
 
     fun isNet(p: String) = p.startsWith("\\\\")
 
+    /** A server with no share named: what it holds is the list of its shares. */
+    fun isServer(p: String) = isNet(p) && netParts(p).second.isEmpty()
+
     private fun sep(p: String) = if (isNet(p)) "\\" else "/"
 
     /** What the user typed as a location, tidied; null when it names no folder. */
@@ -31,7 +34,7 @@ object Paths {
         if (s.startsWith("\\\\") || s.startsWith("//") || s.startsWith("smb:", true)) {
             if (s.startsWith("smb:", true)) s = s.substring(4)
             val parts = s.replace('/', '\\').split('\\').filter { it.isNotEmpty() }
-            if (parts.size < 2 || parts.any { it == "." || it == ".." }) return null
+            if (parts.isEmpty() || parts.any { it == "." || it == ".." }) return null
             return "\\\\" + parts.joinToString("\\")
         }
         if (!s.startsWith("/")) return null
@@ -60,7 +63,7 @@ object Paths {
         if (p == PLACES || p == "/" || p == RamDrive.ROOT) return PLACES
         if (isNet(p)) {
             val parts = p.removePrefix("\\\\").split('\\')
-            return if (parts.size <= 2) PLACES else "\\\\" + parts.dropLast(1).joinToString("\\")
+            return if (parts.size <= 1) PLACES else "\\\\" + parts.dropLast(1).joinToString("\\")
         }
         val cut = p.lastIndexOf('/')
         return if (cut <= 0) "/" else p.substring(0, cut)
@@ -73,6 +76,14 @@ object Paths {
     fun up(p: String, tops: Collection<String>): String = if (p in tops) PLACES else parent(p)
 
     fun name(p: String): String = p.substringAfterLast(sep(p))
+
+    /** Why [name] cannot be a file's name, or null when it can. A share also refuses what Windows does. */
+    fun badName(name: String, net: Boolean): String? = when {
+        name.isEmpty() || name == "." || name == ".." -> "NOT A NAME"
+        name.any { it == '/' || it == '\\' || it == '\u0000' } -> "A NAME HAS NO SLASHES"
+        net && name.any { it in "<>:\"|?*" || it.code < 32 } -> "A SHARE REFUSES < > : \" | ? *"
+        else -> null
+    }
 
     /** The last two levels, for a pane's header. */
     fun label(p: String): String {

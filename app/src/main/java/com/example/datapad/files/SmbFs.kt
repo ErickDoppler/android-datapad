@@ -11,6 +11,10 @@ import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.share.DiskShare
+import com.hierynomus.smbj.share.NamedPipe
+import com.hierynomus.smbj.share.PipeShare
+import com.hierynomus.mssmb2.SMB2ImpersonationLevel
+import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
@@ -47,6 +51,8 @@ class SmbFs(private val login: (host: String) -> Login?) : FileSys {
     private val shares = HashMap<String, DiskShare>()
 
     private val TAG = "SmbFs"
+
+    private val MOST_REPLY = 4 * 1024 * 1024
 
     private fun key(host: String, share: String) = "$host\\$share".lowercase()
 
@@ -94,6 +100,66 @@ class SmbFs(private val login: (host: String) -> Login?) : FileSys {
         }
     }
 
+    /** The folders a server offers. A server that wants a sign-in raises [AuthNeeded]. */
+    private fun shares(host: String): List<FileItem> {
+        val saved = login(host)
+        try {
+            client.connect(host).use { connection ->
+                val session = connection.authenticate(
+                    if (saved == null) AuthenticationContext.guest()
+                    else AuthenticationContext(saved.user, saved.password.toCharArray(), saved.domain),
+                )
+                val ipc = session.connectShare("IPC$") as? PipeShare ?: throw IOException("THE SERVER WILL NOT LIST ITS SHARES")
+                ipc.use {
+                    val pipe = it.open(
+                        "srvsvc", SMB2ImpersonationLevel.Impersonation, EnumSet.of(AccessMask.GENERIC_READ, AccessMask.GENERIC_WRITE),
+                        null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null,
+                    )
+                    pipe.use { p ->
+                        ShareList.checkBind(p.transact(ShareList.bind()))
+                        p.write(ShareList.request(host))
+                        return ShareList.parse(reply(p)).filter { s -> s.browsable }.map { s -> FileItem(s.name, true) }
+                    }
+                }
+            }
+        } catch (e: UnknownHostException) {
+            throw IOException("NO SUCH SERVER: $host")
+        } catch (e: SMBApiException) {
+            Log.i(TAG, "no share list: ${e.status}")
+            throw AuthNeeded(host, if (saved == null) "SIGN IN TO $host" else "SIGN-IN REFUSED (${e.status})")
+        } catch (e: IOException) {
+            if (saved == null && e.message == "ACCESS DENIED") throw AuthNeeded(host, "SIGN IN TO $host")
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot list shares: $e")
+            if (saved == null && e.message?.contains("Guest", ignoreCase = true) == true) throw AuthNeeded(host, "SIGN IN TO $host")
+            throw IOException(FileOps.reason(e))
+        }
+    }
+
+    /** One whole reply from the pipe: its fragments' stubs, joined. */
+    private fun reply(pipe: NamedPipe): ByteArray {
+        val stub = ByteArrayOutputStream()
+        var have = ByteArray(0)
+        val buf = ByteArray(8 * 1024)
+        while (stub.size() < MOST_REPLY) {
+            val whole = have.size >= 16 && have.size >= ShareList.fragmentLength(have)
+            if (!whole) {
+                val n = pipe.read(buf)
+                if (n <= 0) throw IOException("THE SHARE LIST BROKE OFF")
+                have += buf.copyOf(n)
+                continue
+            }
+            val length = ShareList.fragmentLength(have)
+            if (length < 16) break
+            val fragment = have.copyOf(length)
+            stub.write(ShareList.stubOf(fragment))
+            if (ShareList.isLast(fragment)) return stub.toByteArray()
+            have = have.copyOfRange(length, have.size)
+        }
+        throw IOException("A DAMAGED SHARE LIST")
+    }
+
     /** Runs [work] on the share of [path], turning smbj's errors into ours. */
     private fun <T> on(path: String, work: (DiskShare, String) -> T): T {
         val (host, name, inside) = Paths.netParts(path)
@@ -118,7 +184,7 @@ class SmbFs(private val login: (host: String) -> Login?) : FileSys {
 
     private fun isLink(attributes: Long) = attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
 
-    override fun list(dir: String): List<FileItem> = on(dir) { share, p ->
+    override fun list(dir: String): List<FileItem> = if (Paths.isServer(dir)) shares(Paths.netParts(dir).first) else on(dir) { share, p ->
         share.list(p).filter { it.fileName != "." && it.fileName != ".." }.map {
             val folder = isDir(it.fileAttributes)
             FileItem(
@@ -128,7 +194,7 @@ class SmbFs(private val login: (host: String) -> Login?) : FileSys {
         }
     }
 
-    override fun info(path: String): FileItem? = on(path) { share, p ->
+    override fun info(path: String): FileItem? = if (Paths.isServer(path)) FileItem(Paths.netParts(path).first, true) else on(path) { share, p ->
         try {
             val i = share.getFileInformation(p)
             val folder = i.standardInformation.isDirectory
@@ -175,6 +241,7 @@ class SmbFs(private val login: (host: String) -> Login?) : FileSys {
     override fun mkdir(path: String) = on(path) { share, p -> share.mkdir(p) }
 
     override fun delete(path: String) {
+        if (Paths.netParts(path).third.isEmpty()) throw IOException("A SHARE CANNOT BE DELETED")
         val folder = info(path)?.let { it.isDir } ?: return
         on(path) { share, p -> if (folder) share.rmdir(p, false) else share.rm(p) }
     }

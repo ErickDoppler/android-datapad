@@ -51,7 +51,7 @@ class Pane(val index: Int) {
 
 enum class Button(val key: String, val label: String) {
     VIEW("F3", "VIEW"), EDIT("F4", "EDIT"), COPY("F5", "COPY"), MOVE("F6", "MOVE"),
-    MKDIR("F7", "MKDIR"), DELETE("F8", "DELETE"), EXIT("F10", "EXIT")
+    MKDIR("F7", "MKDIR"), RENAME("F2", "RENAME"), DELETE("F8", "DELETE"), EXIT("F10", "EXIT")
 }
 
 /**
@@ -475,7 +475,8 @@ class BrowserView(context: Context, private val look: Look, private val panes: L
             KeyEvent.KEYCODE_F3 -> host.press(Button.VIEW)
             KeyEvent.KEYCODE_F4 -> host.press(Button.EDIT)
             KeyEvent.KEYCODE_F5 -> host.press(Button.COPY)
-            KeyEvent.KEYCODE_F6 -> host.press(Button.MOVE)
+            KeyEvent.KEYCODE_F2 -> host.press(Button.RENAME)
+            KeyEvent.KEYCODE_F6 -> if (event.isShiftPressed) host.press(Button.RENAME) else host.press(Button.MOVE)
             KeyEvent.KEYCODE_F7 -> host.press(Button.MKDIR)
             KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_FORWARD_DEL ->
                 if (event.isShiftPressed) host.longPress(Button.DELETE) else host.press(Button.DELETE)
