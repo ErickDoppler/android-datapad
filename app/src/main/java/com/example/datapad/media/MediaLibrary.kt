@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
+import com.example.datapad.files.Paths
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -45,11 +46,11 @@ object MediaLibrary {
     fun recordings(c: Context): File =
         (c.getExternalFilesDir("Recordings") ?: File(c.filesDir, "Recordings")).also { it.mkdirs() }
 
-    /** The recordings, newest first (their names are their dates), on the main thread. */
+    /** The recordings, newest first (by when they were made: a renamed one keeps its place), on the main thread. */
     fun scanRecordings(c: Context, done: (List<Track>) -> Unit) {
         val app = c.applicationContext
         worker.execute {
-            val list = own(recordings(app)).sortedByDescending { it.uri }
+            val list = own(recordings(app)).sortedByDescending { File(Uri.parse(it.uri).path ?: "").lastModified() }
             main.post { done(list) }
         }
     }
@@ -61,6 +62,16 @@ object MediaLibrary {
             val list = own(folder(app)) + if (permitted(app)) library(app) else emptyList()
             main.post { done(list) }
         }
+    }
+
+    /** Gives a voice note another name, keeping its type. Returns why not, or null when done. */
+    fun renameNote(note: File, name: String): String? {
+        val clean = name.trim()
+        Paths.badName(clean, true)?.let { return it }
+        val to = File(note.parentFile, "$clean.${note.extension}")
+        if (to == note) return null
+        if (to.exists() && !to.name.equals(note.name, true)) return "THERE IS A NOTE OF THAT NAME"
+        return if (note.renameTo(to)) null else "CANNOT RENAME IT"
     }
 
     fun playable(name: String) = name.substringAfterLast('.', "").lowercase(Locale.US) in EXTENSIONS

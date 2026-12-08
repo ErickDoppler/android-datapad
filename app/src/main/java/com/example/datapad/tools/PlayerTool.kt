@@ -11,6 +11,7 @@ import android.os.Looper
 import com.example.datapad.media.Deck
 import com.example.datapad.media.MediaLibrary
 import com.example.datapad.media.PlayQueue
+import com.example.datapad.media.Remote
 import com.example.datapad.media.Repeat
 import com.example.datapad.media.Track
 import com.example.datapad.media.mediaTime
@@ -42,6 +43,9 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     private val main = Handler(Looper.getMainLooper())
     private val queue = PlayQueue()
     private val deck = Deck(ctx.app, ::onReady, ::onEnded, ::onFailed, ::onInterrupted)
+
+    /** Headset and Bluetooth buttons. They do what the buttons here do. */
+    private val remote = Remote(ctx.app, ::remotePlay, ::pause, ::skip)
 
     /** What the user asked for; the area's state decides whether it happens now. */
     private var wantPlaying = false
@@ -262,8 +266,14 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
     // ------------------------------------------------------------------ state
 
+    private fun remotePlay() {
+        // A button on a headset cannot wake an area the user stopped.
+        if (state.run == Run.RUNNING) play()
+    }
+
     private fun publish() {
         val t = queue.current
+        remote.update(if (state.run == Run.HALTED) null else t?.title, deck.playing, position(), length())
         ctx.publish("track", t?.uri ?: "")
         ctx.publish("title", t?.title ?: "")
         ctx.publish("playing", deck.playing)
@@ -452,6 +462,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
         recorder.stopIfOwner(this)
         recorder.removeListener(recChanged)
         main.removeCallbacksAndMessages(null)
+        remote.release()
         deck.close()
     }
 

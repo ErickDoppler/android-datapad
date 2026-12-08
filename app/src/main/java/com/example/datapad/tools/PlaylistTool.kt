@@ -4,6 +4,11 @@ import android.Manifest
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.net.Uri
+import android.view.KeyEvent
+import com.example.datapad.files.Paths
+import com.example.datapad.ui.Form
+import java.io.File
 import com.example.datapad.media.MediaLibrary
 import com.example.datapad.media.Track
 import com.example.datapad.media.mediaTime
@@ -22,7 +27,8 @@ import org.json.JSONObject
  * at the tapped track. A tap on the track already playing pauses it. Drag
  * scrolls. With several players, the menu picks which one this list drives.
  *
- * Recording needs no player: the button is the dictaphone itself.
+ * Recording needs no player: the button is the dictaphone itself. EDIT on a
+ * note opens a panel to rename or delete it.
  *
  * Publishes: tracks (how many are shown).
  */
@@ -53,6 +59,16 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     private val recBox = RectF()
     private val mark = Paint()
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private val form = Form()
+    /** The voice note the panel is about, and what is being typed for it. */
+    private var noteFile: File? = null
+    private val draft = StringBuilder()
+    private var typing = false
+    private var armed = false
+    private var said: String? = null
+    private var editX = Float.MAX_VALUE
+    private var editEnd = Float.MAX_VALUE
 
     private val recorder = ctx.sensors.recorder
     private var wasRecording = recorder.recording
@@ -158,7 +174,9 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                     recBox.contains(x, y) -> toggleRecord()
                     y >= listTop && y < listBottom -> {
                         val i = pane.scroll + ((y - listTop) / rowH).toInt()
-                        if (i in pane.tracks.indices) pick(i)
+                        if (i in pane.tracks.indices) {
+                            if (tab == Tab.RECORDINGS && x >= editX && x < editEnd) editNote(i) else pick(i)
+                        }
                     }
                 }
             }
@@ -167,6 +185,98 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             TouchKind.DRAG_END -> Unit
         }
         return true
+    }
+
+    // -------------------------------------------------------- one voice note
+
+    private fun editNote(i: Int) {
+        val path = Uri.parse(pane.tracks[i].uri).path ?: return
+        noteFile = File(path)
+        draft.setLength(0)
+        draft.append(File(path).nameWithoutExtension)
+        typing = false
+        armed = false
+        said = null
+        ctx.openPanel()
+    }
+
+    private fun renameNote() {
+        val file = noteFile ?: return
+        val why = MediaLibrary.renameNote(file, draft.toString())
+        said = why ?: "RENAMED"
+        if (why == null) {
+            noteFile = File(file.parentFile, "${draft.toString().trim()}.${file.extension}")
+            typing = false
+            ctx.hideKeyboard()
+            scan(Tab.RECORDINGS)
+        }
+        ctx.redraw(0)
+    }
+
+    private fun deleteNote() {
+        val file = noteFile ?: return
+        if (!armed) {
+            armed = true
+        } else {
+            said = if (file.delete()) "DELETED" else "CANNOT DELETE IT"
+            if (!file.exists()) noteFile = null
+            typing = false
+            ctx.hideKeyboard()
+            scan(Tab.RECORDINGS)
+        }
+        ctx.redraw(0)
+    }
+
+    override fun drawPanel(c: Canvas, r: RectF, s: ToolStyle) {
+        form.begin(r, s)
+        val file = noteFile
+        if (file == null) {
+            form.text(c, said ?: "TAP EDIT ON A VOICE NOTE", s.text)
+            return
+        }
+        form.text(c, "VOICE NOTE  ${Paths.fullSize(file.length())}", s.dim)
+        form.field(c, s, "NAME", draft.toString(), typing, s.text.measureText("M") * 28) {
+            typing = true
+            armed = false
+            ctx.showKeyboard()
+            ctx.redraw(0)
+        }
+        form.wideButton(c, s, "RENAME", false) { renameNote() }
+        form.wideButton(c, s, if (armed) "TAP AGAIN TO DELETE FOR GOOD" else "DELETE", armed) { deleteNote() }
+        said?.let { form.text(c, it, s.text) }
+    }
+
+    override fun onPanelTouch(kind: TouchKind, x: Float, y: Float): Boolean = kind == TouchKind.TAP && form.tap(x, y)
+
+    override fun onPanelClosed() {
+        if (typing) ctx.hideKeyboard()
+        typing = false
+        armed = false
+        noteFile = null
+    }
+
+    override fun onText(text: String) {
+        if (!typing || draft.length >= 80) return
+        draft.append(text)
+        said = null
+        ctx.redraw(0)
+    }
+
+    override fun onKey(keyCode: Int, ctrl: Boolean): Boolean {
+        if (!typing) return false
+        when (keyCode) {
+            KeyEvent.KEYCODE_DEL -> if (draft.isNotEmpty()) draft.setLength(draft.length - 1)
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { renameNote(); return true }
+            else -> return false
+        }
+        said = null
+        ctx.redraw(0)
+        return true
+    }
+
+    override fun onKeyboardClosed() {
+        typing = false
+        ctx.redraw(0)
     }
 
     override fun menuItems(): List<Pair<String, String>> = buildList {
@@ -275,8 +385,17 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             val base = y + rowH / 2 - (s.text.ascent() + s.text.descent()) / 2
             if (on) c.drawRect(r.left + pad * 0.5f, y, r.right - pad, y + rowH, mark)
             val time = if (t.durationMs > 0) mediaTime(t.durationMs) else ""
-            val tw = s.dim.measureText(time)
+            var tw = s.dim.measureText(time)
             c.drawText(time, r.right - pad * 1.5f - tw, base, s.dim)
+            if (tab == Tab.RECORDINGS) {
+                // EDIT sits left of the length: rename or delete this note.
+                val ew = s.dim.measureText("EDIT")
+                editEnd = r.right - pad * 1.5f - tw
+                editX = editEnd - ew - pad * 2
+                c.drawRect(editX + pad * 0.5f, y + rowH * 0.1f, editEnd - pad * 0.5f, y + rowH * 0.9f, s.line)
+                c.drawText("EDIT", editX + pad, base, s.dim)
+                tw += ew + pad * 2
+            }
             val name = (if (on) "> " else "") + t.title + if (t.artist.isNotEmpty()) " - ${t.artist}" else ""
             c.drawText(PlayerTool.fit(name, s.text, room - tw - pad * 2), r.left + pad, base, s.text)
             y += rowH
