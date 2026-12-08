@@ -39,6 +39,15 @@ class Desktop(private val store: DesktopStore) {
         listeners.toList().forEach { it() }
     }
 
+    val cool: Coolness get() = state.cool
+
+    fun setCool(c: Coolness) {
+        if (c == state.cool) return
+        state = state.copy(cool = c)
+        store.saveLive(state)
+        listeners.toList().forEach { it() }
+    }
+
     /** The layout as last edited, or null before the first grid existed. */
     val layout: Layout? get() = state.layout
 

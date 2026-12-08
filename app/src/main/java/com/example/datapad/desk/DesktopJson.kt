@@ -13,6 +13,8 @@ data class DesktopState(
     val theme: Theme = Theme(),
     /** The screensaver chosen in SETTINGS. */
     val saver: SaverConfig = SaverConfig(),
+    /** The looks chosen in ADD COOLNESS. */
+    val cool: Coolness = Coolness(),
 ) {
     companion object {
         const val DEFAULT_SYMBOL_SP = 14f
@@ -36,6 +38,7 @@ object DesktopJson {
         state.layout?.let { o.put("layout", writeLayout(it)) }
         o.put("theme", state.theme.toJson())
         o.put("saver", state.saver.toJson())
+        o.put("cool", state.cool.toJson())
         return o.toString(1)
     }
 
@@ -55,6 +58,7 @@ object DesktopJson {
                     sp.coerceIn(DesktopState.MIN_SYMBOL_SP, DesktopState.MAX_SYMBOL_SP), layout,
                     Theme.fromJson(o.optJSONObject("theme")),
                     SaverConfig.fromJson(o.optJSONObject("saver")),
+                    Coolness.fromJson(o.optJSONObject("cool")),
                 )
             }
         }

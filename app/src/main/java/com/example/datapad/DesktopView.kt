@@ -39,6 +39,9 @@ import com.example.datapad.ui.Look
 import com.example.datapad.ui.SoftKeys
 import com.example.datapad.ui.Panel
 import com.example.datapad.ui.SettingsPanel
+import com.example.datapad.ui.CoolPanel
+import com.example.datapad.ui.Looks
+import com.example.datapad.desk.Corners
 import com.example.datapad.ui.SplashScreen
 import com.example.datapad.ui.SplitEditor
 import java.util.Locale
@@ -67,10 +70,12 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private val desktop: Desktop = app.desktop
     private val runtime: Runtime = app.runtime
     private val look = Look(resources)
+    private val looks = Looks(context, look)
 
     /** Picks up changes made elsewhere: a power cut stopping a tool, Load All. */
     private val desktopChanged: () -> Unit = {
         applyTheme()
+        invalidate() // ADD COOLNESS may have changed what is drawn
         layout?.let { l ->
             // A theme change (60 a second while a colour slider moves) leaves the layout alone.
             if (desktop.layout !== shownSource) {
@@ -82,6 +87,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             if (keyArea >= 0 && runtime.tool(keyArea) == null) dropKeyboard()
         }
     }
+
+    /** Set by the activity: the system's picture picker, for ADD COOLNESS. */
+    var choosePicture: (() -> Unit)? = null
 
     /** Set by the activity: PREVIEW in SETTINGS > SCREENSAVER. */
     var onPreviewSaver: ((com.example.datapad.saver.SaverConfig.Kind) -> Unit)? = null
@@ -165,6 +173,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     /** Borders between areas, as drawLines pairs. Rebuilt on every layout or size change. */
     private var frameLines = FloatArray(0)
+    private var frameCorners: List<Corners.Corner> = emptyList()
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
@@ -204,6 +213,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         layout = l
         if (!sameCells) {
             frameLines = borderLines { c, r -> l.ownerAt(c, r) }
+            frameCorners = Corners.find(l.cols, l.rows) { c, r -> l.ownerAt(c, r) }
             buildGeometry(l)
         }
         invalidate()
@@ -680,7 +690,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 items += ContextMenu.Item("triggers", "HOLD WHEN...")
             }
         }
-        items += ContextMenu.Item("cool", "ADD COOLNESS", false)
+        items += ContextMenu.Item("cool", "ADD COOLNESS")
         items += ContextMenu.Item("settings", "SETTINGS")
         items += ContextMenu.Item("save", "SAVE ALL")
         items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
@@ -761,7 +771,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 leaveMode()
                 showSplash()
             }
-            item.id == "cool" -> flash("${item.label}: NOT BUILT YET")
+            item.id == "cool" -> {
+                leaveMode()
+                showPanel(-1, CoolPanel(desktop) { choosePicture?.invoke() })
+            }
             item.id == "save" -> {
                 leaveMode()
                 flash(if (desktop.saveAll()) "SAVED" else "SAVE FAILED")
@@ -1227,8 +1240,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         val now = SystemClock.uptimeMillis()
         var animating = false
 
+        val cool = desktop.cool
+        looks.drawBackdrop(canvas, width, height, desktop.theme, cool)
         drawTools(canvas, l)
-        canvas.drawLines(frameLines, look.frame)
+        looks.drawFrames(canvas, frameLines, frameCorners, width.toFloat() / l.cols, height.toFloat() / l.rows, desktop.theme, cool)
 
         when (mode) {
             Mode.DESK -> Unit
@@ -1287,6 +1302,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 animating = true
             }
         }
+
+        looks.drawScanLines(canvas, width, height, cool)
 
         if (animating) postInvalidateOnAnimation()
     }

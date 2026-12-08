@@ -22,12 +22,17 @@ data class Theme(
     val frame: Int = DEFAULT_MAIN,
     /** 0 = frames vanish into the background, 1 = frames at full [frame] colour. */
     val frameBrightness: Float = DEFAULT_FRAME_BRIGHTNESS,
+    /** The colour of text, or null to write in the main colour. */
+    val text: Int? = null,
 ) {
+    /** What text is written in. */
+    val ink: Int get() = text ?: main
+
     /** What area borders are drawn in. */
     val frameLine: Int get() = mix(background, frame, frameBrightness)
 
     /** Secondary text: labels, units, axes. */
-    val dim: Int get() = mix(background, main, 0.45f)
+    val dim: Int get() = mix(background, ink, 0.45f)
 
     /** Faint grid of Draw Split. */
     val gridBase: Int get() = mix(background, frame, 0.18f)
@@ -41,6 +46,7 @@ data class Theme(
         put("background", hex(background))
         put("frame", hex(frame))
         put("frameBrightness", frameBrightness.toDouble())
+        text?.let { put("text", hex(it)) }
     }
 
     companion object {
@@ -58,6 +64,7 @@ data class Theme(
                 frame = parse(o.optString("frame"), d.frame),
                 frameBrightness = o.optDouble("frameBrightness", d.frameBrightness.toDouble()).toFloat()
                     .let { if (it.isFinite()) it.coerceIn(0f, 1f) else d.frameBrightness },
+                text = o.optString("text").takeIf { it.isNotEmpty() }?.let { s -> parse(s, 0).takeIf { it != 0 } },
             )
         }
 

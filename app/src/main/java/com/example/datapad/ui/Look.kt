@@ -108,8 +108,8 @@ class Look(private val res: Resources) {
         panel.color = Theme.withAlpha(t.panel, 235)
         panelLine.color = t.main
         pressed.color = Theme.withAlpha(t.main, 70)
-        text.color = t.main
+        text.color = t.ink
         textDim.color = t.dim
-        textSmall.color = t.main
+        textSmall.color = t.ink
     }
 }

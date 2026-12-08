@@ -12,6 +12,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import com.example.datapad.code.CodeEditor
+import com.example.datapad.desk.Coolness
+import com.example.datapad.ui.Looks
 import com.example.datapad.files.FileBrowser
 import com.example.datapad.runner.RunnerRequest
 import com.example.datapad.runner.RunnerWindows
@@ -114,6 +116,7 @@ class DesktopActivity : Activity() {
         browser.onActivity = { poke() }
         browser.onLongHold = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
         desktop.onPreviewSaver = { showSaver(it) }
+        desktop.choosePicture = { choosePicture() }
         desktop.onUserActivity = { poke() }
         desktop.security = securityHost
         desktop.onLongPress = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
@@ -369,10 +372,43 @@ class DesktopActivity : Activity() {
         } catch (_: SecurityException) {} // already gone
     }
 
+    /** ADD COOLNESS: a picture for behind the tools, from the system's picker. */
+    private fun choosePicture() {
+        try {
+            startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), REQ_PICTURE)
+        } catch (e: android.content.ActivityNotFoundException) {
+            desktop.flash("NO PICTURE PICKER ON THIS DEVICE")
+        }
+    }
+
+    /** Copies the picture into the datapad's own storage: no lasting permission, and ZZZ wipes it. */
+    private fun takePicture(uri: Uri) {
+        val app = application as DatapadApp
+        Thread {
+            val file = Looks.pictureFile(this)
+            val part = java.io.File(file.path + ".part")
+            val ok = try {
+                contentResolver.openInputStream(uri)!!.use { from -> part.outputStream().use { from.copyTo(it) } }
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(part.path, bounds)
+                bounds.outWidth > 0 && part.renameTo(file)
+            } catch (e: Exception) {
+                Log.w(TAG, "picture not copied: $e")
+                false
+            }
+            part.delete()
+            runOnUiThread {
+                if (!ok) desktop.flash("THAT PICTURE CANNOT BE READ")
+                else app.desktop.setCool(app.desktop.cool.copy(backdrop = Coolness.Backdrop.PICTURE, picture = app.desktop.cool.picture + 1))
+            }
+        }.start()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
+        if (requestCode == REQ_PICTURE && resultCode == RESULT_OK && uri != null) takePicture(uri)
         if (requestCode != REQ_FOLDER || resultCode != RESULT_OK || uri == null) return
         val store = (application as DatapadApp).security
         try {
@@ -735,6 +771,7 @@ class DesktopActivity : Activity() {
         private const val REQ_NOTIFY = 1
         private const val REQ_TOOL = 2
         private const val REQ_FOLDER = 3
+        private const val REQ_PICTURE = 4
         private const val VOL_SETTLE_MS = 600L
 
         /**
