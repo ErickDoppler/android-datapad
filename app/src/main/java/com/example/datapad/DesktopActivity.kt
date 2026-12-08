@@ -431,6 +431,19 @@ class DesktopActivity : Activity() {
             store.config = store.config.copy(zzzFolder = "")
         }
 
+        // Asked at every draw of the settings: looked up again only now and then.
+        private var there = false
+        private var lookedAt = 0L
+
+        override fun documentsThere(): Boolean {
+            val now = SystemClock.uptimeMillis()
+            if (now - lookedAt > 2000) {
+                lookedAt = now
+                there = com.example.datapad.security.SecureFolder.docs(this@DesktopActivity) != null
+            }
+            return there
+        }
+
         override fun lockNow() {
             val app = application as DatapadApp
             if (store.secret == null) return

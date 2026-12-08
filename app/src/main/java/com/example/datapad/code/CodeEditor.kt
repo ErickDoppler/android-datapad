@@ -24,6 +24,7 @@ import com.example.datapad.files.Encoding
 import com.example.datapad.files.FileOps
 import com.example.datapad.files.Paths
 import com.example.datapad.files.TextFile
+import com.example.datapad.security.SecureFolder
 import com.example.datapad.files.Wildcard
 import com.example.datapad.files.signIn
 import com.example.datapad.ui.Look
@@ -561,6 +562,7 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
     private fun folder(): String {
         ws().current?.path?.let { return Paths.parent(it) }
         lastFolder?.let { return it }
+        SecureFolder.docs(activity)?.let { return it.path }
         val own = File(activity.getExternalFilesDir(null) ?: activity.filesDir, "Code")
         own.mkdirs()
         return own.path

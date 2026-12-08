@@ -270,7 +270,11 @@ class SettingsPanel(
             return out
         }
         out += "ZZZ WIPES LAYOUT, DOCUMENTS, SETTINGS AND THE LOCK: OVERWRITTEN, THEN DELETED."
-        if (cfg.zzzFolder.isNotEmpty()) out += "IT ALSO ERASES EVERY FILE IN ${FolderWipe.name(cfg.zzzFolder)}; THE EMPTY FOLDER STAYS."
+        if (cfg.zzzFolder.isNotEmpty()) {
+            out += "IT ALSO ERASES EVERY FILE IN ${FolderWipe.name(cfg.zzzFolder)}; THE EMPTY FOLDER STAYS."
+            out += if (security?.documentsThere() == true) "NEW PROGRAMS AND VOICE NOTES ARE SAVED IN ITS DOCS FOLDER."
+            else "TO SAVE DOCUMENTS THERE THE DATAPAD NEEDS STORAGE ACCESS: ALLOW IT IN THE FILE BROWSER."
+        }
         out += if (cfg.zzzArmed) "A TRIGGER WORKS ON THE DESKTOP AND THE LOCK SCREEN, THEN A 3 S HOLD CONFIRMS."
         else "NO TRIGGER CHOSEN: ONLY RUN ZZZ NOW STARTS IT."
         if (cfg.zzzKeys.isNotEmpty()) out += "KEYBOARD: HOLD ${cfg.zzzMods.label} AND TYPE ${cfg.zzzKeys.toList().joinToString(" ")}."

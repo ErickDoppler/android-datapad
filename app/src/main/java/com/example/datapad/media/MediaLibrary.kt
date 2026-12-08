@@ -1,5 +1,6 @@
 package com.example.datapad.media
 
+import com.example.datapad.security.SecureFolder
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -44,15 +45,25 @@ object MediaLibrary {
     fun folder(c: Context): File =
         (c.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(c.filesDir, "Music")).also { it.mkdirs() }
 
-    /** Where the recorder puts its files (Android/data/.../files/Recordings over USB). */
+    /**
+     * Where the recorder puts its files: DOCS/Recordings in the folder ZZZ erases
+     * when there is one to write to, else the datapad's own
+     * (Android/data/.../files/Recordings over USB).
+     */
     fun recordings(c: Context): File =
+        SecureFolder.docs(c)?.let { File(it, "Recordings") }?.takeIf { it.isDirectory || it.mkdirs() }
+            ?: ownRecordings(c)
+
+    private fun ownRecordings(c: Context): File =
         (c.getExternalFilesDir("Recordings") ?: File(c.filesDir, "Recordings")).also { it.mkdirs() }
 
     /** The recordings, newest first (by when they were made: a renamed one keeps its place), on the main thread. */
     fun scanRecordings(c: Context, done: (List<Track>) -> Unit) {
         val app = c.applicationContext
         worker.execute {
-            val list = own(recordings(app)).sortedByDescending { File(Uri.parse(it.uri).path ?: "").lastModified() }
+            // Both places: notes made before the folder was chosen stay in sight.
+            val folders = listOf(recordings(app), ownRecordings(app)).distinct()
+            val list = folders.flatMap { own(it) }.sortedByDescending { File(Uri.parse(it.uri).path ?: "").lastModified() }
             main.post { done(list) }
         }
     }

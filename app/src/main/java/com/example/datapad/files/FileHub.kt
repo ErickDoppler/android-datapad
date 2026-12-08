@@ -113,6 +113,7 @@ class FileHub(context: Context) {
     fun places(): List<Pair<String, String>> {
         val out = ArrayList(drives())
         app.getExternalFilesDir(null)?.let { out += "DATAPAD FILES" to it.path }
+        com.example.datapad.security.SecureFolder.docs(app)?.let { out += "DOCS" to it.path }
         for (share in shares()) out += share to share
         return out
     }

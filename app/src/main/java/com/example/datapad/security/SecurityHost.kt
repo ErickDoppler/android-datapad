@@ -21,6 +21,9 @@ interface SecurityHost {
 
     fun removeZzzFolder()
 
+    /** Whether the datapad can save its documents into the folder ZZZ erases. */
+    fun documentsThere(): Boolean
+
     fun lockNow()
 
     fun shadowNow()
