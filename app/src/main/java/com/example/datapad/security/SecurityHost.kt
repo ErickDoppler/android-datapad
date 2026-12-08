@@ -23,6 +23,14 @@ interface SecurityHost {
 
     fun lockNow()
 
+    fun shadowNow()
+
+    /** Takes the place to watch from where the GPS says the device is now. */
+    fun setPlaceHere()
+
+    /** Ask Android for what a lock condition needs: the microphone or the location. */
+    fun askFor(permission: String)
+
     /** Straight to the ZZZ confirm screen. */
     fun runZzz()
 }

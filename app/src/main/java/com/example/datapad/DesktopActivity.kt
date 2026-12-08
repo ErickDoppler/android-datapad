@@ -21,6 +21,8 @@ import com.example.datapad.saver.SaverConfig
 import com.example.datapad.saver.SaverView
 import com.example.datapad.security.AppWipe
 import com.example.datapad.security.LockView
+import com.example.datapad.security.LockWatch
+import com.example.datapad.security.ShadowView
 import com.example.datapad.security.SecretHash
 import com.example.datapad.security.FolderWipe
 import com.example.datapad.security.SecurityConfig
@@ -84,11 +86,13 @@ class DesktopActivity : Activity() {
         saverView = SaverView(this)
         lockView = LockView(this)
         zzzView = ZzzView(this)
-        // Bottom to top: the desktop (with the file browser and code editor), the lock, the screensaver, the ZZZ confirm.
+        shadowView = ShadowView(this)
+        // Bottom to top: the desktop (with the file browser and code editor), the lock, the screensaver, shadow mode, the ZZZ confirm.
         setContentView(android.widget.FrameLayout(this).apply {
             addView(workspace)
             addView(lockView)
             addView(saverView)
+            addView(shadowView)
             addView(zzzView)
         })
         app.runtime.openFiles = {
@@ -127,13 +131,15 @@ class DesktopActivity : Activity() {
         lockView.onCancel = { endFlow() }
         lockView.onLongPress = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
         zzzView.onConfirm = { AppWipe.run(this) }
-        zzzView.onCancel = { hint("ZZZ CANCELLED") }
+        zzzView.onCancel = { zzzCancelled() }
+        shadowView.onKnock = { leaveShadow() }
+        shadowView.onLongPress = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
         lockView.applyTheme(app.desktop.theme)
         app.desktop.addListener(saverChanged)
         app.security.addListener(securityChanged)
-        if (app.locked) showLock()
+        if (app.security.shadowed) showShadow() else if (app.locked) showLock()
         // A fresh launch shows what every gesture and button does, unless the user turned it off.
-        if (savedInstanceState == null && prefs.showSplash) desktop.showSplash()
+        if (savedInstanceState == null && prefs.showSplash && !app.security.shadowed) desktop.showSplash()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         enterImmersive()
 
@@ -168,10 +174,12 @@ class DesktopActivity : Activity() {
         resumed = true
         applyKeepOn()
         poke()
+        rewatch()
     }
 
     override fun onPause() {
         resumed = false
+        lockWatch.watch(null)
         editor.sync()
         handler.removeCallbacks(idle)
         handler.removeCallbacks(idleLock)
@@ -207,7 +215,7 @@ class DesktopActivity : Activity() {
     private val idle = Runnable {
         val c = (application as DatapadApp).desktop.saver
         if (resumed && browser.watching) poke()
-        else if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing) showSaver(c.kind)
+        else if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing && !shadowView.showing) showSaver(c.kind)
     }
 
     private val saverChanged: () -> Unit = {
@@ -300,6 +308,80 @@ class DesktopActivity : Activity() {
     private val securityChanged: () -> Unit = {
         trigger.config = (application as DatapadApp).security.config
         poke()
+        rewatch()
+    }
+
+    // ------------------------------------------------------ shadow and conditions
+    //
+    // Shadow mode covers everything with a black or dead-looking screen; the
+    // tools keep running, as behind the lock. It is left by tapping the four
+    // corners, and then the lock asks as usual. The lock conditions are watched
+    // only while the datapad is on screen and unlocked.
+
+    private lateinit var shadowView: ShadowView
+    private val lockWatch by lazy {
+        LockWatch((application as DatapadApp).sensors) { why -> conditionMet(why) }
+    }
+    private val quiet by lazy {
+        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setOnAudioFocusChangeListener {}.build()
+    }
+
+    /** Starts or stops the watching to fit the state of things. */
+    private fun rewatch() {
+        val app = application as DatapadApp
+        val cfg = app.security.config
+        val armed = resumed && !app.locked && !shadowView.showing && cfg.watches &&
+            (cfg.conditionShadows || app.security.secret != null)
+        lockWatch.watch(if (armed) cfg else null)
+    }
+
+    private fun conditionMet(why: String) {
+        val app = application as DatapadApp
+        Log.i(TAG, "lock condition: $why")
+        if (app.security.config.conditionShadows) securityHost.shadowNow() else securityHost.lockNow()
+    }
+
+    private fun showShadow() {
+        val app = application as DatapadApp
+        flowGen++
+        desktop.releaseKeyboard()
+        browser.releaseKeyboard()
+        editor.releaseKeyboard()
+        runnerWindows.releaseKeyboard()
+        if (saverView.showing) saverView.stop()
+        lockView.hide()
+        workspace.visibility = View.INVISIBLE
+        shadowView.show(app.security.config.shadow)
+        dim(true)
+        // A dead device makes no sound: whatever honours audio focus pauses.
+        getSystemService(AudioManager::class.java).requestAudioFocus(quiet)
+        rewatch()
+    }
+
+    /** The backlight as low as it goes behind the black shadow screen, else the system's own. */
+    private fun dim(on: Boolean) {
+        val dark = on && (application as DatapadApp).security.config.shadow == SecurityConfig.Shadow.BLACK
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (dark) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+
+    private fun leaveShadow() {
+        val app = application as DatapadApp
+        app.security.shadowed = false
+        shadowView.hide()
+        dim(false)
+        getSystemService(AudioManager::class.java).abandonAudioFocusRequest(quiet)
+        if (app.locked) showLock() else workspace.visibility = View.VISIBLE
+        poke()
+        rewatch()
+        Log.i(TAG, "shadow left")
+    }
+
+    private fun zzzCancelled() {
+        // Behind shadow mode nothing is said: back to dark.
+        if (shadowView.showing) dim(true) else hint("ZZZ CANCELLED")
     }
 
     private val idleLock = Runnable {
@@ -356,6 +438,34 @@ class DesktopActivity : Activity() {
             showLock()
         }
 
+        override fun shadowNow() {
+            val app = application as DatapadApp
+            store.shadowed = true
+            if (store.secret != null) app.locked = true
+            showShadow()
+        }
+
+        override fun setPlaceHere() {
+            val gps = (application as DatapadApp).sensors.gps
+            if (!gps.permitted) return askFor(Manifest.permission.ACCESS_FINE_LOCATION)
+            desktop.flash("WAITING FOR THE GPS...")
+            lockWatch.here { at ->
+                if (at == null) desktop.flash("NO GPS FIX: PLACE NOT SET") else {
+                    store.config = store.config.copy(placeLat = at.first, placeLon = at.second, placeSet = true)
+                    desktop.flash("PLACE SET")
+                    desktop.invalidate()
+                }
+            }
+        }
+
+        override fun askFor(permission: String) {
+            if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+            // Android 12 wants the coarse location asked for along with the fine one.
+            val perms = if (permission == Manifest.permission.ACCESS_FINE_LOCATION)
+                arrayOf(permission, Manifest.permission.ACCESS_COARSE_LOCATION) else arrayOf(permission)
+            requestPermissions(perms, REQ_TOOL)
+        }
+
         override fun runZzz() {
             showZzz()
         }
@@ -363,6 +473,7 @@ class DesktopActivity : Activity() {
 
     private fun showZzz() {
         val folder = (application as DatapadApp).security.config.zzzFolder
+        dim(false)
         zzzView.show(folder.takeIf { it.isNotEmpty() }?.let { FolderWipe.name(it) })
     }
 
@@ -432,8 +543,11 @@ class DesktopActivity : Activity() {
         val s = (application as DatapadApp).security
         val secret = s.secret ?: return
         flow = Flow.UNLOCK
+        // Behind shadow mode nothing of the lock may show, not even its keyboard.
+        if (shadowView.showing) return
         openLockLayer(secret.kind, "LOCKED", false)
         lockView.refuseUntil(s.lockedOutUntil)
+        rewatch()
         Log.i(TAG, "locked")
     }
 
@@ -460,6 +574,7 @@ class DesktopActivity : Activity() {
         lockView.hide()
         workspace.visibility = if (saverView.showing) View.INVISIBLE else View.VISIBLE
         poke()
+        rewatch()
     }
 
     private fun askNew() {
@@ -553,6 +668,7 @@ class DesktopActivity : Activity() {
     }
 
     private fun hint(text: String) {
+        if (shadowView.showing) return
         if (lockView.showing) lockView.say(text) else desktop.flash(text)
     }
 
@@ -576,7 +692,7 @@ class DesktopActivity : Activity() {
         if (code == KeyEvent.KEYCODE_BACK && (browser.showing || editor.showing) && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) return true
         if (zzzView.showing) {
             // Any key is a no.
-            if (event.action == KeyEvent.ACTION_DOWN) { zzzView.hide(); hint("ZZZ CANCELLED"); swallowKeys += code }
+            if (event.action == KeyEvent.ACTION_DOWN) { zzzView.hide(); zzzCancelled(); swallowKeys += code }
             return true
         }
         // ZZZ steps count everywhere, before anything else sees the key.
@@ -601,6 +717,8 @@ class DesktopActivity : Activity() {
                 if (r != ZzzTrigger.Result.None) { swallowKeys += code; return true }
             }
         }
+        // In shadow mode no key does anything but count towards ZZZ.
+        if (shadowView.showing) return true
         if (saverView.showing) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 hideSaver()
@@ -626,7 +744,10 @@ class DesktopActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_TOOL) (application as DatapadApp).runtime.permissionsChanged()
+        if (requestCode == REQ_TOOL) {
+            (application as DatapadApp).runtime.permissionsChanged()
+            lockWatch.restart()
+        }
     }
 
     override fun onDestroy() {
@@ -653,6 +774,7 @@ class DesktopActivity : Activity() {
         // Back closes the menu or leaves Draw Split. The desktop is the bottom
         // of the stack, so with nothing open Back does nothing.
         when {
+            shadowView.showing -> {}
             editor.showing -> editor.back()
             browser.showing -> browser.back()
             runnerWindows.showing -> runnerWindows.back()

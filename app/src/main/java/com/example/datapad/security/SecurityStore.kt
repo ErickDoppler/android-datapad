@@ -38,6 +38,11 @@ class SecurityStore(context: Context) {
         changed()
     }
 
+    /** Shadow mode is on; kept so that a restart does not show the desktop. */
+    var shadowed: Boolean
+        get() = sp.getBoolean(KEY_SHADOWED, false)
+        set(value) { sp.edit().putBoolean(KEY_SHADOWED, value).commit() }
+
     /** Wrong tries in a row, kept across restarts so a restart does not reset the wait. */
     val fails: Int get() = sp.getInt(KEY_FAILS, 0)
 
@@ -76,6 +81,7 @@ class SecurityStore(context: Context) {
     companion object {
         const val NAME = "security"
         private const val KEY_CONFIG = "config"
+        private const val KEY_SHADOWED = "shadowed"
         private const val KEY_KIND = "kind"
         private const val KEY_SALT = "salt"
         private const val KEY_ITER = "iterations"

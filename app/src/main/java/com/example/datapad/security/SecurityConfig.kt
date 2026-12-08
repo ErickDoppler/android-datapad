@@ -27,7 +27,22 @@ data class SecurityConfig(
     val zzzMods: Mods = Mods.CTRL_ALT,
     /** The folder ZZZ erases besides the datapad's own storage: a picker tree URI; empty = none. */
     val zzzFolder: String = "",
+    val shadow: Shadow = Shadow.BLACK,
+    /** What a condition does: shadow mode instead of the lock. */
+    val conditionShadows: Boolean = false,
+    val faceDown: Boolean = false,
+    val shock: Shock = Shock.OFF,
+    val clap: Boolean = false,
+    val place: Place = Place.OFF,
+    /** The place itself; [placeSet] is false until it has been taken from the GPS. */
+    val placeLat: Double = 0.0,
+    val placeLon: Double = 0.0,
+    val placeSet: Boolean = false,
+    val placeRadiusM: Int = 500,
 ) {
+    /** Whether anything besides time is to be watched. */
+    val watches: Boolean get() = faceDown || shock != Shock.OFF || clap || (place != Place.OFF && placeSet)
+
     val idleLockMs: Long get() = idleLockMin * 60_000L
 
     /** Whether any ZZZ trigger is armed. */
@@ -42,7 +57,26 @@ data class SecurityConfig(
         .put("zzzKeys", zzzKeys)
         .put("zzzMods", zzzMods.id)
         .put("zzzFolder", zzzFolder)
+        .put("shadow", shadow.id)
+        .put("conditionShadows", conditionShadows)
+        .put("faceDown", faceDown)
+        .put("shock", shock.id)
+        .put("clap", clap)
+        .put("place", place.id)
+        .put("placeLat", placeLat)
+        .put("placeLon", placeLon)
+        .put("placeSet", placeSet)
+        .put("placeRadiusM", placeRadiusM)
         .toString()
+
+    enum class Shadow(val id: String, val label: String) { BLACK("black", "BLACK"), BRICKED("bricked", "BRICKED") }
+
+    /** [g] is the reading, gravity included, that counts as a knock. */
+    enum class Shock(val id: String, val label: String, val g: Float) {
+        OFF("off", "OFF", 0f), G2("2g", "2 G", 2f), G3("3g", "3 G", 3f), G5("5g", "5 G", 5f), DROP("drop", "DROP", 0f),
+    }
+
+    enum class Place(val id: String, val label: String) { OFF("off", "OFF"), LEAVING("leaving", "LEAVING"), ENTERING("entering", "ENTERING") }
 
     /** The modifiers held while the keys are typed. */
     enum class Mods(val id: String, val label: String, val ctrl: Boolean, val alt: Boolean, val shift: Boolean) {
@@ -76,6 +110,7 @@ data class SecurityConfig(
         val IDLE_MINUTES = intArrayOf(0, 1, 5, 15, 30)
         val VOLUME_PAIRS = intArrayOf(0, 3, 5, 7)
         val LONG_PRESSES = intArrayOf(0, 3, 5)
+        val RADII_M = intArrayOf(100, 500, 2000)
 
         /** Missing or out-of-range values fall back one by one; unreadable text gives the defaults. */
         fun parse(json: String?): SecurityConfig {
@@ -95,6 +130,16 @@ data class SecurityConfig(
                     else if (o.optBoolean("zzzKeyboard")) PRESET_SHORT else d.zzzKeys,
                     zzzMods = Mods.values().firstOrNull { it.id == o.optString("zzzMods") } ?: d.zzzMods,
                     zzzFolder = o.optString("zzzFolder"),
+                    shadow = Shadow.values().firstOrNull { it.id == o.optString("shadow") } ?: d.shadow,
+                    conditionShadows = o.optBoolean("conditionShadows"),
+                    faceDown = o.optBoolean("faceDown"),
+                    shock = Shock.values().firstOrNull { it.id == o.optString("shock") } ?: d.shock,
+                    clap = o.optBoolean("clap"),
+                    place = Place.values().firstOrNull { it.id == o.optString("place") } ?: d.place,
+                    placeLat = o.optDouble("placeLat", 0.0).takeIf { it in -90.0..90.0 } ?: 0.0,
+                    placeLon = o.optDouble("placeLon", 0.0).takeIf { it in -180.0..180.0 } ?: 0.0,
+                    placeSet = o.optBoolean("placeSet"),
+                    placeRadiusM = pick("placeRadiusM", RADII_M, d.placeRadiusM),
                 )
             } catch (_: Exception) {
                 SecurityConfig()

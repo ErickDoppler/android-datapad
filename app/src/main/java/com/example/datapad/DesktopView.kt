@@ -719,6 +719,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
         items += ContextMenu.Item("help", "HELP")
         if (security?.store?.secret != null) items += ContextMenu.Item("lock", "LOCK NOW")
+        if (security != null) items += ContextMenu.Item("shadow", "SHADOW")
         return items
     }
 
@@ -785,6 +786,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             item.id == "settings" -> {
                 leaveMode()
                 showPanel(-1, SettingsPanel(desktop, { onPreviewSaver?.invoke(it) }, ::systemScreenTimeoutMs, security))
+            }
+            item.id == "shadow" -> {
+                leaveMode()
+                security?.shadowNow()
             }
             item.id == "lock" -> {
                 leaveMode()

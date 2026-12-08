@@ -80,6 +80,10 @@ class SettingsPanel(
         val bottom = tabBoxes[0].bottom
         c.drawLine(r.left, bottom, r.right, bottom, s.line)
         content.set(r.left, bottom, r.right, r.bottom)
+        if (tab != drawnTab) {
+            drawnTab = tab
+            scroll = 0f
+        }
         c.save()
         c.clipRect(content)
         when (tab) {
@@ -89,6 +93,11 @@ class SettingsPanel(
         }
         c.restore()
     }
+
+    private var scroll = 0f
+    private var overflow = 0f
+    private var dragY = 0f
+    private var drawnTab = -1
 
     private val tabFill = Paint()
     private val content = RectF()
@@ -103,14 +112,38 @@ class SettingsPanel(
             }
         }
         if (!content.contains(x, y) && kind != TouchKind.DRAG && kind != TouchKind.DRAG_END) return false
-        return if (tab == 0) touchColours(kind, x, y) else (kind == TouchKind.TAP && form.tap(x, y))
+        if (tab == 0) return touchColours(kind, x, y)
+        // The other tabs scroll by a drag when their rows do not fit.
+        when (kind) {
+            TouchKind.TAP -> return form.tap(x, y)
+            TouchKind.DRAG_START -> {
+                if (overflow <= 0f) return false
+                dragY = y
+            }
+            TouchKind.DRAG, TouchKind.DRAG_END -> {
+                scroll = (scroll + dragY - y).coerceIn(0f, overflow)
+                dragY = y
+            }
+        }
+        return true
+    }
+
+    /** Starts a tab's form, moved up by how far it is scrolled. */
+    private fun beginForm(r: RectF, s: ToolStyle) {
+        val edge = s.text.textSize * 0.3f
+        form.begin(RectF(r.left + edge, r.top + edge - scroll, r.right - edge, r.bottom), s)
+    }
+
+    private fun endForm(r: RectF, s: ToolStyle) {
+        overflow = (form.y + scroll + s.text.textSize - r.bottom).coerceAtLeast(0f)
+        scroll = scroll.coerceAtMost(overflow)
     }
 
     // ----------------------------------------------------------- screensaver
 
     private fun drawSaver(c: Canvas, r: RectF, s: ToolStyle) {
         val cfg = desktop.saver
-        form.begin(RectF(r.left + s.text.textSize * 0.3f, r.top + s.text.textSize * 0.3f, r.right - s.text.textSize * 0.3f, r.bottom), s)
+        beginForm(r, s)
         val labels = listOf("SCREENSAVER", "START AFTER", "CLOCK", "KEEP SCREEN ON")
         val w = labels.maxOf { it.length }
         fun l(i: Int) = labels[i].padEnd(w)
@@ -127,6 +160,7 @@ class SettingsPanel(
         }
         form.y += s.text.textSize * 0.4f
         for (note in notes(cfg)) form.text(c, note, s.dim)
+        endForm(r, s)
     }
 
     // -------------------------------------------------------------- security
@@ -136,8 +170,9 @@ class SettingsPanel(
         val store = host.store
         val cfg = store.config
         val secret = store.secret
-        form.begin(RectF(r.left + s.text.textSize * 0.3f, r.top + s.text.textSize * 0.3f, r.right - s.text.textSize * 0.3f, r.bottom), s)
-        val labels = listOf("LOCK", "LOCK WHEN LEAVING", "LOCK AFTER IDLE", "ZZZ", "VOLUME UP+DOWN", "2-SECOND PRESSES", "KEYBOARD", "KEYS HELD", "ERASE FOLDER")
+        beginForm(r, s)
+        val labels = listOf("LOCK", "LOCK WHEN LEAVING", "LOCK AFTER IDLE", "ZZZ", "VOLUME UP+DOWN", "2-SECOND PRESSES", "KEYBOARD", "KEYS HELD", "ERASE FOLDER",
+            "SHADOW LOOKS", "CONDITIONS", "FACE DOWN", "SHOCK", "DOUBLE CLAP", "PLACE", "PLACE RADIUS", "THE PLACE")
         val w = labels.maxOf { it.length }
         fun l(i: Int) = labels[i].padEnd(w)
         fun set(c2: SecurityConfig) { store.config = c2 }
@@ -155,6 +190,34 @@ class SettingsPanel(
             form.choices(c, s, l(2), idle.map { if (it == 0) "NEVER" else "$it MIN" }, idle.indexOf(cfg.idleLockMin)) {
                 set(cfg.copy(idleLockMin = idle[it]))
             }
+        }
+
+        form.y += s.text.textSize * 0.3f
+        val looks = SecurityConfig.Shadow.values()
+        form.choices(c, s, l(9), looks.map { it.label } + "SHADOW NOW", cfg.shadow.ordinal) {
+            if (it < looks.size) set(cfg.copy(shadow = looks[it])) else host.shadowNow()
+        }
+
+        form.y += s.text.textSize * 0.3f
+        form.choices(c, s, l(10), listOf("LOCK", "SHADOW"), if (cfg.conditionShadows) 1 else 0) { set(cfg.copy(conditionShadows = it == 1)) }
+        form.choices(c, s, l(11), listOf("NO", "YES"), if (cfg.faceDown) 1 else 0) { set(cfg.copy(faceDown = it == 1)) }
+        val shocks = SecurityConfig.Shock.values()
+        form.choices(c, s, l(12), shocks.map { it.label }, cfg.shock.ordinal) { set(cfg.copy(shock = shocks[it])) }
+        form.choices(c, s, l(13), listOf("NO", "YES"), if (cfg.clap) 1 else 0) {
+            set(cfg.copy(clap = it == 1))
+            if (it == 1) host.askFor(android.Manifest.permission.RECORD_AUDIO)
+        }
+        val places = SecurityConfig.Place.values()
+        form.choices(c, s, l(14), places.map { it.label }, cfg.place.ordinal) {
+            set(cfg.copy(place = places[it]))
+            if (places[it] != SecurityConfig.Place.OFF) host.askFor(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        if (cfg.place != SecurityConfig.Place.OFF) {
+            val radii = SecurityConfig.RADII_M
+            form.choices(c, s, l(15), radii.map { if (it < 1000) "$it M" else "${it / 1000} KM" }, radii.indexOf(cfg.placeRadiusM)) {
+                set(cfg.copy(placeRadiusM = radii[it]))
+            }
+            form.choices(c, s, l(16), listOf(if (cfg.placeSet) "SET" else "NOT SET", "TAKE WHERE I AM"), 0) { if (it == 1) host.setPlaceHere() }
         }
 
         form.y += s.text.textSize * 0.3f
@@ -190,12 +253,18 @@ class SettingsPanel(
         }
         form.y += s.text.textSize * 0.3f
         for (note in securityNotes(cfg, secret != null)) form.text(c, note, s.dim)
+        endForm(r, s)
     }
 
     private fun securityNotes(cfg: SecurityConfig, locked: Boolean): List<String> {
         val out = ArrayList<String>()
         if (locked) out += "LOCKS AT START" + (if (cfg.lockOnLeave) ", WHEN THE SCREEN GOES OFF OR YOU LEAVE" else "") +
             (if (cfg.idleLockMin > 0) ", AFTER ${cfg.idleLockMin} MIN IDLE" else "") + ", AND WITH LOCK NOW."
+        out += "LEAVE SHADOW BY TAPPING THE CORNERS: TOP LEFT, TOP RIGHT, BOTTOM RIGHT, BOTTOM LEFT."
+        if (cfg.watches) {
+            out += "CONDITIONS ARE WATCHED ONLY WHILE THE DATAPAD IS ON SCREEN."
+            if (!locked && !cfg.conditionShadows) out += "NO PIN OR PASSWORD SET: THE CONDITIONS DO NOTHING UNLESS THEY SHADOW."
+        }
         if (!cfg.zzz) {
             out += "ZZZ WIPES EVERYTHING THE DATAPAD KEEPS. OFF: NOTHING TRIGGERS IT."
             return out
