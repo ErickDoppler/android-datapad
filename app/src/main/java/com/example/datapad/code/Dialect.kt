@@ -34,7 +34,7 @@ enum class Dialect(
         /** Whether the editor is the natural place for a file of this name. */
         fun wants(name: String): Boolean {
             val ext = name.substringAfterLast('.', "").lowercase()
-            return ext == "bas" || ext == "ino" || ext == "pde" || ext == "java"
+            return ext == "bas" || ext == "ino" || ext == "pde" || ext == "java" || ext == "prg" || ext == "tap"
         }
 
         private val C64_SIGNS = Regex("""(?i)\b(?:POKE\s*5\d{4}|SYS\s*\d{3,5}|PEEK\s*\(\s*5\d{4}|PRINT\s*CHR\$\s*\(\s*147\s*\))""")

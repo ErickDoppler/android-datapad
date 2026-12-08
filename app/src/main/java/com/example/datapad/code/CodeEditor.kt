@@ -575,7 +575,15 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
         val info = fs.info(path) ?: throw IOException("NO SUCH FILE")
         if (info.isDir) throw IOException("THAT IS A FOLDER")
         val bytes = fs.read(path).use { it.readBytes() }
-        if (TextFile.binary(bytes)) throw IOException("NOT A TEXT FILE (A TOKENISED PROGRAM CANNOT BE EDITED)")
+        Tokenized.of(Paths.name(path))?.let { format ->
+            try {
+                return TextFile.of(format.decode(bytes).toByteArray(), Encoding.UTF8)
+            } catch (e: BadProgram) {
+                // A text file that happens to be named so still opens as one.
+                if (TextFile.binary(bytes)) throw e
+            }
+        }
+        if (TextFile.binary(bytes)) throw IOException("NOT A TEXT FILE")
         return TextFile.of(bytes, encoding ?: Encoding.guess(bytes))
     }
 
@@ -619,7 +627,7 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
                 tab.scrollX = 0
                 tab.scrollY = 0
                 tab.load(path, file)
-                tab.dialect = Dialect.guess(tab.name, tab.text)
+                tab.dialect = Tokenized.of(tab.name)?.dialect ?: Dialect.guess(tab.name, tab.text)
                 message = null
                 if (showing) show()
                 sync()
@@ -665,8 +673,10 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
     private fun write(tab: Tab, path: String, check: Boolean, then: () -> Unit) {
         pull(tab)
         val text = tab.text
+        // A .prg or .tap is turned into its machine's bytes, on the worker: it needs what is there now.
+        val format = Tokenized.of(Paths.name(path))
         val bytes = try {
-            tab.bytes()
+            if (format == null) tab.bytes() else null
         } catch (e: CannotEncode) {
             dialogs.ask(
                 "${tab.encoding.label} CANNOT HOLD IT", listOf(FileOps.reason(e)),
@@ -679,20 +689,44 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
         }
         val base = tab.base
         val encoding = tab.encoding
+        val crlf = tab.crlf
+        val bom = tab.bom
+        val from = tab.path
         say("SAVING...")
         hub.worker.execute {
             var changed = false
+            var saved = text // what the file holds afterwards
             val result = runCatching {
                 val fs = hub.fs(path)
                 if (check && fs.info(path) != null) {
                     val now = runCatching { readText(path, encoding).text }.getOrNull()
                     changed = now != base && now != text
                 }
-                if (!changed) FileOps(hub::fs).save(path) { it.write(bytes) }
+                if (!changed) {
+                    val out = bytes ?: run {
+                        fun contents(p: String) = hub.fs(p).read(p).use { it.readBytes() }
+                        val old = when {
+                            fs.info(path) != null -> contents(path)
+                            // A copy of a tape takes the rest of the tape with it.
+                            format == Tokenized.TAP && from != null && Tokenized.of(Paths.name(from)) == format -> contents(from)
+                            else -> null
+                        }
+                        if (old != null && old.isNotEmpty() && !TextFile.binary(old)) {
+                            TextFile.encode(text, encoding, crlf, bom)
+                        } else {
+                            format!!.encode(text, old, Paths.name(path)).also { saved = format.decode(it) }
+                        }
+                    }
+                    FileOps(hub::fs).save(path) { it.write(out) }
+                }
             }
             main.post {
                 val e = result.exceptionOrNull()
                 when {
+                    e is BadProgram -> {
+                        say("NOT SAVED")
+                        dialogs.ask("NOT SAVED", listOf(FileOps.reason(e)), Dialogs.Choice("SAVE AS") { saveAs(then) })
+                    }
                     e != null -> {
                         if (e is AuthNeeded) signIn(activity, look, dialogs, hub, e) { write(tab, path, check, then) }
                         say("NOT SAVED: ${FileOps.reason(e)}")
@@ -709,7 +743,15 @@ class CodeEditor(private val activity: Activity) : FrameLayout(activity) {
                     else -> {
                         tab.path = path
                         tab.name = Paths.name(path)
-                        tab.base = text
+                        tab.base = saved
+                        pull(tab)
+                        // The listing as the machine gives it back: capitals, its own spacing.
+                        if (saved != text && tab.text == text) {
+                            tab.text = saved
+                            tab.cursor = tab.cursor.coerceIn(0, saved.length)
+                            drop(tab)
+                            if (showing && ws().current === tab) show()
+                        }
                         say("SAVED ${tab.name}")
                         if (showing) showTabs()
                         sync()
