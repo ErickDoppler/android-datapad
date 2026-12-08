@@ -191,6 +191,16 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   Note 3, so checking and hashing run on `DesktopActivity`'s `hasher` thread,
   never the main one (on it, a check skipped 59 frames). A result is dropped
   if the lock screen has moved on since (`flowGen`).
+- **Shadow mode is a layer too** (`ShadowView`, above the saver, under ZZZ).
+  While it shows, nothing may say the datapad is there: no hint, flash,
+  keyboard or screensaver, and keys count only towards ZZZ. The flag is in
+  `SecurityStore`, so a restart comes back shadowed.
+- **Lock conditions run only while the datapad is on screen and unlocked**
+  (`LockWatch`; detectors in `Triggers.kt`, pure, tested). Watching in the
+  background would need more permissions and foreground types.
+- **Documents go to DOCS in the ZZZ folder** only through
+  `security/SecureFolder`; anything new that saves a document asks it first and
+  falls back to the app's own storage.
 - **The chosen ZZZ folder is a picker tree** (`FolderWipe`): no storage
   permission, only that folder. It is erased first, off the main thread, while
   the settings naming it still exist. Picking one on a test device grants the
@@ -208,6 +218,13 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   the user's wish (`wantPlaying`) apart from the area's state, which decides
   whether it happens. The playlist finds players by the `role` value on the
   bus and sends the whole queue with `play`.
+- **A module is played as a WAV made on the fly** (`media/tracker`:
+  `ModuleWave` is a `MediaDataSource` over `Engine`), so it goes through `Deck`
+  like any song. Module files are untrusted: loaders clamp what they read.
+- **Video is a `TextureView` under no touches** (`ui/VideoLayer`), clipped to
+  the area's shape; a tool asks for it with `videoBox()` / `onSurface()`.
+- **Tokenised programs must not lose anything** (`code/Tokenized`, tested): what
+  else a file holds is kept, or SAVE is refused.
 - **The dictaphone is `media/Recorder`** (`ctx.sensors.recorder`): one recording
   at a time, fed by the shared mic through `SpectrumSource.listen`, AAC in .m4a
   (`.part` until complete). The tool that started it owns it and must call
@@ -269,10 +286,11 @@ DatapadService    keep-alive foreground service; starts the tool runtime
 BootReceiver      restarts the service after boot / update unless the user quit
 Prefs             process-level flags (userQuit, battery asked, screen turn)
 desk/             Area (+ Power, Trigger), Layout (pure, tested), DesktopJson, DesktopStore, Desktop,
-                  Theme (pure, tested)
+                  Theme, Coolness (pure, tested)
 ui/               Look (paints, recoloured from Theme), ContextMenu, SplitEditor,
                   Panel + SettingsPanel (COLOURS, SCREENSAVER and SECURITY tabs), SplashScreen (launch / HELP),
-                  Form (labelled choice rows for tool panels)
+                  Form (labelled choice rows for tool panels), CoolPanel + Looks (ADD COOLNESS),
+                  VideoLayer
 sensors/          DisplayRotation (live), ScreenAxes (pure, tested), Mount (pure, tested),
                   SharedSource (pure, tested), SensorHub (one listener per sensor, fastest rate wins),
                   GpsSource (one location + satellite listener)
@@ -292,17 +310,19 @@ text/             TextBuffer (notepad), TermBuffer (serial screen): pure, tested
 weather/          WeatherSource (URLs + parsers, pure, tested), WeatherIcon
 usb/              UsbSerial: the five USB-to-TTL chip drivers
 media/            PlayQueue (pure, tested), MediaLibrary (own Music and Recordings folders +
-                  MediaStore), Deck, Recorder, VoiceGain (pure, tested)
+                  MediaStore), Deck, Recorder, VoiceGain (pure, tested), Remote (headset buttons),
+                  tracker/ (Module, Loaders, Engine, ModuleWave: pure, tested)
 bus/              Bus: published values + commands between areas (pure, tested)
 power/            Conditions (screen, battery, power cut, face down), FaceDownDetector
 saver/            SaverConfig (pure, tested), SaverView (the layer over the desktop, clock),
                   MatrixSaver, WallSaver, HoleSaver + HoleLens (ray tracing, pure, tested)
 security/         SecurityConfig, SecretHash, ZzzTrigger, Wiper, FolderWipe (walk is pure, tested), SecurityStore,
-                  LockView + ZzzView (layers), AppWipe (ZZZ itself), SecurityHost (settings to activity)
+                  LockView + ShadowView + ZzzView (layers), AppWipe (ZZZ itself), SecurityHost (settings to activity),
+                  Triggers (pure, tested) + LockWatch, SecureFolder (path is pure, tested)
 files/            FileBrowser (+ BrowserView, Dialogs, Viewers), FileHub; Paths, FileSys, FileOps (pure, tested),
-                  SmbFs, NetAuth; TextScreen + PageView (view / edit / HEX / find) over Doc + Rows,
+                  SmbFs, ShareList (pure, tested), NetAuth; TextScreen + PageView (view / edit / HEX / find) over Doc + Rows,
                   Search, Wildcard, Encodings, TextFile (pure, tested)
-code/             CodeEditor (+ CodeField, FilePicker); Dialect, Highlighter, Words, Typing,
+code/             CodeEditor (+ CodeField, FilePicker); Tokenized, Dialect, Highlighter, Words, Typing,
                   Workspace + WorkspaceStore (pure, tested)
 runner/           Machine, RamDrive, Env, Sandbox, Mail, BASIC (BasicLexer, Basic, BasicVm, BasicExpr),
                   C and Java (CLexer, CTypes, CCompiler, CLibrary) (all pure, tested);

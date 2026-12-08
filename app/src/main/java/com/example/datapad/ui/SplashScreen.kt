@@ -209,6 +209,7 @@ class SplashScreen(
                 Row("SAVE / LOAD ALL", "keep a snapshot"),
                 Row("HELP", "this screen again"),
                 Row("LOCK NOW", "with a PIN or password set"),
+                Row("SHADOW", "go dark; corners get you out"),
             )),
         )
     }

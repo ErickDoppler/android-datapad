@@ -30,9 +30,9 @@ requests are welcome; merging into `main` needs the owner's approval.
 
 ## Status
 
-Phase 1, steps 1–7: the shell, the desktop, the tool runtime, the gauges,
-the microphone analysers and music playback; ahead of the plan, Zooda, the file
-browser and the desktop colours.
+Phase 1, all eight steps: the shell, the desktop, the tool runtime, the gauges,
+the microphone analysers, media playback and ADD COOLNESS; ahead of the plan,
+Zooda, the file browser, the code editor, the BASIC runner and the lock.
 
 - A **launch screen** lists every gesture and button; tap anywhere to start.
   **SHOW AT LAUNCH** turns it off, **HELP** in the menu brings it back.
@@ -128,26 +128,30 @@ browser and the desktop colours.
     Enter sends (CR, LF, CR+LF), local echo and a hex view. Tap to type; keys
     go out as pressed, Ctrl+letter as control codes. Android asks once per
     adapter before the datapad may use it.
-  - **MEDIA PLAYER** and **PLAYLIST** — music and voice notes in two areas. The
+  - **MEDIA PLAYER** and **PLAYLIST** — music, video and voice notes in two areas. The
     playlist has two tabs, **MUSIC** and **RECORDINGS**. MUSIC shows
     the datapad's own Music folder (`Android/data/com.example.datapad/files/Music`
     over USB) and, once you choose **ALLOW MUSIC LIBRARY** in a media tool's
     menu, the device's music. Tap a track and it plays in the player; tap it
     again to pause. The player has previous, play / pause, next and a bar to
     seek on, with **REPEAT** and **SHUFFLE** in its menu. Music goes on with the
-    screen off; unplugging headphones pauses it. Audio only so far, in the
-    formats Android plays itself: no video, no tracker modules yet.
+    screen off; unplugging headphones pauses it, and a headset's buttons play,
+    pause and skip. Video (MP4, M4V, MKV, WebM) shows in the player's area, in
+    the formats Android plays itself. Tracker modules (**MOD, S3M, XM, IT**)
+    are played by the datapad's own player; the resonant filters some IT files
+    use are not played.
 
     The dictaphone is built into both: the red dot on the player, or **RECORD**
     on the RECORDINGS tab, records until you press it again (playing also stops
     it). Notes are mono M4A (AAC) files named by date and time in
     `Android/data/com.example.datapad/files/Recordings`, listed newest first.
     Recording goes on when you leave the datapad; stopping, halting or removing
-    the area that started it ends it. The datapad cannot delete notes yet.
+    the area that started it ends it. **EDIT** beside a note renames or deletes
+    it.
   - **FILE BROWSER** (shown as **FILES**) — tap the two-pane icon for a
     commander over most of the screen, in the manner of Norton Commander and
-    Far, with **VIEW, EDIT, COPY, MOVE, MKDIR, DELETE** and **EXIT** along the
-    bottom. Each pane shows names and sizes under its path and the **NAME /
+    Far, with **VIEW, EDIT, COPY, MOVE, MKDIR, RENAME, DELETE** and **EXIT**
+    along the bottom. Each pane shows names and sizes under its path and the **NAME /
     EXT / SIZE** sort buttons; the line below tells the full size and date of
     what you tapped. Long press (or right click) selects several; drag across
     to copy. Every action asks first, a folder that is not empty asks twice,
@@ -155,20 +159,21 @@ browser and the desktop colours.
     a secure delete (contents overwritten first; flash storage may still keep
     old copies). Long press the path to type one, including a Windows or Samba
     share, `\server\share`; it asks for a sign-in when the server wants one
-    and remembers it, encrypted, until ZZZ. A server name alone is not enough:
-    name the share. Android shows only the datapad's own folder until you
+    and remembers it, encrypted, until ZZZ. A server name alone lists its
+    shares. Android shows only the datapad's own folder until you
     choose **ALLOW ACCESS TO ALL FILES** under the top of a pane.
 
     Double tap opens: pictures, video and sound are shown or played (sound
-    goes to a **MEDIA PLAYER** area if there is one), `.bas`, `.ino`, `.pde`
-    and `.java` files open in the **CODE EDITOR**, and everything else in the
+    goes to a **MEDIA PLAYER** area if there is one), `.bas`, `.prg`, `.tap`,
+    `.ino`, `.pde` and `.java` files open in the **CODE EDITOR**, and everything else in the
     viewer.
 
     **VIEW** and **EDIT** also work inside the panel, with **SAVE, HEX / TEXT,
     EDIT / VIEW, FIND, encoding** and **EXIT** along the bottom. Files are not
     loaded whole, so a 120 MB log opens like a short note; drag the bar at the
     side to jump through it. Editing a large text works on one part (64 KB) at
-    a time, with **PREVIOUS / NEXT PART**. HEX editing overwrites bytes. The
+    a time, with **PREVIOUS / NEXT PART**. HEX editing overwrites bytes, or with **INS** puts new ones in;
+    **DEL** takes one out. The
     **encoding** button steps through UTF-8, DOS 866, Windows 1251, KOI8-R,
     KOI8-U, ISO 8859-5 and Mac Cyrillic (hold it for the list); it is guessed
     when a file opens, and saving changes only what you changed.
@@ -193,8 +198,11 @@ browser and the desktop colours.
     changed the file meanwhile. BASIC numbers the next line for you while you
     write at the end; C and Java keep the indent. Files are plain text of any
     size, though a very large one takes a while to open (about 10 seconds a
-    megabyte on a Note 3). Tokenised programs (`.prg`, `.tap`, GW-BASIC's binary save) cannot
-    be opened here.
+    megabyte on a Note 3). Commodore 64 programs (`.prg`) and ZX Spectrum tapes (`.tap`) open as
+    listings and are turned back into their machine's bytes by SAVE; keys a
+    keyboard lacks are written `{CLR}` or `{$C1}`. A tape's other blocks are
+    kept, and a `.prg` with machine code after the BASIC is not overwritten.
+    GW-BASIC's binary save and C64 raw tapes do not open.
   - **BASIC RUNNER** (shown as **RUNNER**) — tap an empty one and pick a
     program in any of the six languages above; the area becomes its screen
     (640 × 480, 256 colours, text and graphics). The menu has **OPEN AND RUN,
@@ -215,6 +223,10 @@ browser and the desktop colours.
   shows NO SENSOR; one that has it but never answers shows NO READING.
 - **Double tap** an area to stop or start its tool, **triple tap** to halt or
   wake it; the menu has the same as STOP/GO and HALT/WAKE.
+- **ADD COOLNESS** in the menu: colour tones, text and background colours, CRT
+  scan lines, area frames (line, double, glow, dashed, corners, none) and a
+  backdrop (grid, hexagons, circuit, stars or a picture of yours). **RESET**
+  puts it all back.
 - **SETTINGS** in any area's menu sets the desktop's main colour,
   background, frame colour and frame brightness, with quick picks and
   hue / saturation / brightness sliders; every other colour follows from
@@ -234,6 +246,12 @@ browser and the desktop colours.
   Five wrong tries in a row make it wait 30 s, doubling up to an hour. The
   secret is kept only as a salted PBKDF2 hash. The tools keep running while
   locked. Changing or removing it asks for the current one first.
+  **SHADOW** (here and in the menu) puts the datapad out of sight, as a black
+  screen or as a device that fails to boot; tap the corners clockwise from the
+  top left to come back, through the lock if one is set. It can also lock, or
+  shadow, on its own: laid **face down**, knocked or **dropped**, on a **double
+  clap**, or on **leaving or entering a place** taken from the GPS. These are
+  watched only while the datapad is on screen.
   **ZZZ** wipes everything the datapad keeps (layout, documents, settings, the
   lock): each file is overwritten, then deleted, and the app starts again as
   new. It is OFF by default. Once on, pick its triggers, which work on the
@@ -248,7 +266,9 @@ browser and the desktop colours.
   best effort; the triggers need the datapad in front. **ERASE FOLDER** adds
   one folder of your choosing, picked with Android's folder picker: ZZZ erases
   every file inside it too (the empty folder stays). Android does not let the
-  top of the storage or Download itself be picked; make a folder.
+  top of the storage or Download itself be picked; make a folder. With the
+  file browser's access to all files allowed, new programs and voice notes are
+  saved in that folder's **DOCS**.
 - **Hold when...** picks what puts a tool to sleep on its own: face down and
   still, battery under 25 %, screen off; and whether a power cut stops it.
   Tools run in the service, so they keep going with the desktop closed.

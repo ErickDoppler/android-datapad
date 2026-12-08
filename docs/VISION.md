@@ -263,8 +263,7 @@ heading, altitude, satellites/SNR, accuracy, …).
 - Messages between areas are strings.
 
 ### Follow-ups these answers raise
-- Tracker playback needs a native library (libxmp or libopenmpt) via the NDK;
-  wide video support likely needs Media3/ExoPlayer — a second dependency beyond
+- Wide video support would need Media3/ExoPlayer — a second dependency beyond
   `core-ktx`. Android's built-in `MediaPlayer` covers common audio/video only.
 - Double / triple tap are reserved by the desktop, so tools must not use them
   for their own input (a triple tap begins with a double tap — the desktop has
@@ -318,24 +317,37 @@ Each step ends installable and runnable on a device with no sensors.
    (PIN or password; at start, on leaving, after idle, LOCK NOW) and **ZZZ**
    (volume up+down N times, N 2-second presses, a keyboard sequence such as
    Ctrl+Alt+ZZZNOW, each showing
-   what is left; a 3 s hold confirms). Not yet: shadow mode, the lock
-   conditions (place, face down, G, clap). The chosen ZZZ folder is erased
-   besides the app's own storage (picked with the system folder picker); the
-   datapad does not yet save its DOCS there. The app's own
+   what is left; a 3 s hold confirms). The chosen ZZZ folder is erased
+   besides the app's own storage (picked with the system folder picker). The app's own
    storage is always wiped, and the volume trigger works only with the datapad
    in front.
 7. ✅ audio (2026-12-07, Note 3, silent test files: playlist to player, screen
    off, seek, STOP, restart) **Media** — player + playlist areas linked over the bus; built-in codecs
-   first, tracker and wide-format support as a follow-up. Not yet: video (it
-   needs a surface under the area's shape), tracker modules, headset buttons.
+   first, tracker and wide-format support as a follow-up.
    Music takes no hold trigger by default, and one player sounds at a time.
    Dictaphone (2026-12-07): combined with the media tools instead of being
    tools of its own: a record button on the player, and MUSIC | RECORDINGS tabs
    in the playlist. Files are M4A (AAC): the author chose it over MP3, which
-   Android cannot encode without adding a library. Not yet: deleting or renaming
-   notes.
-8. **Add coolness** — scan lines, frames, tones, colours, background images,
+   Android cannot encode without adding a library.
+8. ✅ (2026-12-08, Note 3: tone, scan lines, glow frames, circuit backdrop)
+   **Add coolness** — scan lines, frames, tones, colours, background images,
    Reset.
+
+### Filling the gaps (2026-12-08)
+
+- **Media**: video in the player's area, headset buttons, deleting and renaming
+  notes, and tracker modules (MOD, S3M, XM, IT). The tracker player is written
+  in Kotlin instead of adding libxmp or libopenmpt, so there is no native code;
+  IT resonant filters are left out.
+- **Files**: RENAME, a server's share list, inserting and deleting bytes in HEX.
+- **Editor**: C64 `.prg` and ZX Spectrum `.tap`.
+- **Shadow mode** is a black screen or a failed boot, left by tapping the four
+  corners; tools keep running, as behind the lock. **Lock conditions** (face
+  down, shock or drop, double clap, place) lock or shadow, and are watched only
+  while the datapad is on screen, so no background location is asked for.
+- **DOCS in the ZZZ folder** takes new programs and voice notes. Writing there
+  needs the all-files access the file browser asks for; without it the
+  datapad's own storage is used.
 
 ## Feasibility notes (to keep in mind, not blockers)
 
