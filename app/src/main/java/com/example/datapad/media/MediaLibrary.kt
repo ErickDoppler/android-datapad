@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import com.example.datapad.files.Paths
+import com.example.datapad.media.tracker.Module
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -27,7 +28,8 @@ object MediaLibrary {
     private const val TAG = "MediaLibrary"
 
     /** What Android's own player can be expected to open. */
-    private val EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mid", "midi", "amr", "3gp", "mp4", "m4v", "mkv", "webm")
+    private val EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "mid", "midi", "amr", "3gp", "mp4", "m4v", "mkv", "webm") +
+        Module.EXTENSIONS
 
     private val worker by lazy { Executors.newSingleThreadExecutor { Thread(it, "media-scan") } }
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -91,6 +93,8 @@ object MediaLibrary {
         val stamp = f.lastModified()
         tags[f.path]?.let { if (it.first == stamp) return it.second }
         var t = Track(Uri.fromFile(f).toString(), f.nameWithoutExtension)
+        // Android cannot read a tracker module's tags.
+        if (f.extension.lowercase(Locale.US) in Module.EXTENSIONS) return t
         val m = MediaMetadataRetriever()
         try {
             m.setDataSource(f.path)

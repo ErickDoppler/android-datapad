@@ -139,7 +139,7 @@ enum class FileKind {
     AUDIO, VIDEO, IMAGE, TEXT, BASIC, OTHER;
 
     companion object {
-        private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "mid", "midi", "amr")
+        private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "mid", "midi", "amr", "mod", "s3m", "xm", "it")
         private val VIDEO_EXT = setOf("mp4", "m4v", "3gp", "mkv", "webm")
         private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
         private val TEXT_EXT = setOf(
@@ -148,7 +148,7 @@ enum class FileKind {
             "rs", "go", "html", "htm", "css", "sql", "srt", "nmea", "gpx",
         )
 
-        fun of(name: String): FileKind = when (Paths.extension(name)) {
+        fun of(name: String): FileKind = if (name.equals("go.mod", true)) TEXT else when (Paths.extension(name)) {
             "bas" -> BASIC
             in AUDIO_EXT -> AUDIO
             in VIDEO_EXT -> VIDEO

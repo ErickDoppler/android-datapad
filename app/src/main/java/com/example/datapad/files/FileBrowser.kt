@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.example.datapad.DatapadApp
 import com.example.datapad.code.Dialect
 import com.example.datapad.media.Track
+import com.example.datapad.media.tracker.Module
 import com.example.datapad.runner.RamDrive
 import com.example.datapad.tools.PlayerTool
 import com.example.datapad.ui.Look
@@ -579,6 +580,10 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
             return if (Dialect.wants(item.name)) onEdit(path, view) else view()
         }
         if (kind == FileKind.AUDIO && !Paths.isNet(path) && toPlayerArea(p, item)) return
+        // Android's own player cannot open a tracker module.
+        if (kind == FileKind.AUDIO && Paths.extension(item.name) in Module.EXTENSIONS) {
+            return say(if (Paths.isNet(path)) "COPY THE MODULE HERE FIRST" else "PUT A MEDIA PLAYER IN AN AREA TO PLAY MODULES")
+        }
         if (!Paths.isNet(path)) return viewers.show(kind, path)
         // The players want a file of their own: fetch it first.
         fetch(p, item) { viewers.show(kind, it) }

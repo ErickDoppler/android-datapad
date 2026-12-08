@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
@@ -16,6 +17,11 @@ import android.util.Log
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.example.datapad.DatapadService
+import com.example.datapad.media.tracker.BadModule
+import com.example.datapad.media.tracker.Module
+import com.example.datapad.media.tracker.ModuleWave
+import java.io.File
+import java.util.Locale
 
 /**
  * One MediaPlayer with its audio manners. The owner says what it wants
@@ -39,6 +45,8 @@ class Deck(
     private var hasFocus = false
     private var pausedByOthers = false
     private var startAt = 0L
+    /** Goes up with every open and close, so a module read too late is dropped. */
+    private var generation = 0
 
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -96,10 +104,48 @@ class Deck(
         startAt = atMs
         val p = MediaPlayer()
         player = p
+        val file = Uri.parse(uri).takeIf { it.scheme == "file" }?.path
+        if (file != null && file.substringAfterLast('.').lowercase(Locale.US) in Module.EXTENSIONS) {
+            openModule(p, uri, File(file))
+        } else {
+            prepare(p, uri) { p.setDataSource(app, Uri.parse(uri)) }
+        }
+    }
+
+    /** A tracker module is read off the main thread, then played as the WAV it describes. */
+    private fun openModule(p: MediaPlayer, uri: String, file: File) {
+        val mine = generation
+        Thread({
+            val wave = try {
+                if (file.length() > MOST_MODULE) throw BadModule("TOO BIG FOR A MODULE")
+                ModuleWave(Module.load(file.readBytes()))
+            } catch (e: Throwable) {
+                Log.w(TAG, "cannot read the module ${file.name}: $e")
+                null
+            }
+            main.post {
+                if (mine != generation || player !== p) return@post
+                if (wave == null) {
+                    close()
+                    onFailed()
+                } else {
+                    prepare(p, uri) { p.setDataSource(source(wave)) }
+                }
+            }
+        }, "module-load").start()
+    }
+
+    private fun source(wave: ModuleWave) = object : MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int) = wave.read(position, buffer, offset, size)
+        override fun getSize() = wave.size
+        override fun close() {}
+    }
+
+    private fun prepare(p: MediaPlayer, uri: String, setSource: () -> Unit) {
         try {
             p.setAudioAttributes(attributes)
             p.setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK)
-            p.setDataSource(app, Uri.parse(uri))
+            setSource()
             surface?.let { p.setSurface(it) }
             p.setOnVideoSizeChangedListener { _, w, h ->
                 videoWidth = w
@@ -176,6 +222,7 @@ class Deck(
     /** Lets go of the file, the focus and the CPU. [positionMs] keeps the place. */
     fun close() {
         startAt = positionMs
+        generation++
         sounding(false)
         player?.release()
         player = null
@@ -188,5 +235,6 @@ class Deck(
 
     private companion object {
         const val TAG = "Deck"
+        const val MOST_MODULE = 64L * 1024 * 1024
     }
 }
