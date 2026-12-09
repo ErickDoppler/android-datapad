@@ -30,6 +30,11 @@
     <!-- Spectrum, waterfall and the dictaphone. Asked for only when the user chooses
          ALLOW MIC or presses record. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The camera tool, asked for from its menu only (ALLOW CAMERA). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The SMS tool, asked for from its menu only (ALLOW SMS). It reads the message store and sends only what the user types. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
 
     <!-- WEATHER: the only tool that talks to the Internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -55,6 +60,8 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />

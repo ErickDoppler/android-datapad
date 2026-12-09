@@ -345,6 +345,11 @@ Each step ends installable and runnable on a device with no sensors.
   corners; tools keep running, as behind the lock. **Lock conditions** (face
   down, shock or drop, double clap, place) lock or shadow, and are watched only
   while the datapad is on screen, so no background location is asked for.
+- **Drawing, camera and SMS** (2026-12-09, from the backlog): DRAWING (bitmap +
+  undoable strokes, autosave, SAVE PNG), CAMERA (Camera2, no dependency; YUV
+  frames converted by hand, full-size JPEGs) and SMS (the phone's store and
+  radio). SSH is not built yet: it needs an SSH library, which is a third
+  dependency and the author's decision.
 - **SDR** (2026-12-09): one receiver, a switch area and four view areas, or the
   whole radio in a panel when the switch is alone. I/Q comes from rtl_tcp (an
   app on the phone, or another machine) or a simulated band; a direct USB
@@ -369,7 +374,11 @@ Each step ends installable and runnable on a device with no sensors.
 - **"Pretend bricked"** is limited by what an app can draw: a black screen that
   ignores input and keeps the backlight at minimum is achievable; faking the
   hardware power state is not.
-- **SMS** requires being the default SMS app on Android 9+ to send/read freely.
+- **SMS**: read needs READ_SMS and send needs SEND_SMS, both asked from the
+  tool's menu; the datapad does not become the default messaging app. Android
+  then lets it read the store and send, but not write to the store, so what it
+  sends is kept in its own outbox (`files/sms-outbox.json`). Nothing but the
+  SEND button sends: no command, no BASIC.
 - **Humidity and pressure sensors** are missing on many devices; gauges must show
   "no sensor" rather than fake values.
 - **Mic to 22 kHz** needs a 44.1/48 kHz sample rate; most phone mics roll off

@@ -167,6 +167,20 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   fixed, so the channel rates (256 kHz for WFM, 32 kHz for the rest, audio at
   32 kHz) divide it exactly. Frames and sound are made on the receiver's
   thread; views only copy them.
+- **Nothing but a tap on SEND ever sends a text.** `SmsTool` has no command
+  that sends and publishes no way to: a BASIC program or another area can read
+  `from` / `text` and nothing more. A message costs money and goes to a person;
+  it needs a person's finger. Only `SmsBox.send` talks to the radio, and only
+  `SmsTool.send` (the button, or Enter) calls it.
+- **The camera opens only while its tool runs and the desktop is in front.** It
+  halts with the screen (ALL_TRIGGERS), because Android closes it then anyway.
+  A frame is turned upright by `CameraMath.rotationFor` from the live
+  `DisplayRotation`, never one captured at start-up. Drain every image a reader
+  has (`acquireNextImage` in a loop): `acquireLatestImage` throws the rest away,
+  and two photos can arrive together.
+- **A drawing is bitmap plus undoable strokes.** Strokes past `Sketch.maxStrokes`
+  are painted into a base bitmap and can no longer be undone; the picture is
+  autosaved a moment after each stroke so a killed process loses nothing.
 - **WEATHER and the playlist's MOD ARCHIVE tab are the only things that use
   the Internet.** MOD ARCHIVE (`media/ModArchive.kt`) reads modarchive.org's
   public RSS feed of new additions and its download links; the site's search
@@ -324,7 +338,9 @@ tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool,
                   MicTool (base) + SpectrumTool, WaterfallTool, ZoodaTool, SensorsTool,
                   WifiTool + BluetoothTool (ScanList, RadioMath pure), NotepadTool, KeypadTool,
                   WeatherTool, SerialTool, PlayerTool + PlaylistTool,
-                  SdrTools (RadioTool + SdrFft/Waterfall/Freq/ParamsTool)
+                  SdrTools (RadioTool + SdrFft/Waterfall/Freq/ParamsTool),
+                  DrawTool (+ sketch/Sketch, pure), CameraTool (+ camera/CameraMath, pure),
+                  SmsTool (+ sms/SmsModel pure, sms/SmsBox: the message store, the radio, the outbox)
 sdr/              Dsp (Channel, Fir, IqSpectrum: pure, tested), Sources (IqSource, SimSource,
                   RtlTcpSource), SdrReceiver (the one receiver), Views (the four faces)
 text/             TextBuffer (notepad), TermBuffer (serial screen): pure, tested

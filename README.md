@@ -140,6 +140,21 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     Enter sends (CR, LF, CR+LF), local echo and a hex view. Tap to type; keys
     go out as pressed, Ctrl+letter as control codes. Android asks once per
     adapter before the datapad may use it.
+  - **DRAWING** — a sketch pad: draw with a finger, eight colours, three pen
+    sizes, an eraser and undo. The picture keeps itself between runs (a moment
+    after each stroke); **SAVE PNG** in the menu writes a copy to the
+    `Drawings` folder, and **NEW: BLACK / WHITE PAPER** starts again.
+  - **CAMERA** — a viewfinder and a round shutter. BACK or FRONT lens, turned
+    upright for the screen as it is held; photos are full-size JPEGs in the
+    `Camera` folder. The camera is open only while the tool runs, so it stops
+    with the screen. The permission is asked from the menu (**ALLOW CAMERA**).
+  - **SMS** — the phone's text conversations, a thread to read and a line to
+    answer on, and **NEW** for a new number. Needs a device with a telephone
+    and the SMS permissions (**ALLOW SMS** in the menu). Only the SEND button
+    sends, and only what you typed: other areas and BASIC can read what
+    arrived (`from`, `text`) but cannot send. Android lets only the default
+    messaging app write to the message store, so what the datapad sends is
+    kept in its own outbox and shown with the rest.
   - **MEDIA PLAYER** and **PLAYLIST** — music, video and voice notes in two areas. The
     playlist has three tabs, **MY TRACKS**, **MOD ARCHIVE** and **RECORDINGS**.
     MOD ARCHIVE lists the newest tracker modules (MOD, S3M, XM, IT) on

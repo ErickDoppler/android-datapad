@@ -2,11 +2,14 @@ package com.example.datapad.tool
 
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.BatteryTool
+import com.example.datapad.tools.CameraTool
 import com.example.datapad.tools.ClockTool
 import com.example.datapad.tools.CompassTool
 import com.example.datapad.tools.CodeTool
+import com.example.datapad.tools.DrawTool
 import com.example.datapad.tools.FilesTool
 import com.example.datapad.tools.ForecastTool
+import com.example.datapad.tools.SmsTool
 import com.example.datapad.tools.LevelTool
 import com.example.datapad.tools.PlayerTool
 import com.example.datapad.tools.PlaylistTool
@@ -176,6 +179,23 @@ object ToolRegistry {
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false,
         ) { SdrParamsTool(it) },
+        ToolType(
+            "camera", "CAMERA", PowerClass.REALTIME,
+            // Android closes the camera when the screen goes off, so it halts with it.
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // the shutter and the lens switch
+        ) { CameraTool(it) },
+        ToolType(
+            "sms", "SMS", PowerClass.SLEEPY,
+            // A message must not wait for the screen to be on.
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // conversations, the line to type on, SEND
+        ) { SmsTool(it) },
+        ToolType(
+            "draw", "DRAWING", PowerClass.SLEEPY,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // taps and strokes are the pen's
+        ) { DrawTool(it) },
         ToolType(
             "files", "FILE BROWSER", PowerClass.SLEEPY,
             defaultTriggers = emptySet(),
