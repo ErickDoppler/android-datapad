@@ -150,7 +150,7 @@ class FftView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         val top = header(c, r, s, if (ZOOMS[zoom] > 1) "x${ZOOMS[zoom]}" else "")
         val pad = s.text.textSize * 0.5f
         val labelH = s.dim.fontSpacing
-        plot.set(r.left + pad * 1.5f + s.dim.measureText("-100"), top + pad * 0.3f, r.right - pad, r.bottom - pad - labelH)
+        plot.set(r.left + pad * 1.5f + s.dim.measureText("-100"), top + pad * 0.3f + labelH * 0.5f, r.right - pad, r.bottom - pad - labelH)
         if (plot.width() < 20f || plot.height() < 20f) return
         val (hiDb, loDb) = RANGES[range]
         val col = TRACE_COLORS[color]
@@ -503,6 +503,9 @@ class FreqView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         digitPaint.set(s.big)
         digitPaint.textSize = boxH * 0.78f
         digitPaint.textAlign = Paint.Align.CENTER
+        // On a narrow area the width, not the height, limits how big a digit can be.
+        val glyphW = digitPaint.measureText("0")
+        if (glyphW > boxW * 0.85f) digitPaint.textSize *= boxW * 0.85f / glyphW
         val f = st.freqHz
         val text = String.format(Locale.US, "%010d", f)
         var leading = true

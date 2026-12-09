@@ -88,21 +88,23 @@ class SimSource(private val realTime: Boolean = true) : IqSource {
             when (st.mode) {
                 Mode.WFM, Mode.NFM -> {
                     val dev = if (st.mode == Mode.WFM) 50_000.0 else 3_000.0
+                    val pstep = 2 * PI * off / rate
+                    val dstep = 2 * PI * dev / rate
                     for (s in 0 until count) {
-                        ph += 2 * PI * (off + dev * sin(tp)) / rate
+                        ph += pstep + dstep * sinT(tp)
                         tp += tstep
-                        out[2 * s] += (lvl * cos(ph)).toFloat()
-                        out[2 * s + 1] += (lvl * sin(ph)).toFloat()
+                        out[2 * s] += lvl * cosT(ph)
+                        out[2 * s + 1] += lvl * sinT(ph)
                     }
                 }
                 Mode.AM -> {
                     val w = 2 * PI * off / rate
                     for (s in 0 until count) {
                         ph += w
-                        val env = lvl * (1.0 + 0.5 * sin(tp))
+                        val env = lvl * (1f + 0.5f * sinT(tp))
                         tp += tstep
-                        out[2 * s] += (env * cos(ph)).toFloat()
-                        out[2 * s + 1] += (env * sin(ph)).toFloat()
+                        out[2 * s] += env * cosT(ph)
+                        out[2 * s + 1] += env * sinT(ph)
                     }
                 }
                 Mode.USB, Mode.LSB -> {
@@ -110,8 +112,8 @@ class SimSource(private val realTime: Boolean = true) : IqSource {
                     val w = 2 * PI * (off + if (st.mode == Mode.USB) st.toneHz else -st.toneHz) / rate
                     for (s in 0 until count) {
                         ph += w
-                        out[2 * s] += (lvl * cos(ph)).toFloat()
-                        out[2 * s + 1] += (lvl * sin(ph)).toFloat()
+                        out[2 * s] += lvl * cosT(ph)
+                        out[2 * s + 1] += lvl * sinT(ph)
                     }
                 }
             }
@@ -129,7 +131,16 @@ class SimSource(private val realTime: Boolean = true) : IqSource {
 
     override fun close() = Unit
 
+    /** Table sine and cosine: a 2013 phone cannot afford a double-precision sin() per sample per station. */
+    private fun sinT(x: Double): Float = TABLE[((x * TABLE_SCALE).toLong().toInt()) and TABLE_MASK]
+    private fun cosT(x: Double): Float = TABLE[((x * TABLE_SCALE).toLong().toInt() + TABLE_QUARTER) and TABLE_MASK]
+
     companion object {
+        private const val TABLE_SIZE = 16384
+        private const val TABLE_MASK = TABLE_SIZE - 1
+        private const val TABLE_QUARTER = TABLE_SIZE / 4
+        private const val TABLE_SCALE = TABLE_SIZE / (2 * PI)
+        private val TABLE = FloatArray(TABLE_SIZE) { sin(2 * PI * it / TABLE_SIZE).toFloat() }
         const val NOISE = 0.004f
         val STATIONS = listOf(
             Station(88_000_000.0, Mode.WFM, 1000.0, 0.25f),

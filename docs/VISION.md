@@ -348,8 +348,10 @@ Each step ends installable and runnable on a device with no sensors.
 - **SDR** (2026-12-09): one receiver, a switch area and four view areas, or the
   whole radio in a panel when the switch is alone. I/Q comes from rtl_tcp (an
   app on the phone, or another machine) or a simulated band; a direct USB
-  driver is not written. Tried on an emulator against the simulated band;
-  not heard, and not tried against a real dongle.
+  driver is not written. Tried on the Note 3 and an emulator against the
+  simulated band; not heard, and not tried against a real dongle. The Note 3
+  showed that its audio path takes sound in bursts (one write() waited a quarter
+  of a second, every two seconds), so the speaker has a thread of its own.
 - **DOCS in the ZZZ folder** takes new programs and voice notes. Writing there
   needs the all-files access the file browser asks for; without it the
   datapad's own storage is used.

@@ -51,6 +51,42 @@ class TrackSink : AudioSink {
 }
 
 /**
+ * Puts the speaker on a thread of its own. A phone's audio path takes sound in
+ * bursts (a 2013 Note 3 let one write() wait a quarter of a second, every two
+ * seconds), and the receiver thread that makes the spectrum frames must never
+ * wait for it. A short queue absorbs the burst; if it ever backs up the oldest
+ * sound is dropped, so the radio stays live instead of lagging behind.
+ */
+class ThreadedSink(private val inner: AudioSink, private val maxBlocks: Int = 24) : AudioSink {
+    private class Block(val pcm: ShortArray, val count: Int)
+
+    private val queue = java.util.concurrent.ArrayBlockingQueue<Block>(maxBlocks)
+    @Volatile private var running = true
+    private val thread = Thread({
+        try {
+            while (running) {
+                val b = queue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                inner.write(b.pcm, b.count)
+            }
+        } catch (_: InterruptedException) {
+        } catch (_: Exception) {
+        }
+    }, "sdr-audio").apply { isDaemon = true; start() }
+
+    override fun write(pcm: ShortArray, count: Int) {
+        val block = Block(pcm.copyOf(count), count)
+        while (!queue.offer(block)) queue.poll()
+    }
+
+    override fun close() {
+        running = false
+        thread.interrupt()
+        try { thread.join(500) } catch (_: InterruptedException) {}
+        inner.close()
+    }
+}
+
+/**
  * The receiver: one per app, owned by the main RADIO area. It reads I/Q from a
  * source on a thread of its own, hands the band to the spectrum views and the
  * tuned channel to the speaker. Everything else about the radio is a setting.
@@ -61,7 +97,7 @@ class TrackSink : AudioSink {
  * something (settings, status): they hand off, never block.
  */
 class SdrReceiver(
-    private val sinkFactory: () -> AudioSink = { TrackSink() },
+    private val sinkFactory: () -> AudioSink = { ThreadedSink(TrackSink()) },
     private val sourceFactory: (Settings) -> IqSource = { s ->
         if (s.simulated) SimSource() else RtlTcpSource(s.host, s.port)
     },
