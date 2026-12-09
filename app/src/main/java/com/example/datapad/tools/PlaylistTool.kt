@@ -10,6 +10,7 @@ import com.example.datapad.files.Paths
 import com.example.datapad.ui.Form
 import java.io.File
 import com.example.datapad.media.MediaLibrary
+import com.example.datapad.media.ModArchive
 import com.example.datapad.media.Track
 import com.example.datapad.media.mediaTime
 import com.example.datapad.tool.Run
@@ -21,7 +22,9 @@ import com.example.datapad.tool.TouchKind
 import org.json.JSONObject
 
 /**
- * Two lists behind two tabs: MUSIC (what there is to listen to) and RECORDINGS
+ * Three lists behind three tabs: MY TRACKS (what there is to listen to), MOD ARCHIVE
+ * (the newest tracker modules on modarchive.org: a tap saves one into the Music
+ * folder and plays it) and RECORDINGS
  * (the voice notes, newest first, under a RECORD button). A tap plays in a
  * MEDIA PLAYER area: the list goes over the bus as the player's queue, starting
  * at the tapped track. A tap on the track already playing pauses it. Drag
@@ -34,7 +37,7 @@ import org.json.JSONObject
  */
 class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
 
-    private enum class Tab(val label: String) { MUSIC("MUSIC"), RECORDINGS("RECORDINGS") }
+    private enum class Tab(val label: String) { MUSIC("MY TRACKS"), ARCHIVE("MOD ARCHIVE"), RECORDINGS("RECORDINGS") }
 
     private class Pane {
         var tracks: List<Track> = emptyList()
@@ -42,7 +45,14 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
         var scroll = 0
     }
 
-    private val panes = mapOf(Tab.MUSIC to Pane(), Tab.RECORDINGS to Pane())
+    private val panes = Tab.values().associateWith { Pane() }
+
+    /** The MOD ARCHIVE list; it is fetched when its tab is first shown, never before. */
+    private var entries: List<ModArchive.Entry> = emptyList()
+    private var archiveWhy: String? = null
+    private var loading = false
+    private var fetching = -1L
+    private fun count() = if (tab == Tab.ARCHIVE) entries.size else pane.tracks.size
     private var tab = Tab.MUSIC
     private val pane get() = panes.getValue(tab)
 
@@ -112,8 +122,8 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
         if (which == tab) return
         tab = which
         note = null
-        ctx.publish("tracks", pane.tracks.size)
-        scan(which)
+        ctx.publish("tracks", count())
+        if (which == Tab.ARCHIVE) { if (entries.isEmpty()) loadArchive(false) } else scan(which)
         save()
         ctx.redraw(0)
     }
@@ -128,6 +138,58 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     private fun player(): Int {
         val all = players()
         return if (target in all) target else all.firstOrNull() ?: -1
+    }
+
+    private fun loadArchive(force: Boolean) {
+        if (loading) return
+        loading = true
+        archiveWhy = null
+        ModArchive.list(ctx.app, force) { list, why ->
+            loading = false
+            if (!closed) {
+                if (list != null) entries = list
+                archiveWhy = why
+                if (tab == Tab.ARCHIVE) ctx.publish("tracks", count())
+                ctx.redraw(0)
+            }
+        }
+        ctx.redraw(0)
+    }
+
+    /** A tap on a module: pause it if it is the one playing, else save it (once) and play it. */
+    private fun pickEntry(i: Int) {
+        val p = player()
+        val e = entries[i]
+        if (p < 0) {
+            note = "NO PLAYER: PUT MEDIA PLAYER IN AN AREA"
+            ctx.redraw(0)
+            return
+        }
+        val uri = ModArchive.track(ctx.app, e).uri
+        if (ctx.bus.value(p, "track") == uri && ctx.bus.value(p, "playing") == true) {
+            ctx.bus.command(p, "pause")
+            ctx.redraw(0)
+            return
+        }
+        if (fetching >= 0) return
+        note = null
+        fetching = e.id
+        ctx.redraw(0)
+        ModArchive.save(ctx.app, e) { _, why ->
+            fetching = -1
+            if (!closed) {
+                if (why != null) {
+                    note = why
+                } else {
+                    // Everything already saved goes in the queue, so next and previous work.
+                    val saved = entries.filter { ModArchive.saved(ctx.app, it) }
+                    val tracks = saved.map { ModArchive.track(ctx.app, it) }
+                    ctx.bus.command(player(), "play", mapOf("tracks" to tracks, "index" to saved.indexOfFirst { it.id == e.id }))
+                    scan(Tab.MUSIC)
+                }
+                ctx.redraw(0)
+            }
+        }
     }
 
     private fun pick(i: Int) {
@@ -174,8 +236,12 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                     recBox.contains(x, y) -> toggleRecord()
                     y >= listTop && y < listBottom -> {
                         val i = pane.scroll + ((y - listTop) / rowH).toInt()
-                        if (i in pane.tracks.indices) {
-                            if (tab == Tab.RECORDINGS && x >= editX && x < editEnd) editNote(i) else pick(i)
+                        if (i in 0 until count()) {
+                            when {
+                                tab == Tab.ARCHIVE -> pickEntry(i)
+                                tab == Tab.RECORDINGS && x >= editX && x < editEnd -> editNote(i)
+                                else -> pick(i)
+                            }
                         }
                     }
                 }
@@ -282,7 +348,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     override fun menuItems(): List<Pair<String, String>> = buildList {
         add("record" to if (recorder.recording) "STOP RECORDING" else "RECORD")
         if (players().size > 1) add("player" to "PLAYER: AREA ${player()}")
-        add("rescan" to "RESCAN")
+        add("rescan" to if (tab == Tab.ARCHIVE) "REFRESH ARCHIVE" else "RESCAN")
         if (!MediaLibrary.permitted(ctx.app)) add("allow" to "ALLOW MUSIC LIBRARY")
     }
 
@@ -297,7 +363,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                 ctx.redraw(0)
                 return true
             }
-            "rescan" -> scan(tab)
+            "rescan" -> if (tab == Tab.ARCHIVE) loadArchive(true) else scan(tab)
             "allow" -> ctx.askPermissions(MediaLibrary.permission)
         }
         return false
@@ -320,7 +386,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
         val tabH = s.text.fontSpacing * 1.4f
         var x = r.left + pad
         for ((i, t) in Tab.values().withIndex()) {
-            val w = minOf(s.text.measureText(t.label) + pad * 2, (room - pad) / 2)
+            val w = minOf(s.text.measureText(t.label) + pad * 2, (room - pad) / Tab.values().size)
             val b = tabBoxes[i]
             b.set(x, r.top + pad * 0.6f, x + w, r.top + pad * 0.6f + tabH)
             if (t == tab) c.drawRect(b, mark)
@@ -330,7 +396,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                 if (t == tab) s.text else s.dim)
             x += w + pad * 0.5f
         }
-        val status = "${pane.tracks.size}" + if (p >= 0) "  > AREA $p" else "  NO PLAYER"
+        val status = "${count()}" + if (p >= 0) "  > AREA $p" else "  NO PLAYER"
         val sw = s.dim.measureText(status)
         if (x + sw + pad * 2 < r.right) {
             c.drawText(status, r.right - pad - sw, tabBoxes[0].centerY() - (s.dim.ascent() + s.dim.descent()) / 2, s.dim)
@@ -360,6 +426,10 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
         }
         listTop = y
         listBottom = r.bottom - pad * 0.5f
+        if (tab == Tab.ARCHIVE) {
+            drawArchive(c, r, s, pad, room, y, p)
+            return
+        }
         val tracks = pane.tracks
         if (tracks.isEmpty()) {
             val lines = when {
@@ -404,6 +474,49 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             val h = listBottom - listTop
             val sx = r.right - pad * 0.4f
             c.drawLine(sx, listTop + h * scroll / tracks.size, sx, listTop + h * (scroll + fits) / tracks.size, s.text)
+        }
+    }
+
+    /** The MOD ARCHIVE rows: title and uploader, then SAVED or the size. */
+    private fun drawArchive(c: Canvas, r: RectF, s: ToolStyle, pad: Float, room: Float, top: Float, p: Int) {
+        var y = top
+        if (entries.isEmpty()) {
+            val lines = when {
+                loading -> listOf("LOADING FROM MODARCHIVE.ORG...")
+                archiveWhy != null -> listOf(archiveWhy!!, "MENU: REFRESH ARCHIVE")
+                else -> listOf("NOTHING LOADED", "MENU: REFRESH ARCHIVE")
+            }
+            for (line in lines) {
+                c.drawText(PlayerTool.fit(line, s.text, room), r.left + pad, y - s.text.ascent(), s.text)
+                y += s.text.fontSpacing
+            }
+            return
+        }
+        rowH = s.text.fontSpacing * 1.4f
+        val fits = ((listBottom - listTop) / rowH).toInt().coerceAtLeast(1)
+        pane.scroll = pane.scroll.coerceIn(0, maxOf(0, entries.size - fits))
+        val scroll = pane.scroll
+        val current = if (p >= 0) ctx.bus.value(p, "track") else null
+        for (i in scroll until minOf(entries.size, scroll + fits)) {
+            val e = entries[i]
+            val on = current != null && ModArchive.track(ctx.app, e).uri == current
+            val base = y + rowH / 2 - (s.text.ascent() + s.text.descent()) / 2
+            if (on) c.drawRect(r.left + pad * 0.5f, y, r.right - pad, y + rowH, mark)
+            val right = when {
+                fetching == e.id -> "SAVING..."
+                ModArchive.saved(ctx.app, e) -> "SAVED"
+                else -> "${e.size} ${e.format}".trim()
+            }
+            val tw = s.dim.measureText(right)
+            c.drawText(right, r.right - pad * 1.5f - tw, base, s.dim)
+            val name = (if (on) "> " else "") + e.title + if (e.artist.isNotEmpty()) " - ${e.artist}" else ""
+            c.drawText(PlayerTool.fit(name, s.text, room - tw - pad * 2), r.left + pad, base, s.text)
+            y += rowH
+        }
+        if (entries.size > fits) {
+            val h = listBottom - listTop
+            val sx = r.right - pad * 0.4f
+            c.drawLine(sx, listTop + h * scroll / entries.size, sx, listTop + h * (scroll + fits) / entries.size, s.text)
         }
     }
 

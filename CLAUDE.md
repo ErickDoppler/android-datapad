@@ -155,7 +155,13 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   resizes: a text tool keeps its cursor above `ctx.keyboardTop` (known on
   Android 11+ only). Tools that take taps (keypad, notepad, serial) set
   `desktopTaps = false`.
-- **WEATHER is the only tool that uses the Internet**, and only to the source
+- **WEATHER and the playlist's MOD ARCHIVE tab are the only things that use
+  the Internet.** MOD ARCHIVE (`media/ModArchive.kt`) reads modarchive.org's
+  public RSS feed of new additions and its download links; the site's search
+  needs an API key granted to an application, so there is none. Nothing is
+  fetched before the user opens the tab or taps a module, the feed is cached
+  for an hour, files over 12 MB are refused, and only the four formats the
+  tracker mixes are listed. WEATHER uses only the source
   the user picked (plus Open-Meteo's geocoder for a typed place). Positions go
   out rounded to two decimals. Parsers are pure and tested on recorded answers
   (`weather/Weather.kt`); a new source is one enum entry.

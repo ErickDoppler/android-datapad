@@ -129,7 +129,11 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     go out as pressed, Ctrl+letter as control codes. Android asks once per
     adapter before the datapad may use it.
   - **MEDIA PLAYER** and **PLAYLIST** — music, video and voice notes in two areas. The
-    playlist has two tabs, **MUSIC** and **RECORDINGS**. MUSIC shows
+    playlist has three tabs, **MY TRACKS**, **MOD ARCHIVE** and **RECORDINGS**.
+    MOD ARCHIVE lists the newest tracker modules (MOD, S3M, XM, IT) on
+    modarchive.org; tap one and it is saved into the Music folder
+    (`Mod Archive/`, so MY TRACKS lists it too) and plays. Nothing is fetched
+    until you open that tab; the list is kept for an hour. MY TRACKS shows
     the datapad's own Music folder (`Android/data/com.example.datapad/files/Music`
     over USB) and, once you choose **ALLOW MUSIC LIBRARY** in a media tool's
     menu, the device's music. Tap a track and it plays in the player; tap it
