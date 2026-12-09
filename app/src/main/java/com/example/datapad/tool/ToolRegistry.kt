@@ -10,6 +10,7 @@ import com.example.datapad.tools.DrawTool
 import com.example.datapad.tools.FilesTool
 import com.example.datapad.tools.ForecastTool
 import com.example.datapad.tools.SmsTool
+import com.example.datapad.tools.SshTool
 import com.example.datapad.tools.LevelTool
 import com.example.datapad.tools.PlayerTool
 import com.example.datapad.tools.PlaylistTool
@@ -185,6 +186,12 @@ object ToolRegistry {
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // the shutter and the lens switch
         ) { CameraTool(it) },
+        ToolType(
+            "ssh", "SSH", PowerClass.REALTIME,
+            // A session must not be dropped because the screen went off.
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // the terminal and its keys
+        ) { SshTool(it) },
         ToolType(
             "sms", "SMS", PowerClass.SLEEPY,
             // A message must not wait for the screen to be on.

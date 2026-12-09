@@ -167,6 +167,15 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   fixed, so the channel rates (256 kHz for WFM, 32 kHz for the rest, audio at
   32 kHz) divide it exactly. Frames and sound are made on the receiver's
   thread; views only copy them.
+- **The SSH client is ours, on the platform's crypto, by the author's choice**
+  (a library such as sshj was offered and declined). That makes the protocol
+  our responsibility, so keep it small and tested: `ssh/` is pure Kotlin on
+  JCA (no Android classes), the group 14 prime is checked against its RFC 3526
+  definition, packets round-trip through every cipher and MAC in
+  `SshProtocolTest`, and `SshLiveTest` (set `SSH_LIVE_HOST`) runs each key
+  exchange, host key and cipher path against real servers. Offer nothing we
+  cannot verify; never store a password; a changed host key refuses the
+  connection. No bus command types into the shell.
 - **Nothing but a tap on SEND ever sends a text.** `SmsTool` has no command
   that sends and publishes no way to: a BASIC program or another area can read
   `from` / `text` and nothing more. A message costs money and goes to a person;
@@ -339,6 +348,7 @@ tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool,
                   WifiTool + BluetoothTool (ScanList, RadioMath pure), NotepadTool, KeypadTool,
                   WeatherTool, SerialTool, PlayerTool + PlaylistTool,
                   SdrTools (RadioTool + SdrFft/Waterfall/Freq/ParamsTool),
+                  SshTool (+ ssh/: SshWire, SshAlgs, SshTransport, SshConnection, VtScreen),
                   DrawTool (+ sketch/Sketch, pure), CameraTool (+ camera/CameraMath, pure),
                   SmsTool (+ sms/SmsModel pure, sms/SmsBox: the message store, the radio, the outbox)
 sdr/              Dsp (Channel, Fir, IqSpectrum: pure, tested), Sources (IqSource, SimSource,

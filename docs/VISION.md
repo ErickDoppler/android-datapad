@@ -348,8 +348,15 @@ Each step ends installable and runnable on a device with no sensors.
 - **Drawing, camera and SMS** (2026-12-09, from the backlog): DRAWING (bitmap +
   undoable strokes, autosave, SAVE PNG), CAMERA (Camera2, no dependency; YUV
   frames converted by hand, full-size JPEGs) and SMS (the phone's store and
-  radio). SSH is not built yet: it needs an SSH library, which is a third
-  dependency and the author's decision.
+  radio).
+- **SSH** (2026-12-10): written in-house on JCA instead of adding sshj (the
+  author's choice; the project keeps two dependencies). Offers ECDH nistp256 and
+  group 14 (SHA-256, SHA-1) key exchange; ECDSA nistp256 and RSA (rsa-sha2, ssh-rsa)
+  host keys; AES-CTR and AES-CBC; HMAC-SHA2-256/512 and SHA1. Password and
+  keyboard-interactive login. Not offered, on purpose or for now: Ed25519 and
+  Curve25519 (not in the platform before API 33), AES-GCM and ChaCha20, public
+  key login, port forwarding, SFTP, compression, group 1. Host keys are trusted
+  on first use. The password is typed each time and never stored.
 - **SDR** (2026-12-09): one receiver, a switch area and four view areas, or the
   whole radio in a panel when the switch is alone. I/Q comes from rtl_tcp (an
   app on the phone, or another machine) or a simulated band; a direct USB

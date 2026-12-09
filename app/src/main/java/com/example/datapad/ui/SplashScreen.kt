@@ -176,6 +176,7 @@ class SplashScreen(
                 Row("TAP IN PLAYLIST", "play it; tabs incl. MOD ARCHIVE"),
                 Row("TAP SDR RADIO", "power; alone: the whole radio"),
                 Row("DRAWING, CAMERA, SMS", "taps are theirs: menu has STOP"),
+                Row("SSH", "tap: keyboard; bar: ESC TAB CTRL ^C ARROWS"),
                 Row("RED DOT", "record a voice note; again stops"),
                 Row("KEYS, NOTES, SERIAL, MEDIA", "taps are theirs: STOP in the menu"),
             )),

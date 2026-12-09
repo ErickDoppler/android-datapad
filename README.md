@@ -140,6 +140,19 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     Enter sends (CR, LF, CR+LF), local echo and a hex view. Tap to type; keys
     go out as pressed, Ctrl+letter as control codes. Android asks once per
     adapter before the datapad may use it.
+  - **SSH** — a terminal on a Raspberry Pi, a router or any SSH server. Type
+    HOST, PORT, USER and the password, **CONNECT**. A real terminal (colours,
+    cursor addressing, the alternate screen), so nano, vi, top and htop work;
+    the bar under it has ESC, TAB, CTRL (for the next key), ^C and the arrows
+    a soft keyboard lacks, and drag scrolls back. The client is the app's own
+    (no library) and speaks what routers still speak: ECDH or group 14 key
+    exchange, ECDSA or RSA host keys, AES in CTR or CBC, HMAC-SHA2 or SHA1.
+    The password is never saved. A new server's host key is remembered
+    (SHA-256 fingerprint); a changed one is refused until **FORGET HOST KEY**.
+    Password login only for now (also the keyboard-interactive form of it);
+    servers that offer only keys, or only an Ed25519 host key, are refused
+    with a message saying so. The session ends when the tool stops, so run
+    long jobs in tmux or screen.
   - **DRAWING** — a sketch pad: draw with a finger, eight colours, three pen
     sizes, an eraser and undo. The picture keeps itself between runs (a moment
     after each stroke); **SAVE PNG** in the menu writes a copy to the
