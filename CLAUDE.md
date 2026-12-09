@@ -155,6 +155,18 @@ JVM unit tests: `sh ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitT
   resizes: a text tool keeps its cursor above `ctx.keyboardTop` (known on
   Android 11+ only). Tools that take taps (keypad, notepad, serial) set
   `desktopTaps = false`.
+- **The radio is one receiver, `SensorHub.sdr`, and its areas are faces.**
+  `RadioTool` owns the power switch; the FFT, waterfall, frequency and
+  settings areas (and the full-radio panel) are `SdrView`s that draw from the
+  same `SdrReceiver` and need no link. A view draws into whatever rectangle it
+  is given, so the panel can hold all four. The receiver starts OFF and stops
+  when its area stops. **A made-up band is always captioned SIMULATED**; the
+  header of every view says RADIO OFF, CONNECTING or the error otherwise. The
+  source is an `IqSource`: `SimSource` and `RtlTcpSource` (rtl_tcp over
+  TCP, no native code); a direct USB driver would be a third. 1.024 MS/s is
+  fixed, so the channel rates (256 kHz for WFM, 32 kHz for the rest, audio at
+  32 kHz) divide it exactly. Frames and sound are made on the receiver's
+  thread; views only copy them.
 - **WEATHER and the playlist's MOD ARCHIVE tab are the only things that use
   the Internet.** MOD ARCHIVE (`media/ModArchive.kt`) reads modarchive.org's
   public RSS feed of new additions and its download links; the site's search
@@ -311,7 +323,10 @@ tools/            the tools: BatteryTool, PressureTool, HumidityTool, LightTool,
                   SystemTool, CompassTool (+ Heading, pure), LevelTool (+ Tilt, pure),
                   MicTool (base) + SpectrumTool, WaterfallTool, ZoodaTool, SensorsTool,
                   WifiTool + BluetoothTool (ScanList, RadioMath pure), NotepadTool, KeypadTool,
-                  WeatherTool, SerialTool, PlayerTool + PlaylistTool
+                  WeatherTool, SerialTool, PlayerTool + PlaylistTool,
+                  SdrTools (RadioTool + SdrFft/Waterfall/Freq/ParamsTool)
+sdr/              Dsp (Channel, Fir, IqSpectrum: pure, tested), Sources (IqSource, SimSource,
+                  RtlTcpSource), SdrReceiver (the one receiver), Views (the four faces)
 text/             TextBuffer (notepad), TermBuffer (serial screen): pure, tested
 weather/          WeatherSource (URLs + parsers, pure, tested), WeatherIcon
 usb/              UsbSerial: the five USB-to-TTL chip drivers

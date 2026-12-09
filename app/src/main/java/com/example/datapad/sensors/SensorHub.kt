@@ -34,6 +34,9 @@ class SensorHub(context: Context) {
     /** The one microphone and its spectrum analysis, on a thread of its own. */
     val spectrum: SpectrumSource by lazy { SpectrumSource(app) }
 
+    /** The radio: one receiver for the whole app, driven by the RADIO area and watched by the others. */
+    val sdr: com.example.datapad.sdr.SdrReceiver by lazy { com.example.datapad.sdr.SdrReceiver() }
+
     /** The dictaphone, fed by the same microphone. */
     val recorder: Recorder by lazy { Recorder(app, spectrum) }
 

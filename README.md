@@ -106,6 +106,18 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     spectrum and waterfall areas share one microphone, which is open only
     while one of them runs. Both ask for the microphone only when you choose
     ALLOW MIC in their menu.
+  - **SDR RADIO** and its four partners — a receiver (WFM, NFM, AM, USB, LSB)
+    whose I/Q comes from an RTL-SDR served by rtl_tcp, on this phone (an app
+    such as "RTL-SDR driver" with the dongle on the OTG port) or on the
+    network, or from a **simulated** band so it can be tried with no dongle.
+    The simulated band is captioned SIMULATED wherever it shows. **SDR RADIO**
+    is the on/off switch and the receiver itself; **SDR FFT**, **SDR WATERFALL**,
+    **SDR FREQUENCY** (ten digits, SQL, volume) and **SDR SETTINGS** (AMP, PPM
+    shift, bandwidth, SQL cutoff, filter) attach to it with no wiring. Their
+    menus hold the display options: colours, peaks, fill, average, range,
+    speed, zoom. With no other radio area on the desktop, a tap on SDR RADIO
+    opens the whole radio in one panel instead. It starts OFF, and no network
+    or sound is used until you turn it on.
   - **ZOODA** — a loud tone generator, drawn as an icon. Its menu holds
     **ZOODA SETTINGS** (pattern, volume, time limit, trigger), **CALIBRATION**
     and **FIRE**. Patterns: single, double and triple tone, tone switch,

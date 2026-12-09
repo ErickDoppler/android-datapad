@@ -28,6 +28,11 @@ import com.example.datapad.tools.SensorsTool
 import com.example.datapad.tools.SerialTool
 import com.example.datapad.tools.WeatherTool
 import com.example.datapad.tools.WifiTool
+import com.example.datapad.tools.RadioTool
+import com.example.datapad.tools.SdrFftTool
+import com.example.datapad.tools.SdrFreqTool
+import com.example.datapad.tools.SdrParamsTool
+import com.example.datapad.tools.SdrWaterfallTool
 
 /** Every tool SELECT TOOL offers. Add a [ToolType] here and it appears there. */
 object ToolRegistry {
@@ -145,6 +150,32 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap picks a track or records
         ) { PlaylistTool(it) },
+        ToolType(
+            "sdr", "SDR RADIO", PowerClass.REALTIME,
+            // The sound goes on with the screen off; the switch is the user's.
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap is the power switch, or opens the full radio
+        ) { RadioTool(it) },
+        ToolType(
+            "sdrfft", "SDR FFT", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // a tap tunes
+        ) { SdrFftTool(it) },
+        ToolType(
+            "sdrwf", "SDR WATERFALL", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false,
+        ) { SdrWaterfallTool(it) },
+        ToolType(
+            "sdrfreq", "SDR FREQUENCY", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // the digits, SQL and volume
+        ) { SdrFreqTool(it) },
+        ToolType(
+            "sdrset", "SDR SETTINGS", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false,
+        ) { SdrParamsTool(it) },
         ToolType(
             "files", "FILE BROWSER", PowerClass.SLEEPY,
             defaultTriggers = emptySet(),

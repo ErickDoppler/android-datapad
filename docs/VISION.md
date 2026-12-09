@@ -345,6 +345,11 @@ Each step ends installable and runnable on a device with no sensors.
   corners; tools keep running, as behind the lock. **Lock conditions** (face
   down, shock or drop, double clap, place) lock or shadow, and are watched only
   while the datapad is on screen, so no background location is asked for.
+- **SDR** (2026-12-09): one receiver, a switch area and four view areas, or the
+  whole radio in a panel when the switch is alone. I/Q comes from rtl_tcp (an
+  app on the phone, or another machine) or a simulated band; a direct USB
+  driver is not written. Tried on an emulator against the simulated band;
+  not heard, and not tried against a real dongle.
 - **DOCS in the ZZZ folder** takes new programs and voice notes. Writing there
   needs the all-files access the file browser asks for; without it the
   datapad's own storage is used.
