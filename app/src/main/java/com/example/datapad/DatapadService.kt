@@ -8,7 +8,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.Process
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -83,8 +86,17 @@ class DatapadService : Service() {
         Log.i(TAG, "quit by user")
         Prefs(this).userQuit = true
         DesktopActivity.finishIfOpen()
+        // The tools live in the app, not the service: without this a player, the
+        // microphone or a serial link would carry on in the process after "Quit".
+        try {
+            (application as DatapadApp).runtime.shutdown()
+        } catch (e: Exception) {
+            Log.w(TAG, "shutdown: $e")
+        }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+        // Then the process itself, so nothing is left running; the next launch starts clean.
+        Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 500)
     }
 
     private fun ensureChannel() {
