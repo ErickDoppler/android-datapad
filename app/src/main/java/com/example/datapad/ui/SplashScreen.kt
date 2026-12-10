@@ -169,7 +169,7 @@ class SplashScreen(
             Section("ON THE DESKTOP", listOf(
                 Row("HOLD 2 S, SWIPE OUT", "open the area's menu"),
                 Row("HOLD 2 S, LIFT", "cancel the menu"),
-                Row("DOUBLE TAP", "recalibrate a gauge, compass or level and detect how it is held"),
+                Row("DOUBLE TAP", "recalibrate a gauge or compass, or set the level bubble to centre, and detect how it is held"),
                 Row("TRIPLE TAP", "stop / go the area's tool"),
                 Row("QUADRUPLE TAP", "halt / wake it (stops ZOODA)"),
                 Row("RED X, TAP TWICE", "delete the area"),

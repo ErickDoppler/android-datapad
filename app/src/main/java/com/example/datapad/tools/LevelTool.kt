@@ -81,7 +81,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
                 // The two numbers on screen, and how far each must move to show.
                 val a: Float; val b: Float; val bStep: Float
                 if (flat) {
-                    a = Tilt.flatX(gx, gz) - zx; b = Tilt.flatY(gy, gz) - zy; bStep = 0.1f
+                    a = Tilt.flatX(gx, gz) - zx; b = Tilt.flatY(gy, gz) - zy; bStep = 0.03f
                     ctx.publish("x", round1(a))
                     ctx.publish("y", round1(b))
                 } else {
@@ -91,7 +91,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
                 }
                 // Redraw only for a change that shows: at rest the reading wanders by
                 // hundredths of a degree, and redrawing for that cost half a core.
-                if ((flat != drawnFlat || !(abs(a - drawnA) < 0.1f) || !(abs(b - drawnB) < bStep)) && ctx.redraw()) {
+                if ((flat != drawnFlat || !(abs(a - drawnA) < 0.03f) || !(abs(b - drawnB) < bStep)) && ctx.redraw()) {
                     drawnFlat = flat; drawnA = a; drawnB = b
                 }
             }
@@ -134,11 +134,20 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         return d
     }
 
+    /** Double tap: what the device shows now is level, so the bubble goes to the middle. */
     override fun recalibrate(): Boolean {
-        zx = 0f; zy = 0f; zr = 0f
-        Units.setHeld(Held.AUTO)
+        if (!hasData) return false
+        zeroHere()
         save()
         return true
+    }
+
+    private fun zeroHere() {
+        if (flatNow(gx, gy, gz)) {
+            zx = Tilt.flatX(gx, gz); zy = Tilt.flatY(gy, gz)
+        } else {
+            zr = Tilt.diff(Tilt.roll(gx, gy), target())
+        }
     }
 
     override fun menuItems(): List<Pair<String, String>> {
@@ -152,11 +161,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             "held" -> { Units.setHeld(Units.held.next()); ctx.redraw(0) }
             "view" -> { view = (view + 1) % VIEWS.size; drawnA = Float.NaN; save(); return true }
             "zero" -> if (hasData) {
-                if (flatNow(gx, gy, gz)) {
-                    zx = Tilt.flatX(gx, gz); zy = Tilt.flatY(gy, gz)
-                } else {
-                    zr = Tilt.diff(Tilt.roll(gx, gy), target())
-                }
+                zeroHere()
                 save()
             }
             "unzero" -> {
@@ -285,12 +290,16 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     /** The precision scale's half-width in degrees: 1 when nearly level, then 5, 20 and 90. */
-    private fun scaleRange(worst: Float) = when {
-        worst <= 0.8f -> 1f
-        worst <= 4f -> 5f
-        worst <= 16f -> 20f
-        else -> 90f
+    private fun scaleRange(worst: Float): Float {
+        // Hysteresis: widen at 90% of the range, narrow only below a third, so the bubble does not jump
+        // when a reading hovers at a boundary.
+        while (rngAt < RANGES.size - 1 && worst > RANGES[rngAt] * 0.9f) rngAt++
+        while (rngAt > 0 && worst < RANGES[rngAt - 1] * 0.33f) rngAt--
+        val rng = RANGES[rngAt]
+        return rng
     }
+
+    private var rngAt = RANGES.size - 1
 
     /**
      * A tube vial, rounded at both ends: ticks every tenth of [range] either side of the middle, the two
@@ -357,7 +366,8 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
 
     private companion object {
         val VIEWS = arrayOf("ROUND", "HORIZONTAL", "VERTICAL", "45 DEGREES")
-        const val SMOOTH = 0.08f
+        val RANGES = floatArrayOf(1f, 5f, 20f, 90f)
+        const val SMOOTH = 0.05f
         const val LEVEL_DEG = 0.3f
         const val FULL_DEG = 10f
     }
