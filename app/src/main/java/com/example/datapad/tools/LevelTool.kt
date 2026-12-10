@@ -174,6 +174,8 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         ctx.redraw(0)
     }
 
+    private var headerW = 0f
+
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -193,7 +195,9 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         val ax = gx; val ay = gy; val az = gz
         val flat = flatNow(ax, ay, az)
         val zeroed = if (flat) zx != 0f || zy != 0f else zr != 0f
-        c.drawText("LEVEL  " + VIEWS[view] + (if (flat) "  FLAT" else "  ON EDGE"), x, y, s.dim)
+        val head = "LEVEL  " + VIEWS[view] + (if (flat) "  FLAT" else "  ON EDGE")
+        headerW = s.dim.measureText(head)
+        c.drawText(head, x, y, s.dim)
         if (zeroed) {
             val z = "ZEROED"
             c.drawText(z, r.right - pad - s.dim.measureText(z), y, s.dim)
@@ -251,12 +255,20 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
      */
     private fun drawTubeView(c: Canvas, r: RectF, s: ToolStyle, top: Float, pad: Float, value: Float) {
         // The tube lies in the room under the readout: across, up or on the diagonal.
-        val w = r.width() - 2 * pad
-        val h = r.bottom - pad - top
+        var w = r.width() - 2 * pad
+        var h = r.bottom - pad - top
         if (min(w, h) < s.text.textSize * 2) return
         val thick = min(s.text.textSize * 2.6f, min(w, h) * 0.5f)
-        val cx = r.centerX()
-        val cy = top + h / 2
+        var cx = r.centerX()
+        var cy = top + h / 2
+        // The vertical and 45 degree tubes take the whole area under the header line, centred; the readout
+        // at the top left is narrow enough to clear them.
+        if (view == 2 || view == 3) {
+            val limit = r.top + pad + s.dim.textSize * 1.8f
+            w = r.width() - 2 * pad
+            h = r.bottom - pad - limit
+            cx = r.centerX(); cy = limit + h / 2
+        }
         val len = when (view) {
             2 -> h
             3 -> (min(w, h) - thick * 0.5f) * 1.41f
