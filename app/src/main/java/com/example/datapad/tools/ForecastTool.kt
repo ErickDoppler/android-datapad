@@ -10,6 +10,7 @@ import com.example.datapad.gauge.GaugeTool
 import com.example.datapad.gauge.SensorSampler
 import com.example.datapad.tool.ToolContext
 import com.example.datapad.tool.ToolStyle
+import com.example.datapad.nav.Units
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.cos
@@ -65,7 +66,7 @@ class ForecastTool(ctx: ToolContext) : GaugeTool(ctx) {
         val now = SystemClock.elapsedRealtime()
         val t = history.rate(now, THREE_H, TEN_MIN, HALF_H, THREE_H)
         val text = String.format(Locale.US, "%.1f", p)
-        val alt = "ALT ${ALTITUDES[altIdx]} m"
+        val alt = "ALT ${altText()}"
         if (t == null) {
             sky = null
             report(p, text, listOf("FORECAST IN 30 MIN", "NEEDS A TREND", alt))
@@ -84,9 +85,16 @@ class ForecastTool(ctx: ToolContext) : GaugeTool(ctx) {
         return if (s.length > 20 && i > 0) listOf(s.substring(0, i + 1), s.substring(i + 2)) else listOf(s)
     }
 
-    override fun extraMenuItems() = listOf("alt" to "ALTITUDE: ${ALTITUDES[altIdx]} m")
+    /** The station height, in the app's distance unit. */
+    private fun altText(): String {
+        val du = Units.distance
+        return "${Math.round(du.short(ALTITUDES[altIdx].toDouble()))} ${du.shortLabel.lowercase(Locale.US)}"
+    }
+
+    override fun extraMenuItems() = listOf("alt" to "ALTITUDE: ${altText()}", "dist" to Units.distanceItem())
 
     override fun onExtraMenu(id: String): Boolean {
+        if (id == "dist") { Units.setDistance(Units.distance.next()); return true }
         if (id != "alt") return false
         altIdx = (altIdx + 1) % ALTITUDES.size
         val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }

@@ -1,6 +1,7 @@
 package com.example.datapad.tools
 
 import android.Manifest
+import com.example.datapad.nav.Units
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -31,7 +32,7 @@ import kotlin.math.sin
 class GpsTool(ctx: ToolContext) : GaugeTool(ctx) {
 
     override val title = "GPS"
-    override val unit = "KM/H"
+    override val unit get() = Units.speed.label
     override val sampleMs = 1_000L
     override val graphMin = 0f
     override val graphMinRange = 10f
@@ -91,9 +92,12 @@ class GpsTool(ctx: ToolContext) : GaugeTool(ctx) {
     }
 
     override fun extraMenuItems() =
-        if (gps.present && !gps.permitted) listOf("allow" to "ALLOW LOCATION") else emptyList()
+        listOf("unit" to Units.speedItem(), "dist" to Units.distanceItem()) +
+            (if (gps.present && !gps.permitted) listOf("allow" to "ALLOW LOCATION") else emptyList())
 
     override fun onExtraMenu(id: String): Boolean {
+        if (id == "unit") { Units.setSpeed(Units.speed.next()); return true }
+        if (id == "dist") { Units.setDistance(Units.distance.next()); return true }
         if (id == "allow" && !ctx.askPermissions(
                 Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
             )
@@ -127,6 +131,7 @@ class GpsTool(ctx: ToolContext) : GaugeTool(ctx) {
             return
         }
         val kmh = if (l.hasSpeed()) l.speed * 3.6f else Float.NaN
+        val shown = if (l.hasSpeed()) l.speed * Units.speed.perMs else Float.NaN
         val (week, tow) = gpsWeekTow(l.time)
         gpsTime = String.format(Locale.US, "WEEK %d  TOW %d", week, tow)
         ctx.publish("gpsWeek", week)
@@ -139,12 +144,13 @@ class GpsTool(ctx: ToolContext) : GaugeTool(ctx) {
         val lines = arrayListOf(
             lat(l.latitude), lon(l.longitude),
             buildString {
-                append(if (l.hasAltitude()) String.format(Locale.US, "ALT %.0f m", l.altitude) else "ALT --")
-                if (l.hasAccuracy()) append(String.format(Locale.US, "  ±%.0f m", l.accuracy))
+                val du = Units.distance
+                append(if (l.hasAltitude()) String.format(Locale.US, "ALT %.0f %s", du.short(l.altitude), du.shortLabel.lowercase(Locale.US)) else "ALT --")
+                if (l.hasAccuracy()) append(String.format(Locale.US, "  ±%.0f %s", du.short(l.accuracy.toDouble()), du.shortLabel.lowercase(Locale.US)))
             },
             satLine,
         )
-        report(kmh, if (kmh.isNaN()) "--" else String.format(Locale.US, "%.1f", kmh), lines)
+        report(shown, if (shown.isNaN()) "--" else String.format(Locale.US, "%.1f", shown), lines)
     }
 
     override fun drawIcon(c: Canvas, box: RectF, s: ToolStyle, stroke: Paint) {

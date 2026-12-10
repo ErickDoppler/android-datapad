@@ -398,3 +398,12 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
 - **Hold when...** picks what puts a tool to sleep on its own: face down and
   still, battery under 25 %, screen off; and whether a power cut stops it.
   Tools run in the service, so they keep going with the desktop closed.
+
+## Units
+
+Speed (KT, KM/H, MPH, M/S) and distance (KM and M, NM and FT, MI and FT) are
+one setting each for the whole app, kept apart from the desktop. Change either
+from the menu of SPEED, TRIP, ALTITUDE, VERTICAL SPEED, DISTANCE, GPS, FORECAST,
+ADS-B MAP or the WIND choice in WEATHER settings, and every tool follows.
+Heights, ranges and GPS accuracy use the short unit; trips use the long one;
+vertical speed is M/S for metric and FT/MIN otherwise.

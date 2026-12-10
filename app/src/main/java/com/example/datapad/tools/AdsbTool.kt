@@ -1,5 +1,7 @@
 package com.example.datapad.tools
 
+import com.example.datapad.nav.Nav
+import com.example.datapad.nav.Units
 import android.Manifest
 import android.graphics.Canvas
 import android.graphics.Color
@@ -318,9 +320,13 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
             fitText(c, "SERVER " + addr + "_", r.left + pad, base, inner, s.text)
         } else if (sel != null) {
             val alt = sel.altitudeFt?.let { "FL%03d".format(Locale.US, it / 100) } ?: "FL---"
-            val spd = if (sel.speedKt.isNaN()) "--- KT" else "%.0f KT".format(Locale.US, sel.speedKt)
+            val su = Units.speed
+            val spd = if (sel.speedKt.isNaN()) "--- ${su.label}" else "%.0f %s".format(Locale.US, sel.speedKt / Nav.MS_TO_KT * su.perMs, su.label)
             val trk = if (sel.trackDeg.isNaN()) "TRK ---" else "TRK %03.0f".format(Locale.US, sel.trackDeg)
-            val vr = sel.vrateFpm?.let { "%+d FPM".format(Locale.US, it) } ?: ""
+            val du = Units.distance
+            val vr = sel.vrateFpm?.let {
+                if (du.metricVertical) "%+.1f M/S".format(Locale.US, it * 0.3048 / 60.0) else "%+d FT/MIN".format(Locale.US, it)
+            } ?: ""
             fitText(c, "${sel.label}  ${sel.hex}  $alt  $spd  $trk  $vr", r.left + pad, base, inner, s.text)
         } else if (!mapOnly && rx.status == AdsbReceiver.Status.ON && count == 0) {
             fitText(c, "NO AIRCRAFT YET", r.left + pad, base, inner, s.text)
@@ -414,6 +420,8 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
         if (src != AdsbSource.SIM) items += "server" to "SERVER: $host:$port"
         items += "style" to "MAP: ${style.label} > ${TileStyle.of(style.ordinal + 1).let { if (it == style) TileStyle.DARK else it }.label}"
         items += "trails" to (if (trails) "TRAILS: ON > OFF" else "TRAILS: OFF > ON")
+        items += "uspeed" to Units.speedItem()
+        items += "udist" to Units.distanceItem()
         items += "zin" to "ZOOM IN"
         items += "zout" to "ZOOM OUT"
         items += "me" to "CENTRE ON THIS DEVICE"
@@ -434,6 +442,8 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
             "server" -> { startTyping(); return false }
             "style" -> { save("style", (style.ordinal + 1) % TileStyle.values().size); return true }
             "trails" -> { save("trails", !trails); return true }
+            "uspeed" -> { Units.setSpeed(Units.speed.next()); return true }
+            "udist" -> { Units.setDistance(Units.distance.next()); return true }
             "zin" -> { setZoom(zoom + 1); return true }
             "zout" -> { setZoom(zoom - 1); return true }
             "me" -> centreOnMe()

@@ -41,6 +41,7 @@ class DatapadApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        com.example.datapad.nav.Units.init(this)
         DisplayRotation.start(this)
         locked = security.secret != null
     }

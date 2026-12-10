@@ -31,6 +31,8 @@ import com.example.datapad.tool.ToolContext
 import com.example.datapad.tool.ToolState
 import com.example.datapad.tool.TouchKind
 import com.example.datapad.tool.ToolStyle
+import com.example.datapad.nav.DistanceUnit
+import com.example.datapad.nav.Units
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
@@ -74,7 +76,7 @@ class DistanceTool(ctx: ToolContext) : Tool(ctx) {
     private var front = false
 
     private var cfg: JSONObject = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
-    private val feet get() = cfg.optBoolean("feet", false)
+    private val feet get() = Units.distance != DistanceUnit.METRIC
     private val palette get() = cfg.optInt("palette", 0).coerceIn(0, LUTS.size - 1)
     @Volatile private var pu = cfg.optDouble("u", 0.5).toFloat()
     @Volatile private var pv = cfg.optDouble("v", 0.5).toFloat()
@@ -280,7 +282,7 @@ class DistanceTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun menuItems(): List<Pair<String, String>> = buildList {
         if (!permitted()) add("allow" to "ALLOW CAMERA")
-        add("unit" to (if (feet) "UNIT: FEET > METRES" else "UNIT: METRES > FEET"))
+        add("unit" to Units.distanceItem())
         add("palette" to "PALETTE: ${NAMES[palette]}")
         add("centre" to "CROSSHAIR TO CENTRE")
     }
@@ -288,7 +290,7 @@ class DistanceTool(ctx: ToolContext) : Tool(ctx) {
     override fun onMenu(id: String): Boolean {
         when (id) {
             "allow" -> if (!ctx.askPermissions(Manifest.permission.CAMERA)) status = "OPEN THE DESKTOP TO ALLOW"
-            "unit" -> save("feet", !feet)
+            "unit" -> Units.setDistance(Units.distance.next())
             "palette" -> save("palette", (palette + 1) % LUTS.size)
             "centre" -> { pu = 0.5f; pv = 0.5f; cfg.put("u", 0.5); cfg.put("v", 0.5); ctx.saveConfig(cfg.toString()) }
         }

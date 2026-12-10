@@ -26,6 +26,8 @@ import com.example.datapad.weather.Sky
 import com.example.datapad.weather.WeatherIcon
 import com.example.datapad.weather.WeatherReport
 import com.example.datapad.weather.WeatherSource
+import com.example.datapad.nav.Nav
+import com.example.datapad.nav.Units
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -354,6 +356,7 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
             imperial = i == 1
             save()
         }
+        form.choices(c, s, "WIND  ", Nav.SpeedUnit.values().map { it.label }, Units.speed.ordinal) { i -> Units.setSpeed(Nav.SpeedUnit.values()[i]) }
         form.choices(c, s, "REFRESH", REFRESH.map { if (it < 60) "$it MIN" else "${it / 60} H" }, REFRESH.indexOf(refreshMin)) { i ->
             refreshMin = REFRESH[i]
             save()
@@ -405,7 +408,7 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
     // -------------------------------------------------------------------- draw
 
     private fun t(c: Double) = if (c.isNaN()) "--" else String.format(Locale.US, "%d°", Math.round(if (imperial) c * 9 / 5 + 32 else c)) // rounded first: no "-0"
-    private fun wind(k: Double) = if (k.isNaN()) "--" else String.format(Locale.US, "%.0f %s", if (imperial) k / 1.609 else k, if (imperial) "MPH" else "KM/H")
+    private fun wind(k: Double) = if (k.isNaN()) "--" else String.format(Locale.US, "%.0f %s", k / 3.6 * Units.speed.perMs, Units.speed.label)
     private fun press(h: Double) = if (h.isNaN()) "--" else if (imperial) String.format(Locale.US, "%.2f INHG", h * 0.02953) else String.format(Locale.US, "%.0f HPA", h)
     private fun rain(mm: Double) = if (mm.isNaN()) "" else if (imperial) String.format(Locale.US, "%.2fIN", mm / 25.4) else String.format(Locale.US, "%.1fMM", mm)
 

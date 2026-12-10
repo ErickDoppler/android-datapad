@@ -7,7 +7,9 @@ import android.graphics.RectF
 import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.location.Location
+import com.example.datapad.nav.DistanceUnit
 import com.example.datapad.nav.Nav
+import com.example.datapad.nav.Units
 import com.example.datapad.tool.ToolContext
 import com.example.datapad.tool.ToolStyle
 import java.util.Locale
@@ -120,13 +122,13 @@ class SpeedoTool(ctx: ToolContext) : NavTool(ctx, "SPEED") {
     override val rows = 9f
     override fun usesMount() = false
     private var maxMs = 0f
-    private val unit get() = Nav.SpeedUnit.values().getOrElse(cfg.optInt("unit", 0)) { Nav.SpeedUnit.KT }
+    private val unit get() = Units.speed
 
     override fun onFix(l: Location) { if (l.hasSpeed() && l.speed > maxMs) maxMs = l.speed }
     override fun problem() = gpsProblem()
-    override fun toolItems() = listOf("unit" to "UNIT: ${unit.label} > ${unit.next().label}", "reset" to "RESET TOP SPEED")
+    override fun toolItems() = listOf("unit" to Units.speedItem(), "reset" to "RESET TOP SPEED")
     override fun onItem(id: String): Boolean {
-        if (id == "unit") save("unit", unit.next().ordinal) else if (id == "reset") { maxMs = 0f; ctx.redraw(0) }
+        if (id == "unit") { Units.setSpeed(unit.next()); ctx.redraw(0) } else if (id == "reset") { maxMs = 0f; ctx.redraw(0) }
         return false
     }
 
@@ -174,18 +176,18 @@ class AltimeterTool(ctx: ToolContext) : NavTool(ctx, "ALTIMETER") {
     override val wantBaro = true
     override val rows = 11f
     override fun usesMount() = false
-    private val feet get() = cfg.optBoolean("feet", true)
+    private val feet get() = Units.distance != DistanceUnit.METRIC
     private val qnh get() = cfg.optDouble("qnh", 1013.25).toFloat()
 
     override fun problem() = if (lacks(Sensor.TYPE_PRESSURE) && gpsProblem() != null) "NO BAROMETER AND ${gpsProblem()}" else null
     override fun toolItems() = listOf(
-        "unit" to (if (feet) "UNIT: FEET > METRES" else "UNIT: METRES > FEET"),
+        "unit" to Units.distanceItem(),
         "up" to "QNH +1", "down" to "QNH -1", "gps" to "QNH FROM GPS HEIGHT",
     )
 
     override fun onItem(id: String): Boolean {
         when (id) {
-            "unit" -> save("feet", !feet)
+            "unit" -> { Units.setDistance(Units.distance.next()); ctx.redraw(0) }
             "up" -> save("qnh", (qnh + 1f).coerceAtMost(1100f).toDouble())
             "down" -> save("qnh", (qnh - 1f).coerceAtLeast(900f).toDouble())
             "gps" -> {
@@ -244,7 +246,7 @@ class VsiTool(ctx: ToolContext) : NavTool(ctx, "VERTICAL SPEED") {
     private var lastAt = 0.0
     @Volatile private var vs = Float.NaN
     @Volatile private var fromGps = false
-    private val fpm get() = cfg.optBoolean("fpm", true)
+    private val fpm get() = !Units.distance.metricVertical
 
     private fun sample(altM: Double, fromGpsHeight: Boolean) {
         val now = System.nanoTime() / 1e9
@@ -262,8 +264,8 @@ class VsiTool(ctx: ToolContext) : NavTool(ctx, "VERTICAL SPEED") {
     override fun onBaro() = sample(Nav.pressureAltitude(hpa, 1013.25f).toDouble(), false)
     override fun onFix(l: Location) { if (lacks(Sensor.TYPE_PRESSURE) && l.hasAltitude()) sample(l.altitude, true) }
     override fun problem() = if (lacks(Sensor.TYPE_PRESSURE)) gpsProblem() else null
-    override fun toolItems() = listOf("unit" to (if (fpm) "UNIT: FT/MIN > M/S" else "UNIT: M/S > FT/MIN"))
-    override fun onItem(id: String): Boolean { if (id == "unit") save("fpm", !fpm); return false }
+    override fun toolItems() = listOf("unit" to Units.distanceItem())
+    override fun onItem(id: String): Boolean { if (id == "unit") { Units.setDistance(Units.distance.next()); ctx.redraw(0) }; return false }
 
     override fun body(c: Canvas, b: RectF, s: ToolStyle) {
         val v = vs
@@ -336,7 +338,7 @@ class DriftTool(ctx: ToolContext) : NavTool(ctx, "DRIFT") {
         c.drawCircle(cx, cy, lw * 1.5f, s.fill)
         val head = f("HDG %03.0f %s", hdg, ref) + (if (trk.isNaN()) "" else f("  TRK %03.0f", trk))
         left(c, head, b.left, b.bottom - s.text.textSize * 1.3f, b.width(), s.text)
-        val d = if (moving) f("DRIFT %.0f° %s", abs(drift), if (drift > 0) "STBD" else "PORT") else "DRIFT - NEEDS MOTION OVER 1.5 M/S"
+        val d = if (moving) f("DRIFT %.0f° %s", abs(drift), if (drift > 0) "STBD" else "PORT") else f("DRIFT - NEEDS MOTION OVER %.1f %s", 1.5f * Units.speed.perMs, Units.speed.label)
         left(c, d, b.left, b.bottom - s.text.descent(), b.width(), s.text)
         if (moving) ctx.publish("drift", Math.round(drift))
     }
@@ -454,7 +456,7 @@ class TripTool(ctx: ToolContext) : NavTool(ctx, "TRIP") {
     override val redrawMs = 500L
     override val rows = 9f
     override fun usesMount() = false
-    private val unit get() = Nav.SpeedUnit.values().getOrElse(cfg.optInt("unit", 0)) { Nav.SpeedUnit.KT }
+    private val unit get() = Units.speed
     private var meters = 0.0
     private var movingMs = 0L
     private var startMs = 0L
@@ -477,18 +479,19 @@ class TripTool(ctx: ToolContext) : NavTool(ctx, "TRIP") {
     }
 
     override fun problem() = gpsProblem()
-    override fun toolItems() = listOf("unit" to "UNIT: ${unit.label} > ${unit.next().label}", "reset" to "RESET TRIP")
+    override fun toolItems() = listOf("unit" to Units.speedItem(), "dist" to Units.distanceItem(), "reset" to "RESET TRIP")
     override fun onItem(id: String): Boolean {
-        if (id == "unit") save("unit", unit.next().ordinal)
+        if (id == "unit") { Units.setSpeed(unit.next()); ctx.redraw(0) }
+        else if (id == "dist") { Units.setDistance(Units.distance.next()); ctx.redraw(0) }
         else { meters = 0.0; movingMs = 0; startMs = 0; maxMs = 0f; prev = null; ctx.redraw(0) }
         return false
     }
 
     override fun body(c: Canvas, b: RectF, s: ToolStyle) {
         val u = unit
-        val perHr = if (u == Nav.SpeedUnit.MS) 1f else u.perMs
-        val dist = when (u) { Nav.SpeedUnit.KT -> meters / 1852.0; Nav.SpeedUnit.MPH -> meters / 1609.344; else -> meters / 1000.0 }
-        val distU = when (u) { Nav.SpeedUnit.KT -> "NM"; Nav.SpeedUnit.MPH -> "MI"; else -> "KM" }
+        val perHr = u.perMs
+        val dist = Units.distance.long(meters)
+        val distU = Units.distance.longLabel
         val cx = b.centerX()
         fit(c, f(if (dist < 100) "%.2f" else "%.0f", dist), cx, b.top - s.big.ascent(), b.width(), s.big, min(b.height() * 0.35f, s.big.textSize))
         fit(c, distU, cx, b.top - s.big.ascent() + s.text.textSize * 1.3f, b.width(), s.dim, s.dim.textSize)
