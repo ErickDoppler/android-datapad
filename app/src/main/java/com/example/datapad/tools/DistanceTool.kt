@@ -328,8 +328,11 @@ class DistanceTool(ctx: ToolContext) : Tool(ctx) {
         }
         if (!got) {
             val t = why ?: "WAITING"
-            c.drawText("DISTANCE", r.left + pad, r.top + pad - s.dim.ascent(), s.dim)
-            c.drawText(t, r.centerX() - s.dim.measureText(t) / 2, r.centerY(), s.dim)
+            c.save()
+            c.clipRect(r)
+            shrunk(c, "DISTANCE", r.left + pad, r.top + pad - s.dim.ascent(), r.width() - pad * 2, s.dim, Paint.Align.LEFT)
+            shrunk(c, t, r.centerX(), r.centerY(), r.width() - pad * 2, s.dim, Paint.Align.CENTER)
+            c.restore()
             return
         }
         val box = shown ?: return
@@ -345,8 +348,11 @@ class DistanceTool(ctx: ToolContext) : Tool(ctx) {
         // The reading, on a plate so any palette leaves it legible.
         val d = distMm
         val text = if (d > 0f) DepthMath.format(d, feet) else "NO READING"
+        // Both texts shrink to the picture, and the reading is never taller than a fifth of it.
+        val avail = box.width() - pad * 4
         val tp = Paint(s.big)
-        tp.textSize = s.big.textSize
+        tp.textSize = min(s.big.textSize, box.height() / 5f / 1.4f)
+        if (tp.measureText(text) > avail) tp.textSize *= avail / tp.measureText(text)
         val w = tp.measureText(text)
         val plate = RectF(box.left + pad, box.top + pad, box.left + pad + w + pad * 2, box.top + pad + tp.textSize * 1.4f)
         paint.style = Paint.Style.FILL
@@ -355,11 +361,21 @@ class DistanceTool(ctx: ToolContext) : Tool(ctx) {
         c.drawText(text, plate.left + pad, plate.bottom - tp.textSize * 0.28f, tp)
         if (nearMm > 0) {
             val line = "VIEW " + DepthMath.format(nearMm.toFloat(), feet) + " - " + DepthMath.format(farMm.toFloat(), feet)
-            val lw = s.dim.measureText(line)
+            val dp = Paint(s.dim)
+            if (dp.measureText(line) > avail) dp.textSize *= avail / dp.measureText(line)
+            val lw = dp.measureText(line)
             paint.color = Color.argb(170, 0, 0, 0)
-            c.drawRoundRect(RectF(box.left + pad, box.bottom - pad - s.dim.textSize * 1.6f, box.left + pad * 3 + lw, box.bottom - pad), 8f, 8f, paint)
-            c.drawText(line, box.left + pad * 2, box.bottom - pad - s.dim.textSize * 0.4f, s.dim)
+            c.drawRoundRect(RectF(box.left + pad, box.bottom - pad - dp.textSize * 1.6f, box.left + pad * 3 + lw, box.bottom - pad), 8f, 8f, paint)
+            c.drawText(line, box.left + pad * 2, box.bottom - pad - dp.textSize * 0.4f, dp)
         }
+    }
+
+    private fun shrunk(c: Canvas, text: String, x: Float, base: Float, maxW: Float, from: Paint, align: Paint.Align) {
+        val p = Paint(from)
+        p.textAlign = align
+        val w = p.measureText(text)
+        if (w > maxW && maxW > 2f) p.textSize *= maxW / w
+        c.drawText(text, x, base, p)
     }
 
     private companion object {

@@ -42,6 +42,7 @@ private fun stroked(p: Paint, w: Float) = Paint(p).apply { style = Paint.Style.S
 class HorizonTool(ctx: ToolContext) : NavTool(ctx, "HORIZON") {
     private val modern get() = cfg.optInt("style", 0) == 1
     private val u = FloatArray(3)
+    override val rows = 6f
 
     override fun toolItems() = listOf("style" to (if (modern) "STYLE: MODERN > CLASSIC" else "STYLE: CLASSIC > MODERN"))
     override fun onItem(id: String): Boolean { if (id == "style") save("style", if (modern) 0 else 1); return false }
@@ -101,9 +102,8 @@ class HorizonTool(ctx: ToolContext) : NavTool(ctx, "HORIZON") {
         c.restore()
         if (classic) c.drawCircle(cx, cy, rad, ln)
         if (modern) {
-            c.drawText(f("ROLL %+.0f°", heel), b.left, b.bottom - s.text.descent(), s.text)
-            val t = f("PITCH %+.0f°", trim)
-            c.drawText(t, b.right - s.text.measureText(t), b.bottom - s.text.descent(), s.text)
+            left(c, f("ROLL %+.0f°", heel), b.left, b.bottom - s.text.descent(), b.width() * 0.48f, s.text)
+            right(c, f("PITCH %+.0f°", trim), b.right, b.bottom - s.text.descent(), b.width() * 0.48f, s.text)
         }
         ctx.publish("roll", Math.round(heel * 10f) / 10f)
         ctx.publish("pitch", Math.round(trim * 10f) / 10f)
@@ -117,6 +117,7 @@ class SpeedoTool(ctx: ToolContext) : NavTool(ctx, "SPEED") {
     override val wantAccel = false
     override val wantGps = true
     override val redrawMs = 250L
+    override val rows = 9f
     override fun usesMount() = false
     private var maxMs = 0f
     private val unit get() = Nav.SpeedUnit.values().getOrElse(cfg.optInt("unit", 0)) { Nav.SpeedUnit.KT }
@@ -134,12 +135,12 @@ class SpeedoTool(ctx: ToolContext) : NavTool(ctx, "SPEED") {
         val u = unit
         val cx = b.centerX()
         if (v.isNaN()) {
-            c.drawText(if (loc == null) "SEARCHING FOR A FIX" else "NO CURRENT FIX", b.left, b.top - s.text.ascent(), s.text)
+            left(c, if (loc == null) "SEARCHING FOR A FIX" else "NO CURRENT FIX", b.left, b.top - s.text.ascent(), b.width(), s.text)
             return
         }
         val shown = v * u.perMs
         val scale = Nav.niceScale(max(shown, maxMs * u.perMs) * 1.05f)
-        val rad = min(b.width() * 0.5f, (b.height() - s.text.textSize * 1.6f) / 1.75f) * 0.95f
+        val rad = min(b.width() * 0.5f, (b.height() - s.text.textSize * 1.8f) / 1.85f) * 0.95f
         val cy = b.top + rad + s.text.textSize * 0.2f
         val lw = max(2f, s.text.textSize * 0.12f)
         val arc = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
@@ -148,15 +149,14 @@ class SpeedoTool(ctx: ToolContext) : NavTool(ctx, "SPEED") {
         val a = -135f + 270f * (shown / scale).coerceIn(0f, 1f)
         tick(c, cx, cy, a, rad * 0.2f, rad * 0.9f, stroked(s.fill, lw))
         c.drawCircle(cx, cy, lw * 1.6f, s.fill)
-        c.drawText("0", cx - rad * 0.8f, cy + rad * 0.85f, s.dim)
-        val top = f("%.0f", scale)
-        c.drawText(top, cx + rad * 0.8f - s.dim.measureText(top), cy + rad * 0.85f, s.dim)
+        left(c, "0", cx - rad * 0.8f, cy + rad * 0.85f, rad * 0.4f, s.dim)
+        right(c, f("%.0f", scale), cx + rad * 0.8f, cy + rad * 0.85f, rad * 0.5f, s.dim)
         val y = cy + rad * 0.5f
-        fit(c, f(if (shown < 100f) "%.1f" else "%.0f", shown), cx, y, rad * 1.2f, s.big, rad * 0.4f)
+        fit(c, f(if (shown < 100f) "%.1f" else "%.0f", shown), cx, y, rad * 1.2f, s.big, min(rad * 0.4f, s.big.textSize))
         fit(c, u.label, cx, y + s.text.textSize * 1.1f, rad, s.dim, s.text.textSize)
         val t = trackDeg()
         val line = (if (t.isNaN()) "TRK ---" else f("TRK %03.0f %s", t, Heading.cardinal(t))) + f("   TOP %.1f", maxMs * u.perMs)
-        c.drawText(line, b.left, b.bottom - s.text.descent(), s.text)
+        left(c, line, b.left, b.bottom - s.text.descent(), b.width(), s.text)
         ctx.publish("speed", Math.round(shown * 10f) / 10f)
     }
 }
@@ -172,6 +172,7 @@ class AltimeterTool(ctx: ToolContext) : NavTool(ctx, "ALTIMETER") {
     override val wantAccel = false
     override val wantGps = true
     override val wantBaro = true
+    override val rows = 11f
     override fun usesMount() = false
     private val feet get() = cfg.optBoolean("feet", true)
     private val qnh get() = cfg.optDouble("qnh", 1013.25).toFloat()
@@ -203,7 +204,7 @@ class AltimeterTool(ctx: ToolContext) : NavTool(ctx, "ALTIMETER") {
         val l = loc
         val gpsAlt = if (l != null && l.hasAltitude() && ageMs(l) < STALE_MS) l.altitude.toFloat() * k else Float.NaN
         val cx = b.centerX()
-        val rad = min(b.width() * 0.5f, (b.height() - s.text.textSize * 1.6f) / 2f) * 0.95f
+        val rad = min(b.width() * 0.5f, (b.height() - s.text.textSize * 1.8f) / 2f) * 0.95f
         val cy = b.top + rad + s.text.textSize * 0.2f
         val lw = max(2f, s.text.textSize * 0.12f)
         c.drawCircle(cx, cy, rad, s.line)
@@ -211,7 +212,7 @@ class AltimeterTool(ctx: ToolContext) : NavTool(ctx, "ALTIMETER") {
             tick(c, cx, cy, i * 36f, rad * 0.85f, rad, s.line)
             val a = Math.toRadians(i * 36.0)
             val t = i.toString()
-            c.drawText(t, cx + (sin(a) * rad * 0.7f).toFloat() - s.dim.measureText(t) / 2, cy - (cos(a) * rad * 0.7f).toFloat() - (s.dim.ascent() + s.dim.descent()) / 2, s.dim)
+            fit(c, t, cx + (sin(a) * rad * 0.7f).toFloat(), cy - (cos(a) * rad * 0.7f).toFloat() - (s.dim.ascent() + s.dim.descent()) / 2, rad * 0.2f, s.dim, s.dim.textSize)
         }
         val main = if (!baro.isNaN()) baro else gpsAlt
         if (!main.isNaN()) {
@@ -220,10 +221,10 @@ class AltimeterTool(ctx: ToolContext) : NavTool(ctx, "ALTIMETER") {
             tick(c, cx, cy, a, 0f, rad * 0.75f, stroked(s.fill, lw))
         }
         val y = cy + rad * 0.3f
-        fit(c, if (main.isNaN()) "---" else f("%.0f", main), cx, y, rad * 0.9f, s.big, rad * 0.3f)
-        fit(c, unit + (if (baro.isNaN()) " GPS" else " BARO"), cx, y + s.text.textSize * 1.1f, rad * 0.7f, s.dim, s.dim.textSize)
+        fit(c, if (main.isNaN()) "---" else f("%.0f", main), cx, y, rad * 0.9f, s.big, min(rad * 0.3f, s.big.textSize))
+        fit(c, unit + (if (baro.isNaN()) " GPS" else " BARO"), cx, y + s.text.textSize * 1.1f, rad * 0.5f, s.dim, s.dim.textSize)
         val line = f("QNH %.1f", qnh) + (if (!baro.isNaN() && !gpsAlt.isNaN()) f("  GPS %.0f", gpsAlt) else "")
-        c.drawText(line, b.left, b.bottom - s.text.descent(), s.text)
+        left(c, line, b.left, b.bottom - s.text.descent(), b.width(), s.text)
         if (!main.isNaN()) ctx.publish("alt", main.roundToInt())
     }
 }
@@ -235,6 +236,7 @@ class VsiTool(ctx: ToolContext) : NavTool(ctx, "VERTICAL SPEED") {
     override val wantAccel = false
     override val wantGps = true
     override val wantBaro = true
+    override val rows = 6f
     override fun usesMount() = false
     private val t = DoubleArray(N)
     private val a = DoubleArray(N)
@@ -265,21 +267,22 @@ class VsiTool(ctx: ToolContext) : NavTool(ctx, "VERTICAL SPEED") {
 
     override fun body(c: Canvas, b: RectF, s: ToolStyle) {
         val v = vs
-        if (v.isNaN() || n < 3) { c.drawText("MEASURING...", b.left, b.top - s.text.ascent(), s.text); return }
+        if (v.isNaN() || n < 3) { left(c, "MEASURING...", b.left, b.top - s.text.ascent(), b.width(), s.text); return }
         val shown = if (fpm) v * Nav.M_TO_FT * 60f else v
         val full = if (fpm) 2000f else 10f
         val barW = s.text.textSize * 2f
-        val bar = RectF(b.right - barW, b.top, b.right, b.bottom)
+        val bar = RectF(b.right - barW, b.top + s.dim.textSize * 0.6f, b.right, b.bottom - s.dim.textSize * 0.6f)
         val mid = bar.centerY()
         c.drawRect(bar, s.line)
         val h = (shown / full).coerceIn(-1f, 1f) * bar.height() / 2f
         c.drawRect(bar.left, min(mid, mid - h), bar.right, max(mid, mid - h), sunny(s.fill, 160))
         c.drawLine(bar.left - 6f, mid, bar.right, mid, stroked(s.fill, 3f))
-        for (i in -2..2) c.drawText(if (i == 0) "0" else f("%+.0f", full / 2f * i), bar.left - s.dim.measureText("+1000") - 6f, mid - i * bar.height() / 4f - (s.dim.ascent() + s.dim.descent()) / 2f, s.dim)
-        val cx = (b.left + bar.left - s.dim.measureText("+1000")) / 2f
-        val w = bar.left - s.dim.measureText("+1000") - b.left - 12f
+        val scaleW = s.dim.measureText("+1000")
+        for (i in -2..2) right(c, if (i == 0) "0" else f("%+.0f", full / 2f * i), bar.left - 6f, mid - i * bar.height() / 4f - (s.dim.ascent() + s.dim.descent()) / 2f, scaleW, s.dim)
+        val w = bar.left - scaleW - b.left - 12f
+        val cx = b.left + w / 2f
         val y = b.centerY()
-        fit(c, f(if (fpm) "%+.0f" else "%+.1f", shown), cx, y, w, s.big, b.height() * 0.4f)
+        fit(c, f(if (fpm) "%+.0f" else "%+.1f", shown), cx, y, w, s.big, min(b.height() * 0.4f, s.big.textSize))
         fit(c, (if (fpm) "FT/MIN " else "M/S ") + (if (shown > 0.05f * full) "CLIMB" else if (shown < -0.05f * full) "DESCENT" else "LEVEL"), cx, y + s.text.textSize * 1.4f, w, s.text, s.text.textSize)
         fit(c, if (fromGps) "FROM GPS HEIGHT" else "FROM BAROMETER", cx, b.bottom - s.dim.descent(), w, s.dim, s.dim.textSize)
         ctx.publish("vs", Math.round(shown * 10f) / 10f)
@@ -302,6 +305,7 @@ class VsiTool(ctx: ToolContext) : NavTool(ctx, "VERTICAL SPEED") {
 class DriftTool(ctx: ToolContext) : NavTool(ctx, "DRIFT") {
     override val wantGps = true
     override val wantRotation = true
+    override val rows = 9f
     private val fwd = FloatArray(3)
 
     override fun problem() = when {
@@ -312,7 +316,7 @@ class DriftTool(ctx: ToolContext) : NavTool(ctx, "DRIFT") {
     override fun body(c: Canvas, b: RectF, s: ToolStyle) {
         val v = speedMs(); val trk = trackDeg()
         val fw = if (haveRot && haveAccel) forward(fwd) else null
-        if (fw == null) { c.drawText(if (haveRot) "HOLD FLAT OR UPRIGHT, OR SET MOUNT" else "WAITING FOR SENSORS", b.left, b.top - s.text.ascent(), s.text); return }
+        if (fw == null) { left(c, if (haveRot) "HOLD FLAT OR UPRIGHT, OR SET MOUNT" else "WAITING FOR SENSORS", b.left, b.top - s.text.ascent(), b.width(), s.text); return }
         var hdg = Nav.heading(rm, fw[0], fw[1], fw[2])
         val l = loc
         var ref = "MAG"
@@ -322,7 +326,7 @@ class DriftTool(ctx: ToolContext) : NavTool(ctx, "DRIFT") {
         }
         val moving = !v.isNaN() && v > 1.5f && !trk.isNaN()
         val drift = if (moving) Nav.diff(trk, hdg) else Float.NaN
-        val rad = min(b.width() * 0.5f, b.height() * 0.62f) * 0.9f
+        val rad = min(b.width() * 0.5f, (b.height() - s.text.textSize * 3.4f) / 2f) * 0.95f
         val cx = b.centerX(); val cy = b.top + rad + s.text.textSize * 0.2f
         val lw = max(2f, s.text.textSize * 0.12f)
         c.drawCircle(cx, cy, rad, s.line)
@@ -330,11 +334,10 @@ class DriftTool(ctx: ToolContext) : NavTool(ctx, "DRIFT") {
         tick(c, cx, cy, 0f, 0f, rad * 0.85f, s.line)
         if (moving) tick(c, cx, cy, drift, 0f, rad * 0.8f, stroked(s.fill, lw))
         c.drawCircle(cx, cy, lw * 1.5f, s.fill)
-        val y = cy + rad + s.text.textSize * 1.3f
         val head = f("HDG %03.0f %s", hdg, ref) + (if (trk.isNaN()) "" else f("  TRK %03.0f", trk))
-        c.drawText(head, b.left, min(y, b.bottom - s.text.textSize * 1.3f), s.text)
+        left(c, head, b.left, b.bottom - s.text.textSize * 1.3f, b.width(), s.text)
         val d = if (moving) f("DRIFT %.0f° %s", abs(drift), if (drift > 0) "STBD" else "PORT") else "DRIFT - NEEDS MOTION OVER 1.5 M/S"
-        c.drawText(d, b.left, b.bottom - s.text.descent(), s.text)
+        left(c, d, b.left, b.bottom - s.text.descent(), b.width(), s.text)
         if (moving) ctx.publish("drift", Math.round(drift))
     }
 }
@@ -343,6 +346,7 @@ class DriftTool(ctx: ToolContext) : NavTool(ctx, "DRIFT") {
 
 /** Marine heel and trim (list and pitch), with the worst of each since reset. */
 class HeelTool(ctx: ToolContext) : NavTool(ctx, "HEEL AND TRIM") {
+    override val rows = 11f
     private val u = FloatArray(3)
     private var maxPort = 0f
     private var maxStbd = 0f
@@ -381,12 +385,12 @@ class HeelTool(ctx: ToolContext) : NavTool(ctx, "HEEL AND TRIM") {
         c.drawPath(hull, s.line)
         c.drawLine(cx, cy - rad * 0.12f, cx, cy - rad * 0.5f, s.line)
         c.restore()
-        c.drawText("PORT", cx - rad, cy - rad * 0.55f, s.dim)
-        c.drawText("STBD", cx + rad - s.dim.measureText("STBD"), cy - rad * 0.55f, s.dim)
+        left(c, "PORT", cx - rad, cy - rad * 0.55f, rad * 0.5f, s.dim)
+        right(c, "STBD", cx + rad, cy - rad * 0.55f, rad * 0.5f, s.dim)
         val y = cy + rad * 0.12f + s.text.textSize + rad * 0.4f
-        fit(c, f("%.0f° %s", abs(heel), if (abs(heel) < 0.5f) "" else if (heel > 0) "STBD" else "PORT"), cx, y, b.width(), s.big, rad * 0.4f)
-        c.drawText(f("TRIM %.0f° %s", abs(trim), if (abs(trim) < 0.5f) "" else if (trim > 0) "BOW UP" else "BOW DOWN"), b.left, b.bottom - s.text.textSize * 1.3f, s.text)
-        c.drawText(f("MAX PORT %.0f°  STBD %.0f°", maxPort, maxStbd), b.left, b.bottom - s.text.descent(), s.text)
+        fit(c, f("%.0f° %s", abs(heel), if (abs(heel) < 0.5f) "" else if (heel > 0) "STBD" else "PORT"), cx, y, b.width(), s.big, min(rad * 0.4f, s.big.textSize))
+        left(c, f("TRIM %.0f° %s", abs(trim), if (abs(trim) < 0.5f) "" else if (trim > 0) "BOW UP" else "BOW DOWN"), b.left, b.bottom - s.text.textSize * 1.3f, b.width(), s.text)
+        left(c, f("MAX PORT %.0f°  STBD %.0f°", maxPort, maxStbd), b.left, b.bottom - s.text.descent(), b.width(), s.text)
         ctx.publish("heel", Math.round(heel * 10f) / 10f)
         ctx.publish("trim", Math.round(trim * 10f) / 10f)
     }
@@ -401,6 +405,7 @@ class HeelTool(ctx: ToolContext) : NavTool(ctx, "HEEL AND TRIM") {
  */
 class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
     override val wantGyro = true
+    override val rows = 14f
     private val u = FloatArray(3)
 
     override fun problem() = if (lacks(Sensor.TYPE_GYROSCOPE)) "NO GYROSCOPE" else null
@@ -425,8 +430,8 @@ class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
         val needle = (rate / 180f * 20f).coerceIn(-45f, 45f)
         tick(c, cx, cy, needle, 0f, rad * 0.95f, stroked(s.fill, lw))
         c.drawCircle(cx, cy, lw * 1.6f, s.fill)
-        c.drawText("L", cx - rad * 0.9f, cy - rad * 0.1f, s.dim)
-        c.drawText("R", cx + rad * 0.9f - s.dim.measureText("R"), cy - rad * 0.1f, s.dim)
+        left(c, "L", cx - rad * 0.9f, cy - rad * 0.1f, rad * 0.3f, s.dim)
+        right(c, "R", cx + rad * 0.9f, cy - rad * 0.1f, rad * 0.3f, s.dim)
         // The ball, in its tube.
         val ty = cy + s.text.textSize * 1.6f
         val tw = rad * 1.2f
@@ -434,8 +439,8 @@ class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
         c.drawCircle(cx + slip * 2f * tw / 2 * 0.8f, ty, s.text.textSize * 0.5f, s.fill)
         c.drawLine(cx, ty - s.text.textSize * 0.7f, cx, ty + s.text.textSize * 0.7f, s.line)
         val circle = Nav.secondsPerCircle(rate)
-        fit(c, f("%+d°/MIN", Math.round(rate)), cx, ty + s.text.textSize * 3f, w, s.big, rad * 0.4f)
-        c.drawText(if (circle.isNaN()) "NOT TURNING" else f("%s TURN, CIRCLE IN %d:%02d", if (rate > 0) "RIGHT" else "LEFT", (circle / 60).toInt(), (circle % 60).toInt()), b.left, b.bottom - s.text.descent(), s.text)
+        fit(c, f("%+d°/MIN", Math.round(rate)), cx, ty + s.text.textSize * 3f, w, s.big, min(rad * 0.4f, s.big.textSize))
+        left(c, if (circle.isNaN()) "NOT TURNING" else f("%s TURN, CIRCLE IN %d:%02d", if (rate > 0) "RIGHT" else "LEFT", (circle / 60).toInt(), (circle % 60).toInt()), b.left, b.bottom - s.text.descent(), b.width(), s.text)
         ctx.publish("rot", Math.round(rate))
     }
 }
@@ -447,6 +452,7 @@ class TripTool(ctx: ToolContext) : NavTool(ctx, "TRIP") {
     override val wantAccel = false
     override val wantGps = true
     override val redrawMs = 500L
+    override val rows = 9f
     override fun usesMount() = false
     private val unit get() = Nav.SpeedUnit.values().getOrElse(cfg.optInt("unit", 0)) { Nav.SpeedUnit.KT }
     private var meters = 0.0
@@ -484,8 +490,8 @@ class TripTool(ctx: ToolContext) : NavTool(ctx, "TRIP") {
         val dist = when (u) { Nav.SpeedUnit.KT -> meters / 1852.0; Nav.SpeedUnit.MPH -> meters / 1609.344; else -> meters / 1000.0 }
         val distU = when (u) { Nav.SpeedUnit.KT -> "NM"; Nav.SpeedUnit.MPH -> "MI"; else -> "KM" }
         val cx = b.centerX()
-        fit(c, f(if (dist < 100) "%.2f" else "%.0f", dist), cx, b.top - s.big.ascent(), b.width(), s.big, b.height() * 0.35f)
-        c.drawText(distU, cx - s.dim.measureText(distU) / 2, b.top - s.big.ascent() + s.text.textSize * 1.3f, s.dim)
+        fit(c, f(if (dist < 100) "%.2f" else "%.0f", dist), cx, b.top - s.big.ascent(), b.width(), s.big, min(b.height() * 0.35f, s.big.textSize))
+        fit(c, distU, cx, b.top - s.big.ascent() + s.text.textSize * 1.3f, b.width(), s.dim, s.dim.textSize)
         var y = b.top - s.big.ascent() + s.text.textSize * 3.2f
         val mv = movingMs / 1000
         val el = if (startMs == 0L) 0L else (System.currentTimeMillis() - startMs) / 1000
@@ -496,7 +502,7 @@ class TripTool(ctx: ToolContext) : NavTool(ctx, "TRIP") {
             f("AVG %.1f  MAX %.1f %s", avg, maxMs * perHr, u.label),
         )) {
             if (y > b.bottom) break
-            c.drawText(line, b.left, y, s.text)
+            left(c, line, b.left, y, b.width(), s.text)
             y += s.text.textSize * 1.35f
         }
         ctx.publish("trip", Math.round(dist * 100) / 100.0)

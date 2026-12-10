@@ -20,6 +20,7 @@ import com.example.datapad.tool.ToolState
 import com.example.datapad.tool.ToolStyle
 import org.json.JSONObject
 import kotlin.math.hypot
+import kotlin.math.min
 
 /**
  * What the aviation and marine instruments share: the sensors they ask for (opened only
@@ -225,41 +226,79 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
 
     protected abstract fun body(c: Canvas, b: RectF, s: ToolStyle)
 
+    /** Lines of text the layout needs the height of: the text size is scaled so they fit. */
+    protected open val rows = 8f
+
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** Centred text shrunk to fit [maxW]. [base] is the baseline. */
-    protected fun fit(c: Canvas, text: String, cx: Float, base: Float, maxW: Float, from: Paint, size: Float) {
+    protected fun fit(c: Canvas, text: String, cx: Float, base: Float, maxW: Float, from: Paint, size: Float) =
+        put(c, text, cx, base, maxW, from, size, Paint.Align.CENTER)
+
+    /** Text starting at [x], shrunk so it is never wider than [maxW]. */
+    protected fun left(c: Canvas, text: String, x: Float, base: Float, maxW: Float, from: Paint) =
+        put(c, text, x, base, maxW, from, from.textSize, Paint.Align.LEFT)
+
+    /** Text ending at [x], shrunk so it is never wider than [maxW]. */
+    protected fun right(c: Canvas, text: String, x: Float, base: Float, maxW: Float, from: Paint) =
+        put(c, text, x, base, maxW, from, from.textSize, Paint.Align.RIGHT)
+
+    private fun put(c: Canvas, text: String, x: Float, base: Float, maxW: Float, from: Paint, size: Float, align: Paint.Align) {
+        if (maxW < 2f || text.isEmpty()) return
         tp.set(from)
         tp.textSize = size
-        tp.textAlign = Paint.Align.CENTER
+        tp.textAlign = align
         val w = tp.measureText(text)
-        if (w > maxW && w > 0f) tp.textSize = size * maxW / w
-        c.drawText(text, cx, base, tp)
+        if (w > maxW) tp.textSize = size * maxW / w
+        c.drawText(text, x, base, tp)
     }
 
-    final override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
+    // The scaled copies of the style the body draws with.
+    private val sText = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sBig = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sDim = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sLine = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /**
+     * The style at the size this area can hold: the global text size, grown or shrunk until the
+     * layout's [rows] lines of text fit the height and [COLS] letters fit the width.
+     * Text then fits by construction; [fit], [left] and [right] guarantee the widths.
+     */
+    private fun scaled(s: ToolStyle, w: Float, h: Float): ToolStyle {
+        val base = s.text.textSize
+        val k = min(MAX_GROW, min(h / (rows + HEADER_ROWS) / base, w / COLS / base)).coerceAtLeast(MIN_SHRINK)
+        sText.set(s.text); sText.textSize = base * k
+        sBig.set(s.big); sBig.textSize = s.big.textSize * k
+        sDim.set(s.dim); sDim.textSize = s.dim.textSize * k
+        sLine.set(s.line); sLine.strokeWidth = s.line.strokeWidth * k.coerceIn(0.6f, 1.5f)
+        return ToolStyle(sText, sBig, sDim, sLine, s.fill)
+    }
+
+    final override fun draw(c: Canvas, r: RectF, s0: ToolStyle) {
+        val s = scaled(s0, r.width(), r.height())
         val pad = s.text.textSize * 0.5f
         val x = r.left + pad
-        val y = r.top + pad - s.dim.ascent()
-        c.drawText(title, x, y, s.dim)
+        // The title is no bigger than the global size, however much room there is.
+        val hd = if (s.dim.textSize > s0.dim.textSize) Paint(s.dim).also { it.textSize = s0.dim.textSize } else s.dim
+        val y = r.top + pad - hd.ascent()
+        val inner = r.width() - pad * 2
+        c.save()
+        c.clipRect(r)
+        // The title keeps its place; the note or mount label takes what is left of the line, shrinking to it.
         val n = note
-        if (n != null && SystemClock.uptimeMillis() < noteUntil) {
-            c.drawText(n, r.right - pad - s.dim.measureText(n), y, s.dim)
-        } else {
-            val m = mount
-            if (m != null && usesMount()) {
-                val t = m.kind.label
-                c.drawText(t, r.right - pad - s.dim.measureText(t), y, s.dim)
-            }
+        val tag = if (n != null && SystemClock.uptimeMillis() < noteUntil) n
+        else mount?.let { m -> if (usesMount()) m.kind.label else null }
+        val titleW = min(hd.measureText(title), if (tag == null) inner else inner * 0.6f)
+        left(c, title, x, y, titleW, hd)
+        if (tag != null) right(c, tag, r.right - pad, y, inner - titleW - pad, hd)
+        val body = RectF(r.left + pad, y + hd.descent() + pad * 0.5f, r.right - pad, r.bottom - pad)
+        if (body.width() >= s.text.textSize * 3 && body.height() >= s.text.textSize * 3) {
+            c.clipRect(body)
+            val p = problem()
+            if (p != null) left(c, p, body.left, body.top - s.text.ascent(), body.width(), s.text)
+            else body(c, body, s)
         }
-        val body = RectF(r.left + pad, y + s.dim.descent() + pad * 0.5f, r.right - pad, r.bottom - pad)
-        if (body.width() < s.text.textSize * 3 || body.height() < s.text.textSize * 3) return
-        val p = problem()
-        if (p != null) {
-            c.drawText(p, body.left, body.top - s.text.ascent(), s.text)
-            return
-        }
-        body(c, body, s)
+        c.restore()
     }
 
     /** Common reasons: no sensor, no GPS, no permission. */
@@ -277,5 +316,9 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
         const val SMOOTH = 0.1f
         const val STALE_MS = 6000L
         const val NOTE_MS = 3000L
+        const val COLS = 10f
+        const val MAX_GROW = 1.3f
+        const val HEADER_ROWS = 3f
+        const val MIN_SHRINK = 0.3f
     }
 }
