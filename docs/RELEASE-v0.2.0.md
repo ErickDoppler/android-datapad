@@ -38,8 +38,8 @@ a **CODE EDITOR** with six dialects and a sandboxed **BASIC RUNNER** (with
 Zork I); **SSH**, **CAMERA**, **DRAWING** and **SMS**; **ADD COOLNESS**.
 
 **Level and compass**: **LEVEL** has four views, one per area: a ROUND bubble
-vial and HORIZONTAL, VERTICAL and 45 DEGREES tube vials with a fine scale that
-narrows to ±1° as you near level. **COMPASS** has three views: the card, a solid
+vial and HORIZONTAL, VERTICAL and 45 DEGREES tube vials with a fine ±5° scale.
+**COMPASS** has three views: the card, a solid
 3D **GLOBE** lettered with the 16 points, and a see-through **HUD** sphere with a
 level horizon disc and a red and white needle. The LEVELS desktop uses them all.
 

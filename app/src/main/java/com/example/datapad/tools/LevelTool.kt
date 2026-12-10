@@ -289,17 +289,11 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         c.drawText(label, r.right - pad - s.dim.measureText(label), r.bottom - pad - s.dim.descent(), s.dim)
     }
 
-    /** The precision scale's half-width in degrees: 1 when nearly level, then 5, 20 and 90. */
-    private fun scaleRange(worst: Float): Float {
-        // Hysteresis: widen at 90% of the range, narrow only below a third, so the bubble does not jump
-        // when a reading hovers at a boundary.
-        while (rngAt < RANGES.size - 1 && worst > RANGES[rngAt] * 0.9f) rngAt++
-        while (rngAt > 0 && worst < RANGES[rngAt - 1] * 0.33f) rngAt--
-        val rng = RANGES[rngAt]
-        return rng
-    }
-
-    private var rngAt = RANGES.size - 1
+    /**
+     * The tube scale: fixed at +-5 degrees, a tick every half degree, the same on every tube. It used to
+     * widen and narrow with the reading, which made the bubble leap each time the range changed.
+     */
+    private fun scaleRange(@Suppress("UNUSED_PARAMETER") worst: Float) = TUBE_RANGE_DEG
 
     /**
      * A tube vial, rounded at both ends: ticks every tenth of [range] either side of the middle, the two
@@ -366,7 +360,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
 
     private companion object {
         val VIEWS = arrayOf("ROUND", "HORIZONTAL", "VERTICAL", "45 DEGREES")
-        val RANGES = floatArrayOf(1f, 5f, 20f, 90f)
+        const val TUBE_RANGE_DEG = 5f
         const val SMOOTH = 0.05f
         const val LEVEL_DEG = 0.3f
         const val FULL_DEG = 10f
