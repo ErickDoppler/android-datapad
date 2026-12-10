@@ -75,12 +75,12 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     private var note: String? = null
     private var noteUntil = 0L
 
-    /** 0 = the flat card, 1 = the 3D globe. In the area's config. */
+    /** 0 = the flat card, 1 = the 3D globe, 2 = the HUD sphere. In the area's config. */
     @Volatile private var view = 0
 
     init {
         mount = try { Mount.fromJson(JSONObject(ctx.config).optString("mount")) } catch (_: Exception) { null }
-        view = try { JSONObject(ctx.config).optInt("view", 0).coerceIn(0, 1) } catch (_: Exception) { 0 }
+        view = try { JSONObject(ctx.config).optInt("view", 0).coerceIn(0, 2) } catch (_: Exception) { 0 }
     }
 
     override fun onState(old: ToolState, new: ToolState) {
@@ -188,7 +188,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
         // tenths of a degree, and redrawing for that kept a core busy.
         val flags = (if (upright) 1 else 0) or (if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) 2 else 0)
         var moved = false
-        if (view == 1) for (i in 0 until 9) if (abs(r[i] - shownM[i]) > 0.006f) { moved = true; break }
+        if (view >= 1) for (i in 0 until 9) if (abs(r[i] - shownM[i]) > 0.006f) { moved = true; break }
         if ((flags != drawnFlags || moved || Heading.diff(h, drawnHeading) >= REDRAW_DEG) && ctx.redraw()) {
             drawnHeading = h
             drawnFlags = flags
@@ -209,14 +209,14 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun menuItems(): List<Pair<String, String>> = listOf(
-        "view" to "VIEW: " + (if (view == 0) "CARD > GLOBE" else "GLOBE > CARD"),
+        "view" to "VIEW: " + VIEWS[view] + " > " + VIEWS[(view + 1) % VIEWS.size],
         "held" to Units.heldItem(),
         "mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT"),
     )
 
     override fun onMenu(id: String): Boolean {
         if (id == "view") {
-            view = 1 - view
+            view = (view + 1) % VIEWS.size
             val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
             o.put("view", view)
             ctx.saveConfig(o.toString())
@@ -299,20 +299,30 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             y += s.text.descent()
         }
         if (drawNote(c, x, y - s.text.ascent(), s)) y += s.text.fontSpacing
-        if (view == 1) drawGlobe(c, rect, s, y + pad, pad, h) else drawCard(c, rect, s, y + pad, pad, h)
+        when (view) {
+            1 -> drawGlobe(c, rect, s, y + pad, pad, h)
+            2 -> drawHud(c, rect, s, y + pad, pad, h)
+            else -> drawCard(c, rect, s, y + pad, pad, h)
+        }
     }
 
-    private val front = FloatArray(4 * 64 * 14)
-    private val back = FloatArray(4 * 64 * 14)
-    private val faint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ghost = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.MONOSPACE }
+    private val ball = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val lab = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD) }
+    private val wire = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val dv = FloatArray(3)
     private val sv = FloatArray(3)
+    private val sv2 = FloatArray(3)
+    private var shaderFor = 0f
+    private var shaderAt = 0f
+    private val points = arrayOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
 
     /**
-     * The world as a wire globe seen from the device: the equator is the horizon with N, E, S and W on
-     * it, the meridians meet overhead and underfoot. It turns as the device does, so tilting it shows
-     * which way is north in three dimensions. Near lines are bright, far ones faint.
+     * The world as a solid dark ball seen from the device, in the manner of a compass sphere: the
+     * horizon runs round its middle lettered with the 16 points of the compass, the north meridian is
+     * drawn heavy, and a compass rose sits on top where the ball points at the sky. It turns as the
+     * device tilts. Only the near side is drawn; a label shrinks as it turns away.
      */
     private fun drawGlobe(c: Canvas, rect: RectF, s: ToolStyle, top: Float, pad: Float, h: Float) {
         val room = min(rect.width() - 2 * pad, rect.bottom - pad - top)
@@ -328,71 +338,207 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             dv[2] = m[2] * e + m[5] * n + m[8] * u
             ScreenAxes.toScreen(DisplayRotation.rotation, dv[0], dv[1], dv[2], out)
         }
-        var nf = 0
-        var nb = 0
-        fun seg(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float) {
-            val near = az + bz > 0f
-            val a = if (near) front else back
-            val n = if (near) nf else nb
-            if (n + 4 > a.size) return
-            a[n] = cx + ax * rad; a[n + 1] = cy - ay * rad; a[n + 2] = cx + bx * rad; a[n + 3] = cy - by * rad
-            if (near) nf += 4 else nb += 4
+        // The ball: dark, lit from the upper left, in the desktop's own colour at the rim.
+        if (shaderFor != rad || shaderAt != cx + cy) {
+            shaderFor = rad; shaderAt = cx + cy
+            ball.shader = android.graphics.RadialGradient(cx - rad * 0.35f, cy - rad * 0.4f, rad * 1.5f,
+                intArrayOf(0xFF4A4F52.toInt(), 0xFF202427.toInt(), 0xFF060809.toInt()), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
         }
-        val steps = 48
-        val px = FloatArray(3)
-        val qx = FloatArray(3)
-        // Parallels: the equator (the horizon) and 30 and 60 degrees above and below it.
-        for (lat in intArrayOf(-60, -30, 0, 30, 60)) {
-            val la = Math.toRadians(lat.toDouble())
-            val cl = cos(la).toFloat()
-            val sl = sin(la).toFloat()
-            for (k in 0 until steps) {
-                val a0 = 2 * Math.PI * k / steps
-                val a1 = 2 * Math.PI * (k + 1) / steps
-                project(sin(a0).toFloat() * cl, cos(a0).toFloat() * cl, sl, px)
-                project(sin(a1).toFloat() * cl, cos(a1).toFloat() * cl, sl, qx)
-                seg(px[0], px[1], px[2], qx[0], qx[1], qx[2])
+        c.drawCircle(cx, cy, rad, ball)
+        rim.color = s.line.color
+        rim.strokeWidth = max(2f, s.text.textSize * 0.1f)
+        c.drawCircle(cx, cy, rad, rim)
+        wire.color = 0xFF8A9499.toInt()
+        wire.strokeWidth = max(1.5f, s.text.textSize * 0.07f)
+        // A great-circle arc, drawn only where it faces us.
+        val a0 = FloatArray(3)
+        val a1 = FloatArray(3)
+        fun arc(f: (Double, FloatArray) -> Unit, from: Double, to: Double, n: Int, paint: Paint) {
+            f(from, a0)
+            for (k in 1..n) {
+                f(from + (to - from) * k / n, a1)
+                if (a0[2] > 0f && a1[2] > 0f) c.drawLine(cx + a0[0] * rad, cy - a0[1] * rad, cx + a1[0] * rad, cy - a1[1] * rad, paint)
+                System.arraycopy(a1, 0, a0, 0, 3)
             }
         }
-        // Meridians every 30 degrees, from the underfoot pole to the overhead one.
+        // Meridians every 30 degrees, from the underfoot pole to the overhead one; the north one heavy.
         for (lon in 0 until 12) {
             val lo = Math.toRadians(lon * 30.0)
             val se = sin(lo).toFloat()
             val ce = cos(lo).toFloat()
-            for (k in 0 until steps / 2) {
-                val a0 = -Math.PI / 2 + Math.PI * k / (steps / 2)
-                val a1 = -Math.PI / 2 + Math.PI * (k + 1) / (steps / 2)
-                project(se * cos(a0).toFloat(), ce * cos(a0).toFloat(), sin(a0).toFloat(), px)
-                project(se * cos(a1).toFloat(), ce * cos(a1).toFloat(), sin(a1).toFloat(), qx)
-                seg(px[0], px[1], px[2], qx[0], qx[1], qx[2])
+            val heavy = lon == 0
+            val paint = if (heavy) rim.also { it.color = 0xFFEFF3F5.toInt(); it.strokeWidth = max(3f, s.text.textSize * 0.16f) } else wire
+            arc({ a, out -> project(se * cos(a).toFloat(), ce * cos(a).toFloat(), sin(a).toFloat(), out) }, -Math.PI / 2, Math.PI / 2, 32, paint)
+        }
+        rim.color = s.line.color
+        rim.strokeWidth = max(2f, s.text.textSize * 0.1f)
+        // Parallels at 30 and 60 degrees both sides, and the horizon.
+        for (lat in intArrayOf(-60, -30, 0, 30)) {
+            val la = Math.toRadians(lat.toDouble())
+            val cl = cos(la).toFloat()
+            val sl = sin(la).toFloat()
+            arc({ a, out -> project(sin(a).toFloat() * cl, cos(a).toFloat() * cl, sl, out) }, 0.0, 2 * Math.PI, 72, wire)
+        }
+        // The compass rose on the cap: a bright ring at 65 degrees with a tick every 10 degrees.
+        run {
+            val la = Math.toRadians(65.0)
+            val cl = cos(la).toFloat(); val sl = sin(la).toFloat()
+            val ring = rim.also { it.color = 0xFFD8DEE1.toInt(); it.strokeWidth = max(3f, s.text.textSize * 0.14f) }
+            arc({ a, out -> project(sin(a).toFloat() * cl, cos(a).toFloat() * cl, sl, out) }, 0.0, 2 * Math.PI, 72, ring)
+            val lo = Math.toRadians(72.0)
+            val tick = wire.also { it.color = s.fill.color }
+            for (k in 0 until 36) {
+                val a = Math.toRadians(k * 10.0)
+                project(sin(a).toFloat() * cl, cos(a).toFloat() * cl, sl, sv)
+                project(sin(a).toFloat() * cos(lo).toFloat(), cos(a).toFloat() * cos(lo).toFloat(), sin(lo).toFloat(), sv2)
+                if (sv[2] > 0f && sv2[2] > 0f) c.drawLine(cx + sv[0] * rad, cy - sv[1] * rad, cx + sv2[0] * rad, cy - sv2[1] * rad, tick)
+            }
+            project(0f, 0f, 1f, sv)
+            if (sv[2] > 0f) {
+                c.drawCircle(cx + sv[0] * rad, cy - sv[1] * rad, rad * 0.05f, s.fill)
+            }
+            wire.color = 0xFF8A9499.toInt()
+        }
+        // The 16 points on the horizon, lettered along it and turned to follow it. The four main ones are
+        // bright and carry their bearing underneath.
+        for (k in 0 until 16) {
+            val deg = k * 22.5
+            val a = Math.toRadians(deg)
+            project(sin(a).toFloat(), cos(a).toFloat(), 0f, sv)
+            if (sv[2] <= 0.12f) continue
+            // The way the horizon runs here, on the screen.
+            val b = Math.toRadians(deg + 4.0)
+            project(sin(b).toFloat(), cos(b).toFloat(), 0f, sv2)
+            var ang = Math.toDegrees(atan2((-(sv2[1] - sv[1])).toDouble(), (sv2[0] - sv[0]).toDouble())).toFloat()
+            if (ang > 90f) ang -= 180f
+            if (ang < -90f) ang += 180f
+            val main = k % 4 == 0
+            val size = s.text.textSize * (if (main) 1.5f else 0.95f) * (0.45f + 0.55f * sv[2])
+            lab.textSize = size
+            lab.color = if (main) (if (k == 0) s.needle.color else s.fill.color) else 0xFFE6EBED.toInt()
+            lab.alpha = (255 * sv[2].coerceIn(0.25f, 1f)).toInt()
+            val lx = cx + sv[0] * rad
+            val ly = cy - sv[1] * rad
+            c.save()
+            c.translate(lx, ly)
+            c.rotate(ang)
+            c.drawText(points[k], -lab.measureText(points[k]) / 2, -(lab.ascent() + lab.descent()) / 2, lab)
+            if (main) {
+                lab.textSize = size * 0.55f
+                val d = String.format(Locale.US, "%d°", k * 90 / 4)
+                c.drawText(d, -lab.measureText(d) / 2, size * 0.95f, lab)
+            }
+            c.restore()
+        }
+        // The line of sight, and the direction being read, fixed at the top.
+        c.drawLine(cx - rad * 0.06f, cy, cx + rad * 0.06f, cy, s.line)
+        c.drawLine(cx, cy - rad * 0.06f, cx, cy + rad * 0.06f, s.line)
+        c.drawLine(cx, cy - rad - pad * 0.8f, cx, cy - rad * 0.92f, stroke)
+    }
+
+    private val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f, 9f), 0f)
+    }
+    private val fillP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val needlePath = Path()
+
+    /**
+     * A HUD armillary: a see-through sphere with a lettered horizon disc inside it and a needle lying on
+     * the disc, red to the north and white to the south. The disc stays level with the world however the
+     * device is tilted, so you see the tilt as the disc's. Round it, a fixed bezel with a bearing scale
+     * that turns to put the heading at the top.
+     */
+    private fun drawHud(c: Canvas, rect: RectF, s: ToolStyle, top: Float, pad: Float, h: Float) {
+        val room = min(rect.width() - 2 * pad, rect.bottom - pad - top)
+        if (room < s.text.textSize * 4) return
+        val cx = rect.centerX()
+        val cy = top + room / 2
+        val rad = room / 2 - pad
+        val inner = rad * 0.9f
+        val m = gm
+        fun project(e: Float, n: Float, u: Float, out: FloatArray) {
+            dv[0] = m[0] * e + m[3] * n + m[6] * u
+            dv[1] = m[1] * e + m[4] * n + m[7] * u
+            dv[2] = m[2] * e + m[5] * n + m[8] * u
+            ScreenAxes.toScreen(DisplayRotation.rotation, dv[0], dv[1], dv[2], out)
+        }
+        val lw = max(1.5f, s.text.textSize * 0.07f)
+        wire.color = s.line.color; wire.strokeWidth = lw
+        dash.color = s.line.color; dash.alpha = 140; dash.strokeWidth = lw
+        // The bezel: a ring, ticks every 5 degrees and a number every 45, turned to put the heading on top.
+        rim.color = s.line.color; rim.strokeWidth = max(3f, s.text.textSize * 0.14f)
+        c.drawCircle(cx, cy, rad, rim)
+        for (k in 0 until 72) {
+            val deg = k * 5f
+            val a = Math.toRadians((deg - h - 90f).toDouble())
+            val len = if (k % 9 == 0) 0.07f else if (k % 2 == 0) 0.04f else 0.025f
+            val ux = cos(a).toFloat(); val uy = sin(a).toFloat()
+            c.drawLine(cx + ux * rad * (1 - len), cy + uy * rad * (1 - len), cx + ux * rad, cy + uy * rad, wire)
+        }
+        lab.textSize = s.text.textSize * 0.8f
+        lab.color = s.dim.color; lab.alpha = 255
+        for (k in 0 until 8) {
+            val deg = k * 45
+            val a = Math.toRadians((deg - h - 90f).toDouble())
+            val tx = cx + cos(a).toFloat() * rad * 1.0f
+            val ty = cy + sin(a).toFloat() * rad * 1.0f
+            val label = deg.toString()
+            c.drawText(label, tx - lab.measureText(label) / 2, ty - (lab.ascent() + lab.descent()) / 2, lab.also { it.color = 0xFFFFFFFF.toInt(); it.alpha = 200 })
+        }
+        // Great circles through the sphere: the north-south and east-west verticals, dashed.
+        val a0 = FloatArray(3); val a1 = FloatArray(3)
+        fun arc(f: (Double, FloatArray) -> Unit, n: Int, paint: Paint, close: Boolean = true) {
+            f(0.0, a0)
+            for (k in 1..n) {
+                f(2 * Math.PI * k / n, a1)
+                c.drawLine(cx + a0[0] * inner, cy - a0[1] * inner, cx + a1[0] * inner, cy - a1[1] * inner, paint)
+                System.arraycopy(a1, 0, a0, 0, 3)
             }
         }
-        faint.set(s.line)
-        faint.alpha = 55
-        c.drawLines(back, 0, nb, faint)
-        c.drawLines(front, 0, nf, s.line)
-        c.drawCircle(cx, cy, rad, s.line)
-        // The cardinal points on the horizon; the far ones are dim.
+        arc({ a, o -> project(0f, cos(a).toFloat(), sin(a).toFloat(), o) }, 72, dash)
+        arc({ a, o -> project(cos(a).toFloat(), 0f, sin(a).toFloat(), o) }, 72, dash)
+        // The horizon disc: concentric rings, and a bearing scale on its rim.
+        for (f in floatArrayOf(1f, 0.74f, 0.48f, 0.22f)) {
+            arc({ a, o -> project(sin(a).toFloat() * f, cos(a).toFloat() * f, 0f, o) }, 72, if (f == 1f) wire else dash)
+        }
+        wire.color = s.line.color
+        for (k in 0 until 72) {
+            val a = Math.toRadians(k * 5.0)
+            val long = k % 9 == 0
+            val r0 = if (long) 0.9f else 0.95f
+            project(sin(a).toFloat() * r0, cos(a).toFloat() * r0, 0f, sv)
+            project(sin(a).toFloat(), cos(a).toFloat(), 0f, sv2)
+            c.drawLine(cx + sv[0] * inner, cy - sv[1] * inner, cx + sv2[0] * inner, cy - sv2[1] * inner, wire)
+        }
+        // The cardinal letters, just inside the rim of the disc.
         val names = arrayOf("N", "E", "S", "W")
+        lab.textSize = s.text.textSize * 1.1f
         for (k in 0 until 4) {
             val a = Math.toRadians(k * 90.0)
-            project(sin(a).toFloat(), cos(a).toFloat(), 0f, sv)
-            val near = sv[2] >= 0f
-            val p = if (k == 0) s.text else s.dim
-            val lx = cx + sv[0] * rad * 1.0f
-            val ly = cy - sv[1] * rad * 1.0f
-            if (k == 0) {
-                c.drawCircle(lx, ly, rad * (if (near) 0.07f else 0.045f), if (near) s.needle else s.line)
-            }
-            val ox = lx + (if (sv[0] >= 0) 1 else -1) * s.text.textSize * 0.2f
-            c.drawText(names[k], if (sv[0] >= 0) ox else ox - p.measureText(names[k]), ly - (p.ascent() + p.descent()) / 2, if (near) p else ghost.also { it.color = p.color; it.alpha = 90; it.textSize = p.textSize })
+            project(sin(a).toFloat() * 0.8f, cos(a).toFloat() * 0.8f, 0f, sv)
+            lab.color = if (k == 0) 0xFFFF4040.toInt() else 0xFFFFFFFF.toInt()
+            lab.alpha = 255
+            c.drawText(names[k], cx + sv[0] * inner - lab.measureText(names[k]) / 2, cy - sv[1] * inner - (lab.ascent() + lab.descent()) / 2, lab)
         }
-        // Overhead, and the line of sight.
-        project(0f, 0f, 1f, sv)
-        if (sv[2] > 0f) c.drawCircle(cx + sv[0] * rad, cy - sv[1] * rad, rad * 0.025f, s.fill)
-        c.drawLine(cx - rad * 0.08f, cy, cx + rad * 0.08f, cy, s.line)
-        c.drawLine(cx, cy - rad * 0.08f, cx, cy + rad * 0.08f, s.line)
-        // The direction being read, fixed at the top.
+        // The needle on the disc: red to the north, white to the south.
+        fun tri(tipN: Float, color: Int) {
+            val tip = FloatArray(3); val l = FloatArray(3); val r = FloatArray(3)
+            project(0f, tipN * 0.68f, 0f, tip); project(-0.07f, 0f, 0f, l); project(0.07f, 0f, 0f, r)
+            needlePath.reset()
+            needlePath.moveTo(cx + tip[0] * inner, cy - tip[1] * inner)
+            needlePath.lineTo(cx + l[0] * inner, cy - l[1] * inner)
+            needlePath.lineTo(cx + r[0] * inner, cy - r[1] * inner)
+            needlePath.close()
+            fillP.color = color
+            c.drawPath(needlePath, fillP)
+        }
+        tri(1f, 0xFFE02828.toInt())
+        tri(-1f, 0xFFF2F2F2.toInt())
+        project(0f, 0f, 0f, sv)
+        c.drawCircle(cx + sv[0] * inner, cy - sv[1] * inner, rad * 0.025f, s.fill)
+        // Centre line, and the direction being read at the top.
+        c.drawLine(cx, cy - rad, cx, cy + rad, dash)
         c.drawLine(cx, cy - rad - pad * 0.8f, cx, cy - rad * 0.9f, stroke)
     }
 
@@ -458,6 +604,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     override fun onDestroy() = stop()
 
     private companion object {
+        val VIEWS = arrayOf("CARD", "GLOBE", "HUD")
         const val WINDOW_S = 0.5f
         const val NOTE_MS = 3000L
         /** Half a degree: the card moves a few pixels at the rim of a full screen. */

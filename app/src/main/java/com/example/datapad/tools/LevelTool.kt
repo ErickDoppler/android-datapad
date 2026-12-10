@@ -222,11 +222,26 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
 
     /** A round vial: the bubble rises to the high side, reaching the rim at 10 degrees. */
     private fun drawBubble(c: Canvas, r: RectF, s: ToolStyle, top: Float, pad: Float, tx: Float, ty: Float, level: Boolean) {
-        val room = min(r.width() - 2 * pad, r.bottom - pad - top)
+        // The round vial, with a tube vial up its left side for the near-far tilt and another under it for
+        // the left-right tilt, as on a surveyor's level. Where there is no room, the round vial alone.
+        val t = s.text.textSize * 1.2f
+        val avail = min(r.width() - 2 * pad, r.bottom - pad - top)
+        val tubes = avail > t * 5
+        val room = if (tubes) min(r.width() - 3 * pad - t, r.bottom - pad - top - 2 * pad - t) else avail
         if (room < s.text.textSize * 3) return
-        val cx = r.centerX()
+        val cx = if (tubes) r.centerX() + (t + pad) / 2 else r.centerX()
         val cy = top + room / 2
         val rad = room / 2 - pad
+        stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
+        if (tubes) {
+            val range = scaleRange(max(abs(tx), abs(ty)))
+            val v = RectF(cx - rad - pad - t, cy - rad, cx - rad - pad, cy + rad)
+            val h = RectF(cx - rad, cy + rad + pad, cx + rad, cy + rad + pad + t)
+            drawTube(c, s, v, true, ty, range)
+            drawTube(c, s, h, false, tx, range)
+            val label = String.format(Locale.US, "±%s°", if (range < 2f) "1" else range.toInt().toString())
+            c.drawText(label, v.left, v.top - s.dim.descent(), s.dim)
+        }
         c.drawCircle(cx, cy, rad, s.line)
         c.drawLine(cx - rad, cy, cx + rad, cy, s.line)
         c.drawLine(cx, cy - rad, cx, cy + rad, s.line)
@@ -239,6 +254,50 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         val px = cx + bx * (rad - bubble)
         val py = cy - by * (rad - bubble) // canvas y grows down
         if (level) c.drawCircle(px, py, bubble, s.fill) else c.drawCircle(px, py, bubble, stroke)
+    }
+
+    /** The precision scale's half-width in degrees: 1 when nearly level, then 5, 20 and 90. */
+    private fun scaleRange(worst: Float) = when {
+        worst <= 0.8f -> 1f
+        worst <= 4f -> 5f
+        worst <= 16f -> 20f
+        else -> 90f
+    }
+
+    /**
+     * A tube vial, rounded at both ends: ticks every tenth of [range] either side of the middle, the two
+     * long marks that bracket the middle, and a bubble that rides to the high side (up the screen, or to
+     * the right). Fully inside the marks, within the level tolerance, the bubble is filled.
+     */
+    private fun drawTube(c: Canvas, s: ToolStyle, b: RectF, vertical: Boolean, value: Float, range: Float) {
+        val len = if (vertical) b.height() else b.width()
+        val thick = if (vertical) b.width() else b.height()
+        val mid = if (vertical) b.centerY() else b.centerX()
+        val axis = if (vertical) b.centerX() else b.centerY()
+        c.drawRoundRect(b, thick / 2, thick / 2, s.line)
+        val usable = len - thick // the bubble's centre stays clear of the rounded ends
+        for (k in -10..10) {
+            if (k == 0) continue
+            val pos = mid + (if (vertical) -1 else 1) * k * usable / 20f
+            val tick = thick * (if (k % 5 == 0) 0.26f else 0.14f)
+            if (vertical) c.drawLine(b.left, pos, b.left + tick, pos, s.line) else c.drawLine(pos, b.top, pos, b.top + tick, s.line)
+        }
+        // The two marks that bracket the middle.
+        val gap = max(thick * 0.55f, usable / 20f)
+        for (side in intArrayOf(-1, 1)) {
+            val pos = mid + side * gap
+            if (vertical) c.drawLine(b.left, pos, b.right, pos, s.line) else c.drawLine(pos, b.top, pos, b.bottom, s.line)
+        }
+        val v = (value / range).coerceIn(-1f, 1f)
+        val at = mid + (if (vertical) -1 else 1) * v * usable / 2f
+        val rx = thick * 0.34f
+        val ry = thick * 0.34f
+        val on = abs(value) < LEVEL_DEG
+        val o = RectF(
+            if (vertical) axis - rx else at - rx * 1.6f, if (vertical) at - ry * 1.6f else axis - ry,
+            if (vertical) axis + rx else at + rx * 1.6f, if (vertical) at + ry * 1.6f else axis + ry,
+        )
+        if (on) c.drawOval(o, s.fill) else c.drawOval(o, stroke)
     }
 
     /**
