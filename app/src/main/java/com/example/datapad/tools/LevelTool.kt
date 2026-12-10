@@ -108,8 +108,8 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     private var drawnA = Float.NaN
     private var drawnB = Float.NaN
 
-    /** Flat or upright: the global HELD switch picks one, or else the pose. */
-    private fun flatNow(x: Float, y: Float, z: Float) = when (Units.held) {
+    /** Flat or upright: the global HELD switch picks one, or else the pose. The round bubble is always the flat one. */
+    private fun flatNow(x: Float, y: Float, z: Float) = if (view == 0) true else when (Units.held) {
         Held.FLAT -> true
         Held.UPRIGHT -> false
         Held.AUTO -> Tilt.isFlat(x, y, z)
@@ -250,17 +250,18 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
      * range follows the reading, and its range written beside it.
      */
     private fun drawTubeView(c: Canvas, r: RectF, s: ToolStyle, top: Float, pad: Float, value: Float) {
+        // The tube lies in the room under the readout: across, up or on the diagonal.
         val w = r.width() - 2 * pad
         val h = r.bottom - pad - top
         if (min(w, h) < s.text.textSize * 2) return
         val thick = min(s.text.textSize * 2.6f, min(w, h) * 0.5f)
+        val cx = r.centerX()
+        val cy = top + h / 2
         val len = when (view) {
             2 -> h
             3 -> (min(w, h) - thick * 0.5f) * 1.41f
-            else -> w
+            else -> min(w, h * 1.6f)
         }.coerceAtLeast(thick * 3)
-        val cx = r.centerX()
-        val cy = top + h / 2
         val range = scaleRange(abs(value))
         stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
         c.save()
@@ -290,22 +291,20 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         val mid = b.centerX()
         val axis = b.centerY()
         c.drawRoundRect(b, thick / 2, thick / 2, s.line)
-        val usable = len - thick // the bubble's centre stays clear of the rounded ends
+        // Every tube has the same round bubble, the size of the round vial's, kept wholly inside the tube.
+        val br = thick * 0.34f
+        val travel = len / 2 - thick * 0.5f - br * 0.6f
         for (k in -10..10) {
             if (k == 0) continue
-            val pos = mid + k * usable / 20f
+            val pos = mid + k * travel / 10f
             val tick = thick * (if (k % 5 == 0) 0.26f else 0.14f)
             c.drawLine(pos, b.top, pos, b.top + tick, s.line)
             c.drawLine(pos, b.bottom - tick, pos, b.bottom, s.line)
         }
-        // The two marks that bracket the middle.
-        val gap = max(thick * 0.55f, usable / 20f)
-        for (side in intArrayOf(-1, 1)) c.drawLine(mid + side * gap, b.top, mid + side * gap, b.bottom, s.line)
-        val at = mid + (value / range).coerceIn(-1f, 1f) * usable / 2f
-        val rx = thick * 0.34f * 1.6f
-        val ry = thick * 0.34f
-        val o = RectF(at - rx, axis - ry, at + rx, axis + ry)
-        if (abs(value) < LEVEL_DEG) c.drawOval(o, s.fill) else c.drawOval(o, stroke)
+        // The two marks that bracket the bubble when it is centred.
+        for (side in intArrayOf(-1, 1)) c.drawLine(mid + side * br * 1.3f, b.top, mid + side * br * 1.3f, b.bottom, s.line)
+        val at = mid + (value / range).coerceIn(-1f, 1f) * travel
+        if (abs(value) < LEVEL_DEG) c.drawCircle(at, axis, br, s.fill) else c.drawCircle(at, axis, br, stroke)
     }
 
     /**
