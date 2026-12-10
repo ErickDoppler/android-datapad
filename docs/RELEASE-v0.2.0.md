@@ -37,6 +37,8 @@ dictaphone; a two-pane **FILE BROWSER** with network shares, viewer and editor;
 a **CODE EDITOR** with six dialects and a sandboxed **BASIC RUNNER** (with
 Zork I); **SSH**, **CAMERA**, **DRAWING** and **SMS**; **ADD COOLNESS**.
 
+**Units**: one speed unit (KT, KM/H, MPH, M/S) and one distance unit (KM/M, NM/FT, MI/FT, heights included) for every tool, changed from the menu of any tool that shows them.
+
 **Security**: PIN or password lock, shadow mode, and ZZZ (erases a chosen
 folder on a keyboard sequence).
 
