@@ -63,4 +63,35 @@ object CameraMath {
         val same = within.filter { Math.abs(it.first.toFloat() / it.second - aspect) < 0.02f }
         return (same.ifEmpty { within }).maxByOrNull { it.first.toLong() * it.second }
     }
+
+    /**
+     * Preview width targets worth offering: the distinct widths of the sizes
+     * with the wanted shape, from 320 up to 1920, at most [max] of them.
+     */
+    fun previewWidths(sizes: List<Pair<Int, Int>>, aspect: Float, max: Int = 5): List<Int> {
+        val w = sizes.filter { Math.abs(it.first.toFloat() / it.second - aspect) < 0.05f && it.first in 320..1920 }
+            .map { it.first }.distinct().sorted()
+        if (w.size <= max) return w
+        // Thin evenly, keeping the smallest and the largest.
+        return (0 until max).map { w[it * (w.size - 1) / (max - 1)] }.distinct()
+    }
+
+    /** Digital zoom steps up to [maxZoom]. */
+    fun zoomSteps(maxZoom: Float): List<Float> = listOf(1f, 2f, 3f, 4f, 6f, 8f).filter { it <= maxZoom + 0.01f }.ifEmpty { listOf(1f) }
+
+    /** The centred crop (left, top, right, bottom) of an active array of [w] x [h] that shows [zoom] times closer. */
+    fun cropFor(w: Int, h: Int, zoom: Float): IntArray {
+        val z = if (zoom < 1f) 1f else zoom
+        val cw = (w / z).toInt()
+        val ch = (h / z).toInt()
+        val l = (w - cw) / 2
+        val t = (h - ch) / 2
+        return intArrayOf(l, t, l + cw, t + ch)
+    }
+
+    /** Exposure compensation indices for -2, -1, 0, +1, +2 EV, kept inside what the camera allows. */
+    fun evIndices(low: Int, high: Int, stepEv: Float): List<Int> {
+        if (stepEv <= 0f) return listOf(0)
+        return listOf(-2f, -1f, 0f, 1f, 2f).map { Math.round(it / stepEv).coerceIn(low, high) }.distinct()
+    }
 }

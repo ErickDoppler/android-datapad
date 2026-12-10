@@ -79,4 +79,30 @@ class CameraMathTest {
         assertEquals(4000 to 3000, CameraMath.pickStill(stills, 4f / 3, 13_000_000))
         assertEquals(2000 to 1500, CameraMath.pickStill(stills, 4f / 3, 5_000_000))
     }
+
+    @Test
+    fun previewWidthsAreThinnedAndKeepTheEnds() {
+        val sizes = listOf(176 to 144, 320 to 240, 640 to 480, 800 to 600, 1024 to 768, 1280 to 960, 1600 to 1200, 1920 to 1440, 1920 to 1080, 4000 to 3000)
+        val w = CameraMath.previewWidths(sizes, 4f / 3, 5)
+        assertEquals(320, w.first())
+        assertEquals(1920, w.last())
+        assertTrue(w.size <= 5)
+        assertEquals(listOf(1920), CameraMath.previewWidths(listOf(1920 to 1080), 16f / 9))
+    }
+
+    @Test
+    fun zoomCropIsCentredAndStepsStayWithinTheCamera() {
+        assertEquals(listOf(1f, 2f, 3f), CameraMath.zoomSteps(3.4f).toList())
+        assertEquals(listOf(1f), CameraMath.zoomSteps(0.5f).toList())
+        val c = CameraMath.cropFor(4000, 3000, 2f)
+        assertEquals(listOf(1000, 750, 3000, 2250), c.toList())
+        assertEquals(listOf(0, 0, 4000, 3000), CameraMath.cropFor(4000, 3000, 0.5f).toList())
+    }
+
+    @Test
+    fun exposureIndicesFollowTheCamerasStep() {
+        assertEquals(listOf(-6, -3, 0, 3, 6), CameraMath.evIndices(-12, 12, 1f / 3))
+        assertEquals(listOf(-1, 0, 1), CameraMath.evIndices(-1, 1, 1f)) // a camera with only +-1 step
+        assertEquals(listOf(0), CameraMath.evIndices(0, 0, 0.5f))
+    }
 }
