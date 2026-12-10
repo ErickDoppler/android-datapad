@@ -413,3 +413,8 @@ device is held: flat, the top edge is forward; upright, the back is. It is in
 the menu of COMPASS and every gauge that uses the mount, and a captured mount
 still wins over it. Rate of turn and the compass are damped over a time window
 (1 s and 0.5 s), as in the F16 HUD.
+
+**Triple tap** on a gauge, the compass or the level resets its calibration and
+detects again how the device is held (the zero, the gyro bias, a captured mount,
+HELD back to AUTO). Every other tool keeps the triple tap that halts or wakes it.
+TURN RATE also learns the gyro's rest reading by itself whenever the device is still.
