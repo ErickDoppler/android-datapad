@@ -188,10 +188,13 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
   - **Needles** — the pointer of every gauge (the instruments above, the
     barometer, compass and clock hands) is drawn in the theme colour pulled
     toward amber, so it reads apart from the dial's text and borders.
-  - **RADIO PANEL** — the radio as an aircraft COM set: a lit LCD with the
-    frequency (one digit underlined), signal blocks, mode and width, volume
-    and squelch. Round buttons: power (top left); ◄ ► pick the digit and ▲ ▼
-    change it (a tap on a digit picks it too); under the screen, volume ▲ ▼
+  - **RADIO PANEL** — the radio as an aircraft COM set: a lit LCD with two
+    frequencies, **ACT** (listened to) and **SBY** (standby, one digit
+    underlined), then volume, squelch, mode and width and the **RX** bar
+    (signal strength). Round buttons: power (top left); ◄ ► pick the digit of
+    the standby frequency and ▲ ▼ change it; the last one swaps ACT and SBY
+    (a tap on the ACT frequency does the same, a tap on a standby digit picks
+    it, and on the picked digit changes it); under the screen, volume ▲ ▼
     and squelch ▲ ▼ (squelch ▲ turns it on, ▼ past the bottom turns it off).
     The menu changes the mode (NFM, AM, WFM, USB, LSB), the channel width, a
     preset and the gain. The LCD is dark glass while the radio is off. It

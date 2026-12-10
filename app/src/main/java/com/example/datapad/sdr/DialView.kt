@@ -32,6 +32,9 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
     private val path = Path()
     private var digit = opts.int("digit", 4).coerceIn(0, DIGITS - 1)
     private var preset = opts.int("preset", 0).coerceIn(0, FreqView.PRESETS.size - 1)
+    private val actBox = RectF()
+    /** The standby frequency: what the digit keys edit, and what SWAP makes active. */
+    private var standby = opts.int("sby", 0).toLong().takeIf { it in SdrReceiver.MIN_HZ..SdrReceiver.MAX_HZ } ?: 0L
 
     private fun fit(c: Canvas, text: String, x: Float, base: Float, maxW: Float, from: Paint, align: Paint.Align) {
         if (maxW < 2f || text.isEmpty()) return
@@ -67,14 +70,18 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
 
         drawLcd(c, s, lcd, st, on)
 
-        // Top row: power at the left, then the digit keys and the value keys.
-        val rad = min(rowH * 0.42f, w / 12f)
+        // Top row: power at the left, then digit left / right, value up / down, and the swap.
+        val rad = min(rowH * 0.42f, w / 14f)
         val cy = rowTop.centerY()
-        val slot = (w - rad * 2) / 5f
         roundKey(c, s, RectF(rowTop.left, cy - rad, rowTop.left + rad * 2, cy + rad), on, GLYPH_POWER) { rx.setPower(!rx.power) }
-        val top4 = listOf(GLYPH_LEFT to { moveDigit(-1) }, GLYPH_RIGHT to { moveDigit(+1) }, GLYPH_UP to { nudge(+1) }, GLYPH_DOWN to { nudge(-1) })
-        for ((k, g) in top4.withIndex()) {
-            val x = rowTop.left + rad * 2 + slot * (k + 1.2f) + (if (k >= 2) slot * 0.4f else 0f)
+        val top5 = listOf(
+            GLYPH_LEFT to { moveDigit(-1) }, GLYPH_RIGHT to { moveDigit(+1) },
+            GLYPH_UP to { nudge(+1) }, GLYPH_DOWN to { nudge(-1) },
+            GLYPH_SWAP to { swap() },
+        )
+        val span = w - rad * 2.6f
+        for ((k, g) in top5.withIndex()) {
+            val x = rowTop.left + rad * 2.6f + span * (k + 0.5f) / 5f
             roundKey(c, s, RectF(x - rad, cy - rad, x + rad, cy + rad), false, g.first, g.second)
         }
 
@@ -93,6 +100,10 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
 
     private fun drawLcd(c: Canvas, s: ToolStyle, lcd: RectF, st: SdrReceiver.Settings, on: Boolean) {
         val accent = s.fill.color
+        // The bezel round the glass.
+        p.style = Paint.Style.FILL; p.color = 0xFF080808.toInt()
+        val bezel = RectF(lcd.left - 6f, lcd.top - 6f, lcd.right + 6f, lcd.bottom + 6f)
+        c.drawRoundRect(bezel, 14f, 14f, p)
         // Lit glass: a pale tint of the theme with dark characters. Off: dark glass, faint characters.
         val ink = if (on) 0xFF0B2233.toInt() else (accent and 0x00FFFFFF) or 0x66000000
         p.style = Paint.Style.FILL
@@ -102,63 +113,37 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         c.drawRoundRect(lcd, 8f, 8f, p)
 
         val pad = s.text.textSize * 0.6f
-        val inner = RectF(lcd.left + pad, lcd.top + pad * 0.6f, lcd.right - pad, lcd.bottom - pad * 0.6f)
-        val line1H = inner.height() * 0.5f
-        val line2H = inner.height() * 0.25f
+        val inner = RectF(lcd.left + pad, lcd.top + pad * 0.5f, lcd.right - pad, lcd.bottom - pad * 0.5f)
+        val lineH = inner.height() * 0.36f
         val big = Paint(s.big)
-        big.color = ink
         val small = Paint(s.text)
         small.color = ink
-        small.textSize = min(small.textSize, line2H * 0.8f)
+        small.textSize = min(small.textSize, (inner.height() - lineH * 2) * 0.55f)
 
-        // Line 1: the tag, then eight cells for the frequency, one digit underlined.
-        val tagW = inner.width() * 0.2f
+        val sby = standbyHz()
         val receiving = on && rx.lastFrame?.open == true
-        fit(c, if (receiving) "ACT RX" else "ACT", inner.left, inner.top + line1H * 0.62f, tagW, small, Paint.Align.LEFT)
-        val area = RectF(inner.left + tagW, inner.top, inner.right, inner.top + line1H)
-        val cw = min(area.width() / 8f, line1H * 0.62f)
-        val x0 = area.right - cw * 8
-        val kHz = st.freqHz / 1000
-        val text = String.format(Locale.US, "%4d.%03d", kHz / 1000, kHz % 1000)
-        big.textSize = line1H * 0.8f
-        tp.set(big)
-        val gw = tp.measureText("8")
-        if (gw > cw * 0.92f) big.textSize *= cw * 0.92f / gw
-        big.textAlign = Paint.Align.CENTER
-        val base = area.top + (area.height() - (big.ascent() + big.descent())) / 2
-        var di = 0
-        for (k in 0 until 8) {
-            val cell = RectF(x0 + k * cw, area.top, x0 + (k + 1) * cw, area.bottom)
-            val ch = text[k]
-            if (k == 4) {
-                c.drawText(".", cell.centerX(), base, big)
-                continue
-            }
-            cells[di].set(cell)
-            // Leading zeros of the MHz part are blank, as on the real thing.
-            if (ch != ' ') c.drawText(ch.toString(), cell.centerX(), base, big)
-            if (di == digit) {
-                p.style = Paint.Style.STROKE; p.strokeWidth = max(3f, line1H * 0.06f); p.color = ink
-                val uy = base + big.descent() + p.strokeWidth
-                c.drawLine(cell.left + cw * 0.08f, uy, cell.right - cw * 0.08f, uy, p)
-            }
-            di++
-        }
+        // Lines 1 and 2: the active and the standby frequency, a tag and eight cells each. The digit being
+        // edited is underlined, on the standby line.
+        val tagW = inner.width() * 0.2f
+        drawFrequency(c, RectF(inner.left, inner.top, inner.right, inner.top + lineH), if (receiving) "ACT RX" else "ACT", st.freqHz, -1, small, big, ink, tagW, actBox, null)
+        drawFrequency(c, RectF(inner.left, inner.top + lineH, inner.right, inner.top + lineH * 2), "SBY", sby, digit, small, big, ink, tagW, null, cells)
 
-        // Line 2: mode and width on the left; on the right the RX bar, the signal strength.
-        val y2 = inner.top + line1H + line2H * 0.7f
-        fit(c, "${st.mode.label} ${bw(st.bandwidthHz)}", inner.left, y2, inner.width() * 0.4f, small, Paint.Align.LEFT)
+        // Line 3: volume, squelch and the mode on the left; on the right the RX bar, the signal strength.
+        val y3top = inner.top + lineH * 2
+        val y3 = y3top + (inner.bottom - y3top) * 0.5f - (small.ascent() + small.descent()) / 2
+        val note = "VOL ${st.volume / 10}  ${if (st.squelchOn) "SQL ${st.squelchDb}" else "SQL OFF"}  ${st.mode.label} ${bw(st.bandwidthHz)}"
+        fit(c, note, inner.left, y3, inner.width() * 0.6f, small, Paint.Align.LEFT)
         val level = (rx.lastFrame?.levelDb ?: -120f).takeIf { on } ?: -120f
-        val barL = inner.left + inner.width() * 0.52f
-        fit(c, "RX", barL - small.textSize * 0.4f, y2, inner.width() * 0.1f, small, Paint.Align.RIGHT)
-        val bar = RectF(barL, inner.top + line1H + line2H * 0.2f, inner.right, inner.top + line1H + line2H * 0.85f)
+        val barL = inner.right - inner.width() * 0.3f
+        fit(c, "RX", barL - small.textSize * 0.3f, y3, inner.width() * 0.08f, small, Paint.Align.RIGHT)
+        val bar = RectF(barL, y3top + (inner.bottom - y3top) * 0.15f, inner.right, inner.bottom - (inner.bottom - y3top) * 0.15f)
         p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = ink
         c.drawRect(bar, p)
         val a0 = Color.alpha(ink)
         val frac = ((level + 100f) / 100f).coerceIn(0f, 1f)
         p.style = Paint.Style.FILL
-        // The filled part, in segments so it reads like a bar graph; the squelch level is a tick.
-        val segs = 20
+        // In segments so it reads like a bar graph; the squelch level is a tick.
+        val segs = 16
         val lit = (frac * segs).toInt()
         val sw = (bar.width() - 4f) / segs
         for (k in 0 until segs) {
@@ -168,11 +153,40 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         p.alpha = a0
         val sqx = bar.left + bar.width() * ((st.squelchDb + 100f) / 100f).coerceIn(0f, 1f)
         if (st.squelchOn) { p.style = Paint.Style.STROKE; p.strokeWidth = 3f; c.drawLine(sqx, bar.top - 3f, sqx, bar.bottom + 3f, p) }
+    }
 
-        // Line 3: volume and squelch.
-        val y3 = inner.bottom - small.descent() - (inner.height() - line1H - line2H) * 0.12f
-        fit(c, "VOL ${st.volume / 10}", inner.left, y3, inner.width() * 0.45f, small, Paint.Align.LEFT)
-        fit(c, if (st.squelchOn) "SQL ${st.squelchDb}" else "SQL OFF", inner.right, y3, inner.width() * 0.5f, small, Paint.Align.RIGHT)
+    /** One line of the screen: [tag] on the left, [hz] in eight cells (MHz, point, kHz); [mark] is the digit underlined. */
+    private fun drawFrequency(c: Canvas, line: RectF, tag: String, hz: Long, mark: Int, small: Paint, bigFrom: Paint, ink: Int, tagW: Float, box: RectF?, out: Array<RectF>?) {
+        val big = Paint(bigFrom)
+        big.color = ink
+        fit(c, tag, line.left, line.centerY() - (small.ascent() + small.descent()) / 2, tagW, small, Paint.Align.LEFT)
+        val area = RectF(line.left + tagW, line.top, line.right, line.bottom)
+        box?.set(area)
+        val cw = min(area.width() / 8f, line.height() * 0.62f)
+        val x0 = area.right - cw * 8
+        val kHz = hz / 1000
+        val text = String.format(Locale.US, "%4d.%03d", kHz / 1000, kHz % 1000)
+        big.textSize = line.height() * 0.7f
+        tp.set(big)
+        val gw = tp.measureText("8")
+        if (gw > cw * 0.92f) big.textSize *= cw * 0.92f / gw
+        big.textAlign = Paint.Align.CENTER
+        val base = area.top + (area.height() - (big.ascent() + big.descent())) / 2
+        var di = 0
+        for (k in 0 until 8) {
+            val cell = RectF(x0 + k * cw, area.top, x0 + (k + 1) * cw, area.bottom)
+            val ch = text[k]
+            if (k == 4) { c.drawText(".", cell.centerX(), base, big); continue }
+            out?.get(di)?.set(cell)
+            // Leading zeros of the MHz part are blank, as on the real thing.
+            if (ch != ' ') c.drawText(ch.toString(), cell.centerX(), base, big)
+            if (di == mark) {
+                p.style = Paint.Style.STROKE; p.strokeWidth = max(3f, line.height() * 0.07f); p.color = ink
+                val uy = base + big.descent() + p.strokeWidth
+                c.drawLine(cell.left + cw * 0.08f, uy, cell.right - cw * 0.08f, uy, p)
+            }
+            di++
+        }
     }
 
     private fun blend(a: Int, b: Int, t: Float): Int {
@@ -196,6 +210,16 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
             p.color = if (lit) s.fill.color else s.dim.color
             c.drawArc(RectF(cx - g, cy - g, cx + g, cy + g), 310f, 280f, false, p)
             c.drawLine(cx, cy - g * 1.15f, cx, cy - g * 0.1f, p)
+        } else if (glyph == GLYPH_SWAP) {
+            // Two arrows, one each way: active and standby change places.
+            p.color = s.text.color
+            p.style = Paint.Style.STROKE
+            c.drawLine(cx - g, cy - g * 0.45f, cx + g, cy - g * 0.45f, p)
+            c.drawLine(cx + g, cy - g * 0.45f, cx + g * 0.45f, cy - g * 0.95f, p)
+            c.drawLine(cx + g, cy - g * 0.45f, cx + g * 0.45f, cy + g * 0.05f, p)
+            c.drawLine(cx + g, cy + g * 0.45f, cx - g, cy + g * 0.45f, p)
+            c.drawLine(cx - g, cy + g * 0.45f, cx - g * 0.45f, cy - g * 0.05f, p)
+            c.drawLine(cx - g, cy + g * 0.45f, cx - g * 0.45f, cy + g * 0.95f, p)
         } else {
             p.style = Paint.Style.FILL
             p.color = s.text.color
@@ -219,8 +243,26 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         opts.put("digit", digit)
     }
 
-    private fun nudge(dir: Int) {
-        rx.tune(rx.settings.freqHz + dir * place(digit))
+    /** The standby frequency; until one is set, the airband emergency channel (or 118.000 when that is what is tuned). */
+    private fun standbyHz(): Long {
+        if (standby != 0L) return standby
+        return if (rx.settings.freqHz == 121_500_000L) 118_000_000L else 121_500_000L
+    }
+
+    private fun setStandby(hz: Long) {
+        standby = hz.coerceIn(SdrReceiver.MIN_HZ, SdrReceiver.MAX_HZ)
+        opts.put("sby", standby.toInt())
+    }
+
+    /** The digit keys edit the standby frequency, as on the real set. */
+    private fun nudge(dir: Int) = setStandby(standbyHz() + dir * place(digit))
+
+    /** Makes the standby frequency the one listened to, and the one listened to the standby. */
+    private fun swap() {
+        val was = rx.settings.freqHz
+        val next = standbyHz()
+        setStandby(was)
+        rx.tune(next)
     }
 
     private fun vol(by: Int) = rx.update { it.copy(volume = (it.volume + by).coerceIn(0, 100)) }
@@ -238,13 +280,14 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
     override fun touch(kind: TouchKind, x: Float, y: Float): Boolean {
         if (kind != TouchKind.TAP) return false
         keys.firstOrNull { it.box.contains(x, y) }?.let { it.action(); return true }
-        // A tap on the frequency itself: on another digit it selects that digit; on the selected digit
-        // it changes the frequency, up from the top half and down from the bottom half.
+        // A tap on the active frequency makes the standby one active. On the standby frequency, a tap on
+        // another digit selects it; on the selected digit it changes the value, up from the top half.
+        if (actBox.contains(x, y)) { swap(); return true }
         for (i in cells.indices) {
             val cell = cells[i]
             if (!cell.contains(x, y)) continue
             if (i != digit) { digit = i; opts.put("digit", i) }
-            else rx.tune(rx.settings.freqHz + (if (y < cell.centerY()) 1 else -1) * place(i))
+            else nudge(if (y < cell.centerY()) 1 else -1)
             return true
         }
         return true
@@ -294,6 +337,7 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         private const val GLYPH_RIGHT = 2
         private const val GLYPH_UP = 3
         private const val GLYPH_DOWN = 4
+        private const val GLYPH_SWAP = 5
         /** NFM and AM first, as an aircraft radio has them. */
         private val ORDER = listOf(Mode.NFM, Mode.AM, Mode.WFM, Mode.USB, Mode.LSB)
     }
