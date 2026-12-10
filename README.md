@@ -443,8 +443,8 @@ level 2 to 19 (they stopped at 13 before).
 
 **COMPASS** has two more views (VIEW in its menu): **GLOBE**, a solid 3D sphere lettered with the 16 points
 of the compass, and **HUD**, a see-through sphere with a level horizon disc and a red and white needle.
-Both turn as the device tilts. The flat bubble of **LEVEL** has tube vials beside it, with a fine scale.
-**LEVEL** has a MODE: AUTO, FLAT (bubble), HORIZONTAL, VERTICAL (plumb) or 45 DEGREES.
+Both turn as the device tilts.
+**LEVEL** has four VIEWS, one per area: ROUND bubble, and HORIZONTAL, VERTICAL and 45 DEGREES tube vials with a fine scale.
 Two more ready-made desktops use them: **LEVELS** (a level in every direction and the
 globe compass) and **CAMERA** (the camera with battery, light meter, level and compass).
 HELP has a STYLE AND SECURITY section on ADD COOLNESS, the screensavers, locking,

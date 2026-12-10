@@ -25,7 +25,8 @@ import kotlin.math.sin
 /**
  * Spirit level and inclinometer. Lying flat it is a bubble level with the
  * tilt of both edges; stood on an edge it gives the angle of that edge from
- * level and how far the screen leans back. The mode follows the device.
+ * level and how far the screen leans back. The pose follows the device. Four views, one per area:
+ * a round bubble and a tube each across, up the screen and on the diagonal.
  *
  * Phones are rarely mounted true: ZERO HERE takes the current reading as
  * level (per mode), saved with the area.
@@ -44,8 +45,8 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     @Volatile private var hasData = false
     @Volatile private var noSensor = false
 
-    /** 0 AUTO, 1 FLAT, 2 HORIZONTAL (an edge on a level line), 3 VERTICAL (an edge on a plumb line), 4 45 DEGREES (an edge on a slope). */
-    @Volatile private var mode = 0
+    /** Which gauge this area is: 0 ROUND bubble, 1 HORIZONTAL tube, 2 VERTICAL tube, 3 45 DEGREES tube. */
+    @Volatile private var view = 0
 
     // Zero offsets, in degrees.
     private var zx = 0f
@@ -58,7 +59,8 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             zx = o.optDouble("zx", 0.0).toFloat()
             zy = o.optDouble("zy", 0.0).toFloat()
             zr = o.optDouble("zr", 0.0).toFloat()
-            mode = o.optInt("mode", 0).coerceIn(0, MODES.size - 1)
+            view = if (o.has("view")) o.optInt("view", 0) else intArrayOf(0, 0, 1, 2, 3)[o.optInt("mode", 0).coerceIn(0, 4)]
+            view = view.coerceIn(0, VIEWS.size - 1)
         } catch (_: Exception) {
         }
     }
@@ -106,16 +108,15 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     private var drawnA = Float.NaN
     private var drawnB = Float.NaN
 
-    /** Flat or upright: the mode picks one, or the global HELD switch does, or the pose. */
-    private fun flatNow(x: Float, y: Float, z: Float) = when {
-        mode == 1 -> true
-        mode >= 2 -> false
-        else -> when (Units.held) {
-            Held.FLAT -> true
-            Held.UPRIGHT -> false
-            Held.AUTO -> Tilt.isFlat(x, y, z)
-        }
+    /** Flat or upright: the global HELD switch picks one, or else the pose. */
+    private fun flatNow(x: Float, y: Float, z: Float) = when (Units.held) {
+        Held.FLAT -> true
+        Held.UPRIGHT -> false
+        Held.AUTO -> Tilt.isFlat(x, y, z)
     }
+
+    /** The line an edge is read against: level (0), plumb (90) or a slope (45). */
+    private fun target() = when (view) { 2 -> 90f; 3 -> 45f; else -> 0f }
 
     /**
      * An edge of the standing device against a line: how far it is from level (HORIZONTAL and AUTO), from
@@ -124,8 +125,8 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
      */
     private fun edgeAngle(x: Float, y: Float): Float {
         val roll = Tilt.diff(Tilt.roll(x, y), zr)
-        val target = if (mode == 3) 90f else if (mode == 4) 45f else 0f
-        val period = if (mode == 4) 90f else 180f
+        val target = target()
+        val period = if (view == 3) 90f else 180f
         var d = Tilt.diff(roll, target)
         val half = period / 2
         while (d > half) d -= period
@@ -141,7 +142,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun menuItems(): List<Pair<String, String>> {
-        val items = arrayListOf("mode" to "MODE: ${MODES[mode]} > ${MODES[(mode + 1) % MODES.size]}", "zero" to "ZERO HERE", "held" to Units.heldItem())
+        val items = arrayListOf("view" to "VIEW: ${VIEWS[view]} > ${VIEWS[(view + 1) % VIEWS.size]}", "zero" to "ZERO HERE", "held" to Units.heldItem())
         if (zx != 0f || zy != 0f || zr != 0f) items += "unzero" to "CLEAR ZERO"
         return items
     }
@@ -149,12 +150,12 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     override fun onMenu(id: String): Boolean {
         when (id) {
             "held" -> { Units.setHeld(Units.held.next()); ctx.redraw(0) }
-            "mode" -> { mode = (mode + 1) % MODES.size; drawnA = Float.NaN; save(); return true }
+            "view" -> { view = (view + 1) % VIEWS.size; drawnA = Float.NaN; save(); return true }
             "zero" -> if (hasData) {
                 if (flatNow(gx, gy, gz)) {
                     zx = Tilt.flatX(gx, gz); zy = Tilt.flatY(gy, gz)
                 } else {
-                    zr = Tilt.diff(Tilt.roll(gx, gy), if (mode == 3) 90f else if (mode == 4) 45f else 0f)
+                    zr = Tilt.diff(Tilt.roll(gx, gy), target())
                 }
                 save()
             }
@@ -168,7 +169,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
 
     private fun save() {
         val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
-        o.put("zx", zx.toDouble()); o.put("zy", zy.toDouble()); o.put("zr", zr.toDouble()); o.put("mode", mode)
+        o.put("zx", zx.toDouble()); o.put("zy", zy.toDouble()); o.put("zr", zr.toDouble()); o.put("view", view); o.remove("mode")
         ctx.saveConfig(o.toString())
         ctx.redraw(0)
     }
@@ -192,7 +193,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         val ax = gx; val ay = gy; val az = gz
         val flat = flatNow(ax, ay, az)
         val zeroed = if (flat) zx != 0f || zy != 0f else zr != 0f
-        c.drawText("LEVEL  " + MODES[mode] + (if (mode == 0) (if (flat) "  FLAT" else "  ON EDGE") else ""), x, y, s.dim)
+        c.drawText("LEVEL  " + VIEWS[view] + (if (flat) "  FLAT" else "  ON EDGE"), x, y, s.dim)
         if (zeroed) {
             val z = "ZEROED"
             c.drawText(z, r.right - pad - s.dim.measureText(z), y, s.dim)
@@ -202,46 +203,34 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         if (flat) {
             val tx = Tilt.flatX(ax, az) - zx
             val ty = Tilt.flatY(ay, az) - zy
-            val level = abs(tx) < LEVEL_DEG && abs(ty) < LEVEL_DEG
-            c.drawText(if (level) "LEVEL" else String.format(Locale.US, "%.1f°", max(abs(tx), abs(ty))), x, y, s.big)
+            // The tube views read one direction: across, up the screen or along the diagonal.
+            val v = when (view) { 1 -> tx; 2 -> ty; 3 -> (tx + ty) * 0.70710678f; else -> max(abs(tx), abs(ty)) }
+            val level = if (view == 0) abs(tx) < LEVEL_DEG && abs(ty) < LEVEL_DEG else abs(v) < LEVEL_DEG
+            c.drawText(if (level) "LEVEL" else if (view == 0) String.format(Locale.US, "%.1f°", v) else String.format(Locale.US, "%+.1f°", v), x, y, s.big)
             y += s.big.descent() - s.text.ascent()
-            c.drawText(String.format(Locale.US, "X %+.1f°  Y %+.1f°", tx, ty), x, y, s.text)
+            if (view == 0) c.drawText(String.format(Locale.US, "X %+.1f°  Y %+.1f°", tx, ty), x, y, s.text)
             top = y + pad * 2
-            drawBubble(c, r, s, top, pad, tx, ty, level)
+            if (view == 0) drawBubble(c, r, s, top, pad, tx, ty, level) else drawTubeView(c, r, s, top, pad, v)
         } else {
             val roll = edgeAngle(ax, ay)
             val level = abs(roll) < LEVEL_DEG
-            val goal = when (mode) { 3 -> "PLUMB"; 4 -> "45°"; else -> "LEVEL" }
+            val goal = when (view) { 2 -> "PLUMB"; 3 -> "45°"; else -> "LEVEL" }
             c.drawText(if (level) goal else String.format(Locale.US, "%+.1f°", roll), x, y, s.big)
             y += s.big.descent() - s.text.ascent()
             c.drawText(String.format(Locale.US, "LEANS BACK %.0f°", Tilt.lean(ax, ay, az)), x, y, s.text)
             top = y + pad * 2
-            drawHorizon(c, r, s, top, pad, roll, level)
+            if (view == 0) drawHorizon(c, r, s, top, pad, roll, level) else drawTubeView(c, r, s, top, pad, roll)
         }
     }
 
     /** A round vial: the bubble rises to the high side, reaching the rim at 10 degrees. */
     private fun drawBubble(c: Canvas, r: RectF, s: ToolStyle, top: Float, pad: Float, tx: Float, ty: Float, level: Boolean) {
-        // The round vial, with a tube vial up its left side for the near-far tilt and another under it for
-        // the left-right tilt, as on a surveyor's level. Where there is no room, the round vial alone.
-        val t = s.text.textSize * 1.2f
-        val avail = min(r.width() - 2 * pad, r.bottom - pad - top)
-        val tubes = avail > t * 5
-        val room = if (tubes) min(r.width() - 3 * pad - t, r.bottom - pad - top - 2 * pad - t) else avail
+        val room = min(r.width() - 2 * pad, r.bottom - pad - top)
         if (room < s.text.textSize * 3) return
-        val cx = if (tubes) r.centerX() + (t + pad) / 2 else r.centerX()
+        val cx = r.centerX()
         val cy = top + room / 2
         val rad = room / 2 - pad
         stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
-        if (tubes) {
-            val range = scaleRange(max(abs(tx), abs(ty)))
-            val v = RectF(cx - rad - pad - t, cy - rad, cx - rad - pad, cy + rad)
-            val h = RectF(cx - rad, cy + rad + pad, cx + rad, cy + rad + pad + t)
-            drawTube(c, s, v, true, ty, range)
-            drawTube(c, s, h, false, tx, range)
-            val label = String.format(Locale.US, "±%s°", if (range < 2f) "1" else range.toInt().toString())
-            c.drawText(label, v.left, v.top - s.dim.descent(), s.dim)
-        }
         c.drawCircle(cx, cy, rad, s.line)
         c.drawLine(cx - rad, cy, cx + rad, cy, s.line)
         c.drawLine(cx, cy - rad, cx, cy + rad, s.line)
@@ -254,6 +243,32 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         val px = cx + bx * (rad - bubble)
         val py = cy - by * (rad - bubble) // canvas y grows down
         if (level) c.drawCircle(px, py, bubble, s.fill) else c.drawCircle(px, py, bubble, stroke)
+    }
+
+    /**
+     * One tube vial filling the area, across, up or on the diagonal by the view, with a fine scale whose
+     * range follows the reading, and its range written beside it.
+     */
+    private fun drawTubeView(c: Canvas, r: RectF, s: ToolStyle, top: Float, pad: Float, value: Float) {
+        val w = r.width() - 2 * pad
+        val h = r.bottom - pad - top
+        if (min(w, h) < s.text.textSize * 2) return
+        val thick = min(s.text.textSize * 2.6f, min(w, h) * 0.5f)
+        val len = when (view) {
+            2 -> h
+            3 -> (min(w, h) - thick * 0.5f) * 1.41f
+            else -> w
+        }.coerceAtLeast(thick * 3)
+        val cx = r.centerX()
+        val cy = top + h / 2
+        val range = scaleRange(abs(value))
+        stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
+        c.save()
+        c.rotate(when (view) { 2 -> -90f; 3 -> -45f; else -> 0f }, cx, cy)
+        drawTube(c, s, RectF(cx - len / 2, cy - thick / 2, cx + len / 2, cy + thick / 2), value, range)
+        c.restore()
+        val label = String.format(Locale.US, "±%s°", if (range < 2f) "1" else range.toInt().toString())
+        c.drawText(label, r.right - pad - s.dim.measureText(label), r.bottom - pad - s.dim.descent(), s.dim)
     }
 
     /** The precision scale's half-width in degrees: 1 when nearly level, then 5, 20 and 90. */
@@ -269,35 +284,28 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
      * long marks that bracket the middle, and a bubble that rides to the high side (up the screen, or to
      * the right). Fully inside the marks, within the level tolerance, the bubble is filled.
      */
-    private fun drawTube(c: Canvas, s: ToolStyle, b: RectF, vertical: Boolean, value: Float, range: Float) {
-        val len = if (vertical) b.height() else b.width()
-        val thick = if (vertical) b.width() else b.height()
-        val mid = if (vertical) b.centerY() else b.centerX()
-        val axis = if (vertical) b.centerX() else b.centerY()
+    private fun drawTube(c: Canvas, s: ToolStyle, b: RectF, value: Float, range: Float) {
+        val len = b.width()
+        val thick = b.height()
+        val mid = b.centerX()
+        val axis = b.centerY()
         c.drawRoundRect(b, thick / 2, thick / 2, s.line)
         val usable = len - thick // the bubble's centre stays clear of the rounded ends
         for (k in -10..10) {
             if (k == 0) continue
-            val pos = mid + (if (vertical) -1 else 1) * k * usable / 20f
+            val pos = mid + k * usable / 20f
             val tick = thick * (if (k % 5 == 0) 0.26f else 0.14f)
-            if (vertical) c.drawLine(b.left, pos, b.left + tick, pos, s.line) else c.drawLine(pos, b.top, pos, b.top + tick, s.line)
+            c.drawLine(pos, b.top, pos, b.top + tick, s.line)
+            c.drawLine(pos, b.bottom - tick, pos, b.bottom, s.line)
         }
         // The two marks that bracket the middle.
         val gap = max(thick * 0.55f, usable / 20f)
-        for (side in intArrayOf(-1, 1)) {
-            val pos = mid + side * gap
-            if (vertical) c.drawLine(b.left, pos, b.right, pos, s.line) else c.drawLine(pos, b.top, pos, b.bottom, s.line)
-        }
-        val v = (value / range).coerceIn(-1f, 1f)
-        val at = mid + (if (vertical) -1 else 1) * v * usable / 2f
-        val rx = thick * 0.34f
+        for (side in intArrayOf(-1, 1)) c.drawLine(mid + side * gap, b.top, mid + side * gap, b.bottom, s.line)
+        val at = mid + (value / range).coerceIn(-1f, 1f) * usable / 2f
+        val rx = thick * 0.34f * 1.6f
         val ry = thick * 0.34f
-        val on = abs(value) < LEVEL_DEG
-        val o = RectF(
-            if (vertical) axis - rx else at - rx * 1.6f, if (vertical) at - ry * 1.6f else axis - ry,
-            if (vertical) axis + rx else at + rx * 1.6f, if (vertical) at + ry * 1.6f else axis + ry,
-        )
-        if (on) c.drawOval(o, s.fill) else c.drawOval(o, stroke)
+        val o = RectF(at - rx, axis - ry, at + rx, axis + ry)
+        if (abs(value) < LEVEL_DEG) c.drawOval(o, s.fill) else c.drawOval(o, stroke)
     }
 
     /**
@@ -337,7 +345,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     private fun round1(v: Float) = Math.round(v * 10f) / 10f
 
     private companion object {
-        val MODES = arrayOf("AUTO", "FLAT", "HORIZONTAL", "VERTICAL", "45 DEGREES")
+        val VIEWS = arrayOf("ROUND", "HORIZONTAL", "VERTICAL", "45 DEGREES")
         const val SMOOTH = 0.08f
         const val LEVEL_DEG = 0.3f
         const val FULL_DEG = 10f

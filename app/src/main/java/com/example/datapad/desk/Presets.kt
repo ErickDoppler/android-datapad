@@ -171,13 +171,13 @@ object Presets {
                 slot("drift", 0.0, 0.5, t, 0.5), slot("trip", t, 0.5, t, 0.5), slot("pressure", 2 * t, 0.5, 1 - 2 * t, 0.5),
             )
         },
-        Preset("levels", "LEVELS", "level gauges for every way of holding it: flat, horizontal, vertical and 45 degrees, and a 3D globe compass") { s ->
+        Preset("levels", "LEVELS", "a round bubble level, and tube levels across, up and on the diagonal, each in its own area, with a 3D globe compass") { s ->
             val c = 0.36
             listOf(
-                slot("level", 0.0, 0.0, (1 - c) / 2, 0.5, """{"mode":1}"""),
-                slot("level", (1 - c) / 2, 0.0, (1 - c) / 2, 0.5, """{"mode":2}"""),
-                slot("level", 0.0, 0.5, (1 - c) / 2, 0.5, """{"mode":3}"""),
-                slot("level", (1 - c) / 2, 0.5, (1 - c) / 2, 0.5, """{"mode":4}"""),
+                slot("level", 0.0, 0.0, (1 - c) / 2, 0.5, """{"view":0}"""),
+                slot("level", (1 - c) / 2, 0.0, (1 - c) / 2, 0.5, """{"view":1}"""),
+                slot("level", 0.0, 0.5, (1 - c) / 2, 0.5, """{"view":2}"""),
+                slot("level", (1 - c) / 2, 0.5, (1 - c) / 2, 0.5, """{"view":3}"""),
                 slot("battery", 1 - c, 0.0, c, s.bar),
                 slot("compass", 1 - c, s.bar, c, 1 - s.bar, """{"view":1}"""),
             )
