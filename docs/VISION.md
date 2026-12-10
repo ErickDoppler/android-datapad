@@ -205,8 +205,9 @@ stream when shown together.
 heading, altitude, satellites/SNR, accuracy, …).
 
 **Power control for realtime tools**
-- **Double tap** on an area: go / stop.
-- **Triple tap** on an area: halt / unhalt (deep sleep).
+- **Double tap** on an area: reset calibration (tools that have one).
+- **Triple tap** on an area: go / stop.
+- **Quadruple tap** on an area: halt / unhalt (deep sleep).
 - Automatic triggers, **each configurable per tool**:
   - external power cut off → pause
   - screen face down **and** G sensor still → halt; picking the device up → unhalt

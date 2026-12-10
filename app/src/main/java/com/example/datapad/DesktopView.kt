@@ -473,7 +473,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         }
     }
 
-    // Double tap = go / stop, triple tap = halt / wake, on an area with a tool.
+    // Double tap = recalibrate, triple tap = go / stop, quadruple tap = halt / wake, on an area with a tool.
     // A double has to wait out a possible third tap before it acts.
     private var tapArea = -1
     private var tapCount = 0
