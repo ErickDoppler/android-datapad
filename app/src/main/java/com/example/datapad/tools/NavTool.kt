@@ -184,7 +184,7 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
     override fun menuItems(): List<Pair<String, String>> {
         val items = ArrayList<Pair<String, String>>()
         items += toolItems()
-        if (usesMount()) items += "held" to Units.heldItem()
+        items += "held" to Units.heldItem() // on every gauge, whether or not it needs it, so it is always in the same place
         if (usesMount()) items += "mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT (FLAT / UPRIGHT)")
         if (wantGps && hub.gps.present && !hub.gps.permitted) items += "allow" to "ALLOW LOCATION"
         return items
