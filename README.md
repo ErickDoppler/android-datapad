@@ -6,6 +6,26 @@ spectrum analyzers, a media player, a BASIC interpreter — and wire them togeth
 
 Early work in progress. See [docs/VISION.md](docs/VISION.md) for the plan.
 
+## Screenshots
+
+Ready-made desktops from **DESKTOPS** in any area's menu, drawn on an Android
+emulator. The radio, the ADS-B aircraft and their **SIMULATED** captions are the
+built-in simulation (there is no antenna on an emulator), and gauges that need
+motion read zero because the emulator is not moving.
+
+| | |
+|---|---|
+| ![Tech Radio](docs/screenshots/techradio.jpg) | ![Radio](docs/screenshots/radio.jpg) |
+| **Tech Radio**: COM radio, horizon, compass, vertical speed, ADS-B map | **Radio**: the radio panel with ACT and SBY, FFT, waterfall |
+| ![Analysis](docs/screenshots/analysis.jpg) | ![Aviation](docs/screenshots/aviation.jpg) |
+| **Analysis**: sound, radio waterfall and frequency, telemetry | **Aviation**: tiled flight instruments |
+| ![Gyro](docs/screenshots/gyro.jpg) | ![Hiking](docs/screenshots/hiking.jpg) |
+| **Gyro**: horizon, turn rate, gyroscope graphs | **Hiking**: map, compass, Zooda, weather, forecast |
+| ![GPS map](docs/screenshots/gpsmap.jpg) | ![Hacker tools](docs/screenshots/hacker.jpg) |
+| **GPS map**: this device on the map, forecast, battery | **Hacker tools**: files, SSH, Zooda, tone and sweep icons |
+| ![Tone generator](docs/screenshots/hacker-tone-panel.jpg) | |
+| **Tone generator**: the panel a tap on its icon opens | |
+
 ## Build
 
 ```
