@@ -478,9 +478,20 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private var tapArea = -1
     private var tapCount = 0
     private var tapLast = 0L
+    /** The taps stopped coming: two recalibrate, three wake or sleep. Four are acted on at once. */
     private val tapDecide = Runnable {
-        if (tapCount == 2) toggleGo(tapArea)
+        when (tapCount) {
+            2 -> recalibrate(tapArea)
+            3 -> toggleGo(tapArea)
+        }
         tapCount = 0
+    }
+
+    private fun recalibrate(areaId: Int) {
+        if (runtime.tool(areaId)?.recalibrate() == true) {
+            performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            invalidate()
+        }
     }
 
     /** The area a drag is being handed to, or -1. */
@@ -510,15 +521,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         tapLast = now
         tapCount++
         removeCallbacks(tapDecide)
-        if (tapCount >= 3) {
+        if (tapCount >= 4) {
             tapCount = 0
-            if (runtime.tool(areaId)?.recalibrate() == true) {
-                performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                invalidate()
-            } else {
-                toggleHalt(areaId)
-            }
-        } else if (tapCount == 2) {
+            toggleHalt(areaId)
+        } else if (tapCount >= 2) {
             postDelayed(tapDecide, TAP_GAP_MS)
         }
     }

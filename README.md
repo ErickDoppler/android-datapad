@@ -145,7 +145,7 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     its own sliders. **CALIBRATION** sweeps 300 Hz – 4 kHz and listens with
     the microphone for the speaker's loudest frequency; **APPLY** tunes every
     pattern to it. The trigger is MANUAL or **G-HIT** (a shock above a set g
-    while the area runs). **Triple tap** the area (HALT) to stop it firing;
+    while the area runs). **Quadruple tap** the area (HALT) to stop it firing;
     STOP in its menu or the time limit does too. It plays on the alarm
     stream, and by default no automatic hold trigger puts it to sleep.
   - **NOTEPAD** — plain text, saved in the datapad's DOCS folder. Tap to
@@ -347,8 +347,10 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
 - Gauges have three views — **VIEW: TEXT / GRAPH / ICON** in the menu — and
   the graph a **SPAN** of 15 minutes to 24 hours. A device without the sensor
   shows NO SENSOR; one that has it but never answers shows NO READING.
-- **Double tap** an area to stop or start its tool, **triple tap** to halt or
-  wake it; the menu has the same as STOP/GO and HALT/WAKE.
+- **Double tap** an area to recalibrate it (gauges, compass and level: the zero,
+  the gyro bias, a captured mount, HELD back to AUTO), **triple tap** to stop or
+  start its tool, **quadruple tap** to halt or wake it; the menu has the same as
+  STOP/GO and HALT/WAKE.
 - **ADD COOLNESS** in the menu: colour tones, text and background colours, CRT
   scan lines, area frames (line, double, glow, dashed, corners, none) and a
   backdrop (grid, hexagons, circuit, stars or a picture of yours). **RESET**
@@ -414,9 +416,9 @@ the menu of COMPASS and every gauge that uses the mount, and a captured mount
 still wins over it. Rate of turn and the compass are damped over a time window
 (1 s and 0.5 s), as in the F16 HUD.
 
-**Triple tap** on a gauge, the compass or the level resets its calibration and
+A **double tap** on a gauge, the compass or the level resets its calibration and
 detects again how the device is held (the zero, the gyro bias, a captured mount,
-HELD back to AUTO). Every other tool keeps the triple tap that halts or wakes it.
+HELD back to AUTO). On any other tool it does nothing.
 TURN RATE also learns the gyro's rest reading by itself whenever the device is still.
 
 **Screensavers** have a look of their own, set per saver in SETTINGS > SCREENSAVER:
