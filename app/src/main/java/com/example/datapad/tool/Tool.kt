@@ -213,6 +213,13 @@ abstract class Tool(protected val ctx: ToolContext) {
      */
     open fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean = false
 
+    /**
+     * Three quick taps on the area: forget this tool's calibration and detect again (a zero, a gyro
+     * bias, a mount, how the device is held). True when the tool has any, which takes the gesture
+     * from the desktop's own triple tap (halt/wake). Main thread.
+     */
+    open fun recalibrate(): Boolean = false
+
     /** A menu item of this tool was chosen. Return true to keep the menu open (a setting that cycles). */
     open fun onMenu(id: String): Boolean = false
 

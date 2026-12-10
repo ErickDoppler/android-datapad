@@ -177,6 +177,17 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
 
     // ------------------------------------------------------------------ menu
 
+    /** What a triple tap resets beyond the shared part: a gyro bias, for one. */
+    protected open fun onRecalibrate() {}
+
+    override fun recalibrate(): Boolean {
+        mount = null
+        Units.setHeld(Held.AUTO)
+        onRecalibrate()
+        say("RECALIBRATED: ORIENTATION DETECTED AGAIN")
+        return true
+    }
+
     protected open fun usesMount() = true
     protected open fun toolItems(): List<Pair<String, String>> = emptyList()
     protected open fun onItem(id: String): Boolean = false

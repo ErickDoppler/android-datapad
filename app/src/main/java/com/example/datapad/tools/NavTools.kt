@@ -414,12 +414,45 @@ class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
 
     override fun problem() = if (lacks(Sensor.TYPE_GYROSCOPE)) "NO GYROSCOPE" else null
 
+    // A gyroscope at rest reads a little on every axis, and more on some than others (an upright phone
+    // can show -1.5 deg/s about its long axis). The bias per axis is learned whenever the device is still.
+    private val bias = FloatArray(3)
+    private val rawSlow = FloatArray(3) // the reading over about a second, to tell still from moving
+    private var lastGyroNs = 0L
+    private var lastDx = 0f
+    private var lastDy = 0f
+    private var lastDz = 0f
+    private var biasKnown = false
+
+    private fun zeroNow() {
+        for (i in 0..2) bias[i] = rawSlow[i]
+        biasKnown = true
+    }
+
+    override fun onRecalibrate() { zeroNow(); say("RATE ZEROED - KEEP STILL") }
+
+    override fun toolItems() = listOf("zero" to "ZERO RATE (HOLD STILL)")
+    override fun onItem(id: String): Boolean { if (id == "zero") { zeroNow(); say("RATE ZEROED - KEEP STILL") }; return false }
+
     /** Every gyro sample, on the sensor thread: the rate about gravity, damped over a second. */
     override fun onGyro(tsNs: Long) {
         if (!haveAccel) return
         val g = hypot2(hypot2(dx, dy), dz)
         if (g < 1f) return
-        val wUp = (gyroX * dx + gyroY * dy + gyroZ * dz) / g // counter-clockwise from above is positive
+        val dt = if (lastGyroNs == 0L) 0f else ((tsNs - lastGyroNs) / 1e9f).coerceIn(0f, 0.5f)
+        lastGyroNs = tsNs
+        val raw = floatArrayOf(gyroX, gyroY, gyroZ)
+        val a1 = if (dt == 0f) 1f else (dt / 1f).coerceIn(0f, 1f)
+        for (i in 0..2) rawSlow[i] += (raw[i] - rawSlow[i]) * a1
+        val still = abs(dx - lastDx) + abs(dy - lastDy) + abs(dz - lastDz) < 0.03f &&
+            abs(rawSlow[0] - raw[0]) + abs(rawSlow[1] - raw[1]) + abs(rawSlow[2] - raw[2]) < 0.02f
+        lastDx = dx; lastDy = dy; lastDz = dz
+        if (!biasKnown && still) { zeroNow() } // the first still moment sets it at once
+        else if (still && hypot2(hypot2(rawSlow[0] - bias[0], rawSlow[1] - bias[1]), rawSlow[2] - bias[2]) < 0.07f) {
+            val a = (dt / 10f).coerceIn(0f, 1f) // then it follows drift over about ten seconds
+            for (i in 0..2) bias[i] += (rawSlow[i] - bias[i]) * a
+        }
+        val wUp = ((gyroX - bias[0]) * dx + (gyroY - bias[1]) * dy + (gyroZ - bias[2]) * dz) / g // counter-clockwise from above is positive
         rateDps = damper.filter(Math.toDegrees((-wUp).toDouble()).toFloat(), tsNs)
     }
 

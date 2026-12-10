@@ -188,6 +188,14 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     private var drawnHeading = Float.NaN
     private var drawnFlags = -1
 
+    override fun recalibrate(): Boolean {
+        mount = null
+        Units.setHeld(Held.AUTO)
+        upright = false
+        say("RECALIBRATED: ORIENTATION DETECTED AGAIN")
+        return true
+    }
+
     override fun menuItems(): List<Pair<String, String>> = listOf(
         "held" to Units.heldItem(),
         "mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT"),

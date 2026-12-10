@@ -512,7 +512,12 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         removeCallbacks(tapDecide)
         if (tapCount >= 3) {
             tapCount = 0
-            toggleHalt(areaId)
+            if (runtime.tool(areaId)?.recalibrate() == true) {
+                performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                invalidate()
+            } else {
+                toggleHalt(areaId)
+            }
         } else if (tapCount == 2) {
             postDelayed(tapDecide, TAP_GAP_MS)
         }

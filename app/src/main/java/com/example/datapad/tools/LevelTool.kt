@@ -109,6 +109,13 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         Held.AUTO -> Tilt.isFlat(x, y, z)
     }
 
+    override fun recalibrate(): Boolean {
+        zx = 0f; zy = 0f; zr = 0f
+        Units.setHeld(Held.AUTO)
+        save()
+        return true
+    }
+
     override fun menuItems(): List<Pair<String, String>> {
         val items = arrayListOf("zero" to "ZERO HERE", "held" to Units.heldItem())
         if (zx != 0f || zy != 0f || zr != 0f) items += "unzero" to "CLEAR ZERO"
