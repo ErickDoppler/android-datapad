@@ -234,9 +234,9 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     20 kHz) as a sine, square, triangle or saw wave; the frequency generator
     sweeps between two frequencies, up, down or both ways, on a log or linear
     scale. Both start at a quiet level and play on the alarm stream.
-  - **DESKTOPS** — in any area's menu: twelve ready-made layouts (dictaphone,
+  - **DESKTOPS** — in any area's menu: fourteen ready-made layouts (dictaphone,
     player, radio, coding, hacker tools, analysis, gyro, hiking, aviation,
-    tech radio, marine, GPS map) and five blank ones (three columns, one
+    tech radio, marine, GPS map, levels, camera) and five blank ones (three columns, one
     whole area, two rows, a 3 by 2 grid, a 4 by 2 grid), each with the battery
     in a 10% strip down the right edge. Asks first, because it replaces the desktop;
     SAVE ALL keeps the one you have. The ones with a battery put it small in
@@ -440,3 +440,11 @@ launch screen stays, and shows the gestures at a glance.
 The GPS MAP desktop follows the layout arranged on the Note 3 (map on four fifths,
 then battery, forecast, clock and compass down the right), and maps now zoom from
 level 2 to 19 (they stopped at 13 before).
+
+**COMPASS** has a second view, **GLOBE**: a 3D wire globe whose equator is the horizon,
+with N, E, S and W on it, that turns as the device tilts (VIEW in its menu).
+**LEVEL** has a MODE: AUTO, FLAT (bubble), HORIZONTAL, VERTICAL (plumb) or 45 DEGREES.
+Two more ready-made desktops use them: **LEVELS** (a level in every direction and the
+globe compass) and **CAMERA** (the camera with battery, light meter, level and compass).
+HELP has a STYLE AND SECURITY section on ADD COOLNESS, the screensavers, locking,
+SHADOW and ZZZ.

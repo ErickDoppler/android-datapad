@@ -44,6 +44,9 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     @Volatile private var hasData = false
     @Volatile private var noSensor = false
 
+    /** 0 AUTO, 1 FLAT, 2 HORIZONTAL (an edge on a level line), 3 VERTICAL (an edge on a plumb line), 4 45 DEGREES (an edge on a slope). */
+    @Volatile private var mode = 0
+
     // Zero offsets, in degrees.
     private var zx = 0f
     private var zy = 0f
@@ -55,6 +58,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             zx = o.optDouble("zx", 0.0).toFloat()
             zy = o.optDouble("zy", 0.0).toFloat()
             zr = o.optDouble("zr", 0.0).toFloat()
+            mode = o.optInt("mode", 0).coerceIn(0, MODES.size - 1)
         } catch (_: Exception) {
         }
     }
@@ -79,7 +83,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
                     ctx.publish("x", round1(a))
                     ctx.publish("y", round1(b))
                 } else {
-                    a = Tilt.diff(Tilt.roll(gx, gy), zr); b = Tilt.lean(gx, gy, gz); bStep = 1f
+                    a = edgeAngle(gx, gy); b = Tilt.lean(gx, gy, gz); bStep = 1f
                     ctx.publish("roll", round1(a))
                     ctx.publish("lean", round1(b))
                 }
@@ -102,11 +106,31 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     private var drawnA = Float.NaN
     private var drawnB = Float.NaN
 
-    /** Flat or upright: the global HELD switch decides, or the pose does. */
-    private fun flatNow(x: Float, y: Float, z: Float) = when (Units.held) {
-        Held.FLAT -> true
-        Held.UPRIGHT -> false
-        Held.AUTO -> Tilt.isFlat(x, y, z)
+    /** Flat or upright: the mode picks one, or the global HELD switch does, or the pose. */
+    private fun flatNow(x: Float, y: Float, z: Float) = when {
+        mode == 1 -> true
+        mode >= 2 -> false
+        else -> when (Units.held) {
+            Held.FLAT -> true
+            Held.UPRIGHT -> false
+            Held.AUTO -> Tilt.isFlat(x, y, z)
+        }
+    }
+
+    /**
+     * An edge of the standing device against a line: how far it is from level (HORIZONTAL and AUTO), from
+     * plumb (VERTICAL) or from a 45 degree slope. The screen turned in its own plane gives the roll; the
+     * answer is folded to the nearest line of the kind, so it never reads more than 90 (or 45) off.
+     */
+    private fun edgeAngle(x: Float, y: Float): Float {
+        val roll = Tilt.diff(Tilt.roll(x, y), zr)
+        val target = if (mode == 3) 90f else if (mode == 4) 45f else 0f
+        val period = if (mode == 4) 90f else 180f
+        var d = Tilt.diff(roll, target)
+        val half = period / 2
+        while (d > half) d -= period
+        while (d < -half) d += period
+        return d
     }
 
     override fun recalibrate(): Boolean {
@@ -117,7 +141,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun menuItems(): List<Pair<String, String>> {
-        val items = arrayListOf("zero" to "ZERO HERE", "held" to Units.heldItem())
+        val items = arrayListOf("mode" to "MODE: ${MODES[mode]} > ${MODES[(mode + 1) % MODES.size]}", "zero" to "ZERO HERE", "held" to Units.heldItem())
         if (zx != 0f || zy != 0f || zr != 0f) items += "unzero" to "CLEAR ZERO"
         return items
     }
@@ -125,11 +149,12 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     override fun onMenu(id: String): Boolean {
         when (id) {
             "held" -> { Units.setHeld(Units.held.next()); ctx.redraw(0) }
+            "mode" -> { mode = (mode + 1) % MODES.size; drawnA = Float.NaN; save(); return true }
             "zero" -> if (hasData) {
                 if (flatNow(gx, gy, gz)) {
                     zx = Tilt.flatX(gx, gz); zy = Tilt.flatY(gy, gz)
                 } else {
-                    zr = Tilt.roll(gx, gy)
+                    zr = Tilt.diff(Tilt.roll(gx, gy), if (mode == 3) 90f else if (mode == 4) 45f else 0f)
                 }
                 save()
             }
@@ -143,7 +168,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
 
     private fun save() {
         val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
-        o.put("zx", zx.toDouble()); o.put("zy", zy.toDouble()); o.put("zr", zr.toDouble())
+        o.put("zx", zx.toDouble()); o.put("zy", zy.toDouble()); o.put("zr", zr.toDouble()); o.put("mode", mode)
         ctx.saveConfig(o.toString())
         ctx.redraw(0)
     }
@@ -167,7 +192,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         val ax = gx; val ay = gy; val az = gz
         val flat = flatNow(ax, ay, az)
         val zeroed = if (flat) zx != 0f || zy != 0f else zr != 0f
-        c.drawText(if (flat) "LEVEL  FLAT" else "LEVEL  ON EDGE", x, y, s.dim)
+        c.drawText("LEVEL  " + MODES[mode] + (if (mode == 0) (if (flat) "  FLAT" else "  ON EDGE") else ""), x, y, s.dim)
         if (zeroed) {
             val z = "ZEROED"
             c.drawText(z, r.right - pad - s.dim.measureText(z), y, s.dim)
@@ -184,9 +209,10 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             top = y + pad * 2
             drawBubble(c, r, s, top, pad, tx, ty, level)
         } else {
-            val roll = Tilt.diff(Tilt.roll(ax, ay), zr)
+            val roll = edgeAngle(ax, ay)
             val level = abs(roll) < LEVEL_DEG
-            c.drawText(if (level) "LEVEL" else String.format(Locale.US, "%+.1f°", roll), x, y, s.big)
+            val goal = when (mode) { 3 -> "PLUMB"; 4 -> "45°"; else -> "LEVEL" }
+            c.drawText(if (level) goal else String.format(Locale.US, "%+.1f°", roll), x, y, s.big)
             y += s.big.descent() - s.text.ascent()
             c.drawText(String.format(Locale.US, "LEANS BACK %.0f°", Tilt.lean(ax, ay, az)), x, y, s.text)
             top = y + pad * 2
@@ -252,6 +278,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     private fun round1(v: Float) = Math.round(v * 10f) / 10f
 
     private companion object {
+        val MODES = arrayOf("AUTO", "FLAT", "HORIZONTAL", "VERTICAL", "45 DEGREES")
         const val SMOOTH = 0.08f
         const val LEVEL_DEG = 0.3f
         const val FULL_DEG = 10f

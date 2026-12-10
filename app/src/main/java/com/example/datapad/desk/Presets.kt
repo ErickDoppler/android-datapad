@@ -171,6 +171,28 @@ object Presets {
                 slot("drift", 0.0, 0.5, t, 0.5), slot("trip", t, 0.5, t, 0.5), slot("pressure", 2 * t, 0.5, 1 - 2 * t, 0.5),
             )
         },
+        Preset("levels", "LEVELS", "level gauges for every way of holding it: flat, horizontal, vertical and 45 degrees, and a 3D globe compass") { s ->
+            val c = 0.36
+            listOf(
+                slot("level", 0.0, 0.0, (1 - c) / 2, 0.5, """{"mode":1}"""),
+                slot("level", (1 - c) / 2, 0.0, (1 - c) / 2, 0.5, """{"mode":2}"""),
+                slot("level", 0.0, 0.5, (1 - c) / 2, 0.5, """{"mode":3}"""),
+                slot("level", (1 - c) / 2, 0.5, (1 - c) / 2, 0.5, """{"mode":4}"""),
+                slot("battery", 1 - c, 0.0, c, s.bar),
+                slot("compass", 1 - c, s.bar, c, 1 - s.bar, """{"view":1}"""),
+            )
+        },
+        Preset("camera", "CAMERA", "the camera on most of the screen, with battery, light meter, level and compass beside it") { s ->
+            val c = 0.26
+            val rest = 1 - s.bar
+            listOf(
+                slot("camera", 0.0, 0.0, 1 - c, 1.0),
+                slot("battery", 1 - c, 0.0, c, s.bar),
+                slot("light", 1 - c, s.bar, c, rest * 0.28),
+                slot("level", 1 - c, s.bar + rest * 0.28, c, rest * 0.36),
+                slot("compass", 1 - c, s.bar + rest * 0.64, c, rest * 0.36),
+            )
+        },
         Preset("gpsmap", "GPS MAP", "the map on four fifths, and down the right: battery, weather prediction, clock and compass") { _ ->
             // The layout the user arranged on the Note 3: a 112 by 31 grid, the right strip 22 columns
             // wide, split 4, 7, 8 and 12 rows.

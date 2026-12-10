@@ -75,8 +75,12 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     private var note: String? = null
     private var noteUntil = 0L
 
+    /** 0 = the flat card, 1 = the 3D globe. In the area's config. */
+    @Volatile private var view = 0
+
     init {
         mount = try { Mount.fromJson(JSONObject(ctx.config).optString("mount")) } catch (_: Exception) { null }
+        view = try { JSONObject(ctx.config).optInt("view", 0).coerceIn(0, 1) } catch (_: Exception) { 0 }
     }
 
     override fun onState(old: ToolState, new: ToolState) {
@@ -126,6 +130,10 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
 
     private var lastNs = 0L
 
+    /** The attitude as the last fix left it (device to world), for the globe to draw from. */
+    private val gm = FloatArray(9)
+    private val shownM = FloatArray(9)
+
     private fun fromAccelMag() {
         if (!haveGrav || !haveGeo) return
         if (SensorManager.getRotationMatrix(r, null, grav, geo)) fromMatrix()
@@ -134,6 +142,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     /** [r] maps device to world (east, north, up); its last row is "up" in device axes. */
     private fun fromMatrix() {
         upX = r[6]; upY = r[7]; upZ = r[8]
+        System.arraycopy(r, 0, gm, 0, 9)
         val m = mount
         if (m != null) {
             m.forward(axis)
@@ -178,9 +187,12 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
         // Redraw only for a change that shows: a compass at rest jitters by
         // tenths of a degree, and redrawing for that kept a core busy.
         val flags = (if (upright) 1 else 0) or (if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) 2 else 0)
-        if ((flags != drawnFlags || Heading.diff(h, drawnHeading) >= REDRAW_DEG) && ctx.redraw()) {
+        var moved = false
+        if (view == 1) for (i in 0 until 9) if (abs(r[i] - shownM[i]) > 0.006f) { moved = true; break }
+        if ((flags != drawnFlags || moved || Heading.diff(h, drawnHeading) >= REDRAW_DEG) && ctx.redraw()) {
             drawnHeading = h
             drawnFlags = flags
+            System.arraycopy(r, 0, shownM, 0, 9)
         }
     }
 
@@ -197,12 +209,20 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun menuItems(): List<Pair<String, String>> = listOf(
+        "view" to "VIEW: " + (if (view == 0) "CARD > GLOBE" else "GLOBE > CARD"),
         "held" to Units.heldItem(),
         "mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT"),
     )
 
     override fun onMenu(id: String): Boolean {
-        if (id == "mount") toggleMount()
+        if (id == "view") {
+            view = 1 - view
+            val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
+            o.put("view", view)
+            ctx.saveConfig(o.toString())
+            drawnFlags = -1
+            ctx.redraw(0)
+        } else if (id == "mount") toggleMount()
         else if (id == "held") { Units.setHeld(Units.held.next()); say("HELD " + Units.held.label) }
         return false
     }
@@ -279,7 +299,101 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             y += s.text.descent()
         }
         if (drawNote(c, x, y - s.text.ascent(), s)) y += s.text.fontSpacing
-        drawCard(c, rect, s, y + pad, pad, h)
+        if (view == 1) drawGlobe(c, rect, s, y + pad, pad, h) else drawCard(c, rect, s, y + pad, pad, h)
+    }
+
+    private val front = FloatArray(4 * 64 * 14)
+    private val back = FloatArray(4 * 64 * 14)
+    private val faint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ghost = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.MONOSPACE }
+    private val dv = FloatArray(3)
+    private val sv = FloatArray(3)
+
+    /**
+     * The world as a wire globe seen from the device: the equator is the horizon with N, E, S and W on
+     * it, the meridians meet overhead and underfoot. It turns as the device does, so tilting it shows
+     * which way is north in three dimensions. Near lines are bright, far ones faint.
+     */
+    private fun drawGlobe(c: Canvas, rect: RectF, s: ToolStyle, top: Float, pad: Float, h: Float) {
+        val room = min(rect.width() - 2 * pad, rect.bottom - pad - top)
+        if (room < s.text.textSize * 4) return
+        val cx = rect.centerX()
+        val cy = top + room / 2
+        val rad = room / 2 - pad
+        val m = gm
+        // A world point (east, north, up) to the screen: x right, y up, z towards the viewer.
+        fun project(e: Float, n: Float, u: Float, out: FloatArray) {
+            dv[0] = m[0] * e + m[3] * n + m[6] * u
+            dv[1] = m[1] * e + m[4] * n + m[7] * u
+            dv[2] = m[2] * e + m[5] * n + m[8] * u
+            ScreenAxes.toScreen(DisplayRotation.rotation, dv[0], dv[1], dv[2], out)
+        }
+        var nf = 0
+        var nb = 0
+        fun seg(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float) {
+            val near = az + bz > 0f
+            val a = if (near) front else back
+            val n = if (near) nf else nb
+            if (n + 4 > a.size) return
+            a[n] = cx + ax * rad; a[n + 1] = cy - ay * rad; a[n + 2] = cx + bx * rad; a[n + 3] = cy - by * rad
+            if (near) nf += 4 else nb += 4
+        }
+        val steps = 48
+        val px = FloatArray(3)
+        val qx = FloatArray(3)
+        // Parallels: the equator (the horizon) and 30 and 60 degrees above and below it.
+        for (lat in intArrayOf(-60, -30, 0, 30, 60)) {
+            val la = Math.toRadians(lat.toDouble())
+            val cl = cos(la).toFloat()
+            val sl = sin(la).toFloat()
+            for (k in 0 until steps) {
+                val a0 = 2 * Math.PI * k / steps
+                val a1 = 2 * Math.PI * (k + 1) / steps
+                project(sin(a0).toFloat() * cl, cos(a0).toFloat() * cl, sl, px)
+                project(sin(a1).toFloat() * cl, cos(a1).toFloat() * cl, sl, qx)
+                seg(px[0], px[1], px[2], qx[0], qx[1], qx[2])
+            }
+        }
+        // Meridians every 30 degrees, from the underfoot pole to the overhead one.
+        for (lon in 0 until 12) {
+            val lo = Math.toRadians(lon * 30.0)
+            val se = sin(lo).toFloat()
+            val ce = cos(lo).toFloat()
+            for (k in 0 until steps / 2) {
+                val a0 = -Math.PI / 2 + Math.PI * k / (steps / 2)
+                val a1 = -Math.PI / 2 + Math.PI * (k + 1) / (steps / 2)
+                project(se * cos(a0).toFloat(), ce * cos(a0).toFloat(), sin(a0).toFloat(), px)
+                project(se * cos(a1).toFloat(), ce * cos(a1).toFloat(), sin(a1).toFloat(), qx)
+                seg(px[0], px[1], px[2], qx[0], qx[1], qx[2])
+            }
+        }
+        faint.set(s.line)
+        faint.alpha = 55
+        c.drawLines(back, 0, nb, faint)
+        c.drawLines(front, 0, nf, s.line)
+        c.drawCircle(cx, cy, rad, s.line)
+        // The cardinal points on the horizon; the far ones are dim.
+        val names = arrayOf("N", "E", "S", "W")
+        for (k in 0 until 4) {
+            val a = Math.toRadians(k * 90.0)
+            project(sin(a).toFloat(), cos(a).toFloat(), 0f, sv)
+            val near = sv[2] >= 0f
+            val p = if (k == 0) s.text else s.dim
+            val lx = cx + sv[0] * rad * 1.0f
+            val ly = cy - sv[1] * rad * 1.0f
+            if (k == 0) {
+                c.drawCircle(lx, ly, rad * (if (near) 0.07f else 0.045f), if (near) s.needle else s.line)
+            }
+            val ox = lx + (if (sv[0] >= 0) 1 else -1) * s.text.textSize * 0.2f
+            c.drawText(names[k], if (sv[0] >= 0) ox else ox - p.measureText(names[k]), ly - (p.ascent() + p.descent()) / 2, if (near) p else ghost.also { it.color = p.color; it.alpha = 90; it.textSize = p.textSize })
+        }
+        // Overhead, and the line of sight.
+        project(0f, 0f, 1f, sv)
+        if (sv[2] > 0f) c.drawCircle(cx + sv[0] * rad, cy - sv[1] * rad, rad * 0.025f, s.fill)
+        c.drawLine(cx - rad * 0.08f, cy, cx + rad * 0.08f, cy, s.line)
+        c.drawLine(cx, cy - rad * 0.08f, cx, cy + rad * 0.08f, s.line)
+        // The direction being read, fixed at the top.
+        c.drawLine(cx, cy - rad - pad * 0.8f, cx, cy - rad * 0.9f, stroke)
     }
 
     /** The answer to SET MOUNT, for a few seconds. True if one was drawn. */

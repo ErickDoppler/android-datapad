@@ -90,7 +90,8 @@ class HelpPanel(private val version: String) : Panel {
             0 -> drawAbout(c, s, left, cy, width)
             1 -> drawControls(c, s, left, cy, width)
             2 -> drawBasics(c, s, left, cy, width)
-            3 -> drawTools(c, s, left, cy, width)
+            3 -> drawStyle(c, s, left, cy, width)
+            4 -> drawTools(c, s, left, cy, width)
             else -> drawDesktops(c, s, left, cy, width)
         }
         c.restore()
@@ -143,6 +144,18 @@ class HelpPanel(private val version: String) : Panel {
                 val b = para(c, row.what, s.dim, x + keyW, y, w - keyW)
                 y = max(a, b) + s.text.fontSpacing * 0.25f
             }
+        }
+        return y
+    }
+
+    private fun drawStyle(c: Canvas, s: ToolStyle, x: Float, y0: Float, w: Float): Float {
+        var y = y0
+        c.drawText("STYLE AND SECURITY", x, y - s.text.ascent(), s.text)
+        y += s.text.fontSpacing * 1.6f
+        for ((head, body) in HelpText.STYLE) {
+            c.drawText(head, x, y - s.text.ascent(), s.text)
+            y += s.text.fontSpacing
+            y = para(c, body, s.dim, x, y, w) + s.dim.fontSpacing * 0.6f
         }
         return y
     }
@@ -227,6 +240,6 @@ class HelpPanel(private val version: String) : Panel {
     }
 
     private companion object {
-        val TABS = arrayOf("WHAT IS THIS?", "HOW TO CONTROL IT", "WHAT CAN I DO?", "TOOLS", "DESKTOPS")
+        val TABS = arrayOf("WHAT IS THIS?", "HOW TO CONTROL IT", "WHAT CAN I DO?", "STYLE AND SECURITY", "TOOLS", "DESKTOPS")
     }
 }
