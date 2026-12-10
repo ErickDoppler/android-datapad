@@ -407,3 +407,13 @@ Each step ends installable and runnable on a device with no sensors.
 - **The ADS-B map is native, not the peleng WebView.** Peleng's map is MapLibre (1 MB of JavaScript) inside a WebView; the datapad draws every tool on one canvas and takes no dependencies, so the map is raster tiles drawn with `Canvas` (`map/TileMath`, `map/TileCache`). Same idea, different engine; peleng itself is untouched.
 - **Tiles: OpenStreetMap's own server only.** CARTO's dark tiles now return "API KEY REQUIRED" images, so a dark map is the plain tiles inverted and muted by a colour matrix. Requests carry an identifying User-Agent, go out only while the area runs and only for tiles on screen, are cached on disk for 14 days, and the credit is always on the map.
 - **The decoder is ours** (`adsb/ModeS`, `Demod`): CRC-24, DF17/18, CPR global decode, checked against the published "1090 MHz Riddle" frames; the 2 MS/s demodulator is tested on synthetic signals, **not yet on a real antenna**. No error correction, so a frame with a bad checksum is dropped rather than guessed.
+
+## Decisions: ready-made desktops
+
+- **A preset is rectangles in fractions of the screen** (`desk/Presets`), drawn on whatever grid the screen has, so one definition is right in both orientations and at every symbol size. It replaces the desktop only after a yes, and says to SAVE ALL first, because there is one live desktop and no undo.
+- **The battery sits in a strip down the right edge** (10% wide, about four rows tall), and what is under it is whatever the desktop needs there: a narrow clock face, the radio's power area, or the hacker tools. Rectangles only: an L-shaped area is clipped, and would lose the corner to the battery.
+- **Radio views need the SDR RADIO area on the same desktop** (they say NO RADIO AREA without it), so the radio, analysis and tech radio desktops carry the small one beside the battery.
+- **A square 25%-of-height radio area is too small for ten finger-sized keys.** The radio panel switches to a compact face there: the five keys that tune, with volume, squelch and the swap in the menu.
+- **The GPS MAP is the ADS-B map with the aircraft switched off** (`MapTool` = `AdsbTool(mapOnly = true)`): one tile engine, one place to fix it.
+- **The generators are two icons over one panel** (`GeneratorTool`, `audio/SignalGen`): a tone and a sweep share the oscillator, the wave shapes and the level. They start at 25% and use the alarm stream like ZOODA, so they sound with media muted; they stop the moment the area leaves RUN.
+- Not tried: any of the twelve on the phones and tablets; the desktops were laid out and drawn on the emulator at 109 x 25 cells. The generators were played on the emulator with its audio off, so nobody has heard them.

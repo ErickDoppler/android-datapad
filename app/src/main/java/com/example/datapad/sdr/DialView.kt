@@ -58,9 +58,29 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         val pad = s.text.textSize * 0.5f
         val w = r.width() - pad * 2
         val h = r.bottom - pad - top
-        if (h < s.text.textSize * 6 || w < s.text.textSize * 6) return
+        if (h < s.text.textSize * 4 || w < s.text.textSize * 6) return
         val on = rx.status == SdrReceiver.Status.ON
         keys.clear()
+
+        // A small, squarish area (a quarter of the screen's height) cannot hold ten finger-sized keys:
+        // it keeps the five that tune, and volume, squelch and the swap move to the menu.
+        if (w < s.text.textSize * 13f) {
+            val rowH = min(h * 0.26f, w / 5f)
+            val rowTop = RectF(r.left + pad, top, r.right - pad, top + rowH)
+            drawLcd(c, s, RectF(r.left + pad, rowTop.bottom + pad * 0.4f, r.right - pad, r.bottom - pad), st, on)
+            val rad = rowH * 0.46f
+            val cy = rowTop.centerY()
+            val five = listOf(
+                GLYPH_POWER to { rx.setPower(!rx.power) },
+                GLYPH_LEFT to { moveDigit(-1) }, GLYPH_RIGHT to { moveDigit(+1) },
+                GLYPH_UP to { nudge(+1) }, GLYPH_DOWN to { nudge(-1) },
+            )
+            for ((k, g) in five.withIndex()) {
+                val x = rowTop.left + w * (k + 0.5f) / 5f
+                roundKey(c, s, RectF(x - rad, cy - rad, x + rad, cy + rad), g.first == GLYPH_POWER && on, g.first, g.second)
+            }
+            return
+        }
 
         // Three bands by height: the top buttons, the screen, the lower buttons.
         val rowH = h * 0.21f
@@ -114,7 +134,8 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
 
         val pad = s.text.textSize * 0.6f
         val inner = RectF(lcd.left + pad, lcd.top + pad * 0.5f, lcd.right - pad, lcd.bottom - pad * 0.5f)
-        val lineH = inner.height() * 0.36f
+        val narrow = lcd.width() < s.text.textSize * 13f
+        val lineH = inner.height() * (if (narrow) 0.31f else 0.36f)
         val big = Paint(s.big)
         val small = Paint(s.text)
         small.color = ink
@@ -131,7 +152,8 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
         // Line 3: volume, squelch and the mode on the left; on the right the RX bar, the signal strength.
         val y3top = inner.top + lineH * 2
         val y3 = y3top + (inner.bottom - y3top) * 0.5f - (small.ascent() + small.descent()) / 2
-        val note = "VOL ${st.volume / 10}  ${if (st.squelchOn) "SQL ${st.squelchDb}" else "SQL OFF"}  ${st.mode.label} ${bw(st.bandwidthHz)}"
+        val note = if (narrow) "${st.mode.label} ${bw(st.bandwidthHz)}"
+            else "VOL ${st.volume / 10}  ${if (st.squelchOn) "SQL ${st.squelchDb}" else "SQL OFF"}  ${st.mode.label} ${bw(st.bandwidthHz)}"
         fit(c, note, inner.left, y3, inner.width() * 0.6f, small, Paint.Align.LEFT)
         val level = (rx.lastFrame?.levelDb ?: -120f).takeIf { on } ?: -120f
         val barL = inner.right - inner.width() * 0.3f
@@ -303,6 +325,11 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
             "bwdown" to "CHANNEL WIDTH -",
             "preset" to "PRESET: ${FreqView.PRESETS[preset].name}",
             "gain" to "GAIN: ${if (st.gainAuto) "AUTO" else "${st.gainDb} dB"} > NEXT",
+            "swap" to "SWAP ACTIVE AND STANDBY",
+            "volup" to "VOLUME +  (${st.volume / 10})",
+            "voldown" to "VOLUME -",
+            "sqlup" to "SQUELCH +  (${if (st.squelchOn) "${st.squelchDb}" else "OFF"})",
+            "sqldown" to "SQUELCH -",
         )
     }
 
@@ -311,6 +338,11 @@ class DialView(rx: SdrReceiver, opts: Opts) : SdrView(rx, opts) {
     override fun onMenu(id: String): Boolean {
         when (id) {
             "mode" -> rx.setMode(next(rx.settings.mode))
+            "swap" -> swap()
+            "volup" -> vol(+10)
+            "voldown" -> vol(-10)
+            "sqlup" -> sql(+5)
+            "sqldown" -> sql(-5)
             "bwup" -> rx.stepWidth(+1)
             "bwdown" -> rx.stepWidth(-1)
             "preset" -> {

@@ -43,6 +43,8 @@ import com.example.datapad.tools.WeatherTool
 import com.example.datapad.tools.WifiTool
 import com.example.datapad.tools.RadioTool
 import com.example.datapad.tools.AdsbTool
+import com.example.datapad.tools.GeneratorTool
+import com.example.datapad.tools.MapTool
 import com.example.datapad.tools.SdrDialTool
 import com.example.datapad.tools.SdrFftTool
 import com.example.datapad.tools.SdrFreqTool
@@ -215,6 +217,21 @@ object ToolRegistry {
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // drag to pan, tap an aircraft
         ) { AdsbTool(it) },
+        ToolType(
+            "map", "GPS MAP", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // drag to pan, the buttons zoom and follow
+        ) { MapTool(it) },
+        ToolType(
+            "tonegen", "TONE GENERATOR", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // a tap opens the generator
+        ) { GeneratorTool(it, sweep = false) },
+        ToolType(
+            "freqgen", "FREQUENCY GENERATOR", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // a tap opens the generator
+        ) { GeneratorTool(it, sweep = true) },
         ToolType(
             "camera", "CAMERA", PowerClass.REALTIME,
             // Android closes the camera when the screen goes off, so it halts with it.

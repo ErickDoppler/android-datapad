@@ -207,6 +207,18 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     or BaseStation feed on another machine. Drag pans, **+** / **-** zoom,
     **@** follows this device, a tap on an aircraft shows its details. rtl_tcp
     serves one client, so the radio and ADS-B cannot share one dongle.
+  - **GPS MAP** — the same map without aircraft: this device on the tiles,
+    following it by default (drag to stop following, **@** to follow again).
+  - **TONE GENERATOR** and **FREQUENCY GENERATOR** — icons that open a panel,
+    like the file browser. The tone generator sounds one frequency (20 Hz to
+    20 kHz) as a sine, square, triangle or saw wave; the frequency generator
+    sweeps between two frequencies, up, down or both ways, on a log or linear
+    scale. Both start at a quiet level and play on the alarm stream.
+  - **DESKTOPS** — in any area's menu: twelve ready-made layouts (dictaphone,
+    player, radio, coding, hacker tools, analysis, gyro, hiking, aviation,
+    tech radio, marine, GPS map). Asks first, because it replaces the desktop;
+    SAVE ALL keeps the one you have. The ones with a battery put it small in
+    the top right corner.
   - **ROTATE 90** — in every area's menu: the tool is shown turned a quarter,
     clockwise each time, touches included. Saved with the desktop.
   - **SMS** — the phone's text conversations, a thread to read and a line to

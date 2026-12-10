@@ -46,7 +46,7 @@ import kotlin.math.sin
  * Touch: drag pans, a tap on an aircraft selects it, the buttons zoom and recentre.
  * Config: lat, lon, zoom, style, src, host, port, follow, trails. Publishes: count.
  */
-class AdsbTool(ctx: ToolContext) : Tool(ctx) {
+open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : Tool(ctx) {
 
     private val main = Handler(Looper.getMainLooper())
     private val hub get() = ctx.sensors
@@ -57,10 +57,10 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
 
     private var lat = cfg.optDouble("lat", DEFAULT_LAT)
     private var lon = cfg.optDouble("lon", DEFAULT_LON)
-    private var zoom = cfg.optInt("zoom", 7).coerceIn(MIN_ZOOM, MAX_ZOOM)
+    private var zoom = cfg.optInt("zoom", if (mapOnly) 15 else 7).coerceIn(MIN_ZOOM, MAX_ZOOM)
     private val style get() = TileStyle.of(cfg.optInt("style", 0))
     private val src get() = AdsbSource.of(cfg.optString("src", AdsbSource.SIM.name))
-    private val follow get() = cfg.optBoolean("follow", false)
+    private val follow get() = cfg.optBoolean("follow", mapOnly)
     private val trails get() = cfg.optBoolean("trails", true)
 
     // Where this device is, when the location is allowed.
@@ -115,7 +115,7 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onState(old: ToolState, new: ToolState) {
         if (new.run == Run.RUNNING) {
-            if (rx.status == AdsbReceiver.Status.OFF) startSource()
+            if (!mapOnly && rx.status == AdsbReceiver.Status.OFF) startSource()
             openGps()
         } else {
             rx.stop()
@@ -164,8 +164,8 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
         tilePx = 384f
         drawTiles(c, r)
         val now = SystemClock.elapsedRealtime()
-        val list = rx.table.snapshot(now).sortedBy { it.altitudeFt ?: 0 }
-        ctx.publish("count", list.size)
+        val list = if (mapOnly) emptyList() else rx.table.snapshot(now).sortedBy { it.altitudeFt ?: 0 }
+        if (!mapOnly) ctx.publish("count", list.size)
         drawAircraft(c, r, s, list)
         drawChrome(c, r, s, list.size)
         c.restore()
@@ -279,18 +279,18 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
         val head = RectF(r.left, r.top, r.right, r.top + pad * 2 + t)
         c.drawRect(head, plate)
         val y = r.top + pad - s.dim.ascent()
-        val st = when (rx.status) {
+        val st = if (mapOnly) mapStatus() else when (rx.status) {
             AdsbReceiver.Status.OFF -> "OFF"
             AdsbReceiver.Status.CONNECTING -> "CONNECTING..."
             AdsbReceiver.Status.ERROR -> rx.problem
             AdsbReceiver.Status.ON -> if (rx.source == AdsbSource.SIM) "SIMULATED" else rx.source.label
         }
         val n = note?.takeIf { SystemClock.uptimeMillis() < noteUntil }
-        val title = "ADS-B  $count"
+        val title = if (mapOnly) "MAP" else "ADS-B  $count"
         val inner = r.width() - pad * 2
         val tw = min(s.dim.measureText(title), inner * 0.5f)
         fitText(c, title, r.left + pad, y, tw, s.dim)
-        val simulated = rx.status == AdsbReceiver.Status.ON && rx.source == AdsbSource.SIM
+        val simulated = !mapOnly && rx.status == AdsbReceiver.Status.ON && rx.source == AdsbSource.SIM
         val tag = Paint(if (simulated || rx.status == AdsbReceiver.Status.ERROR) s.text else s.dim)
         fitText(c, n ?: st, r.right - pad, y, inner - tw - pad, tag, Paint.Align.RIGHT)
 
@@ -322,11 +322,23 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
             val trk = if (sel.trackDeg.isNaN()) "TRK ---" else "TRK %03.0f".format(Locale.US, sel.trackDeg)
             val vr = sel.vrateFpm?.let { "%+d FPM".format(Locale.US, it) } ?: ""
             fitText(c, "${sel.label}  ${sel.hex}  $alt  $spd  $trk  $vr", r.left + pad, base, inner, s.text)
-        } else if (rx.status == AdsbReceiver.Status.ON && count == 0) {
+        } else if (!mapOnly && rx.status == AdsbReceiver.Status.ON && count == 0) {
             fitText(c, "NO AIRCRAFT YET", r.left + pad, base, inner, s.text)
         } else {
             val offline = tiles.failures > 0
             fitText(c, (if (offline) "MAP OFFLINE  " else "") + style.credit, r.right - pad, base, inner, s.dim, Paint.Align.RIGHT)
+        }
+    }
+
+    /** What the MAP's top plate says: where this device is, or why it does not know. */
+    private fun mapStatus(): String {
+        val l = me
+        return when {
+            l != null -> String.format(Locale.US, "%.5f %.5f", l.latitude, l.longitude)
+            !hub.gps.present -> "NO GPS"
+            !hub.gps.permitted -> "MENU: ALLOW LOCATION"
+            state.run != Run.RUNNING -> "OFF"
+            else -> "WAITING FOR A FIX"
         }
     }
 
@@ -390,6 +402,14 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun menuItems(): List<Pair<String, String>> {
         val items = ArrayList<Pair<String, String>>()
+        if (mapOnly) {
+            items += "style" to "MAP: ${style.label} > ${TileStyle.of(style.ordinal + 1).let { if (it == style) TileStyle.DARK else it }.label}"
+            items += "zin" to "ZOOM IN"
+            items += "zout" to "ZOOM OUT"
+            items += "me" to (if (follow) "FOLLOW: ON > OFF" else "FOLLOW: OFF > ON")
+            if (hub.gps.present && !hub.gps.permitted) items += "allow" to "ALLOW LOCATION"
+            return items
+        }
         items += "src" to "SOURCE: ${src.label} > ${AdsbSource.values()[(src.ordinal + 1) % AdsbSource.values().size].label}"
         if (src != AdsbSource.SIM) items += "server" to "SERVER: $host:$port"
         items += "style" to "MAP: ${style.label} > ${TileStyle.of(style.ordinal + 1).let { if (it == style) TileStyle.DARK else it }.label}"
@@ -404,7 +424,7 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onMenu(id: String): Boolean {
         when (id) {
-            "src" -> {
+            "src" -> if (!mapOnly) {
                 val all = AdsbSource.values()
                 save("src", all[(src.ordinal + 1) % all.size].name)
                 save("port", null)
@@ -483,3 +503,6 @@ class AdsbTool(ctx: ToolContext) : Tool(ctx) {
         const val MAX_ZOOM = 13
     }
 }
+
+/** GPS MAP: the map of [AdsbTool] with no aircraft: this device on the tiles, following it by default. */
+class MapTool(ctx: ToolContext) : AdsbTool(ctx, mapOnly = true)

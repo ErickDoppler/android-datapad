@@ -27,6 +27,7 @@ import com.example.datapad.desk.Area
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Layout
 import com.example.datapad.desk.Power
+import com.example.datapad.desk.Presets
 import com.example.datapad.desk.Theme
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tool.Run
@@ -727,6 +728,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 items += ContextMenu.Item("triggers", "HOLD WHEN...")
             }
         }
+        items += ContextMenu.Item("desks", "DESKTOPS")
         items += ContextMenu.Item("cool", "ADD COOLNESS")
         items += ContextMenu.Item("settings", "SETTINGS")
         items += ContextMenu.Item("save", "SAVE ALL")
@@ -736,6 +738,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         if (security != null) items += ContextMenu.Item("shadow", "SHADOW")
         return items
     }
+
+    private fun presetItems(): List<ContextMenu.Item> =
+        Presets.all.map { ContextMenu.Item("dpick:${it.id}", it.name) } + ContextMenu.Item("back", "< BACK")
 
     private fun selectItems(areaId: Int): List<ContextMenu.Item> {
         val current = layout!!.area(areaId)!!.tool
@@ -768,6 +773,24 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             item.id == "select" -> menu.reopen("AREA $areaId  SELECT TOOL", selectItems(areaId))
             item.id == "triggers" -> menu.reopen("AREA $areaId  HOLD WHEN", triggerItems(areaId))
             item.id == "back" -> menu.reopen(header(areaId), mainItems(areaId))
+            item.id == "desks" -> menu.reopen("DESKTOPS", presetItems())
+            item.id.startsWith("dpick:") -> {
+                val p = Presets.byId(item.id.removePrefix("dpick:")) ?: return
+                // It replaces what is on the screen: ask, and say how to keep the old one.
+                menu.reopen("REPLACE THE DESKTOP WITH ${p.name}?", listOf(
+                    ContextMenu.Item("dyes:${p.id}", "YES, REPLACE (SAVE ALL FIRST TO KEEP IT)"),
+                    ContextMenu.Item("desks", "< BACK"),
+                ))
+            }
+            item.id.startsWith("dyes:") -> {
+                val p = Presets.byId(item.id.removePrefix("dyes:"))
+                leaveMode()
+                val built = p?.let { Presets.build(it, layout!!.cols, layout!!.rows, (cellH / cellW).toDouble()) }
+                if (built == null) flash("CANNOT FIT THAT DESKTOP") else {
+                    commit(built)
+                    flash("DESKTOP: ${p.name}")
+                }
+            }
             item.id.startsWith("pick:") -> {
                 val id = item.id.removePrefix("pick:").ifEmpty { null }
                 leaveMode()
