@@ -42,7 +42,7 @@ folder on a keyboard sequence).
 
 ## Installing
 
-Download `Datapad-v0.2.0.apk` and sideload it. Android 9 or newer, about 19 MB.
+Download `Datapad-v0.2.0.apk` and sideload it. Android 9 or newer, about 16 MB.
 This is a debug-signed build, so Android will warn about an unknown source.
 
 ## Known limits
