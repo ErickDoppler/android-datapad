@@ -3,6 +3,7 @@ package com.example.datapad.tool
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.BatteryTool
 import com.example.datapad.tools.AltimeterTool
+import com.example.datapad.tools.DistanceTool
 import com.example.datapad.tools.DriftTool
 import com.example.datapad.tools.HeelTool
 import com.example.datapad.tools.HorizonTool
@@ -122,6 +123,11 @@ object ToolRegistry {
             "level", "LEVEL", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,
         ) { LevelTool(it) },
+        ToolType(
+            "distance", "DISTANCE", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // a tap moves the crosshair
+        ) { DistanceTool(it) },
         ToolType("horizon", "HORIZON", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { HorizonTool(it) },
         ToolType("speedo", "SPEEDOMETER", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { SpeedoTool(it) },
         ToolType("altimeter", "ALTIMETER", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { AltimeterTool(it) },

@@ -177,6 +177,7 @@ class SplashScreen(
                 Row("TAP SDR RADIO", "power; alone: the whole radio"),
                 Row("DRAWING, CAMERA, SMS", "taps are theirs: menu has STOP"),
                 Row("MENU: ROTATE 90", "turn any area's tool a quarter"),
+                Row("DISTANCE", "tap or drag: move the crosshair"),
                 Row("INSTRUMENTS", "menu: SET MOUNT = flat or upright"),
                 Row("SSH", "tap: keyboard; bar: ESC TAB CTRL ^C ARROWS"),
                 Row("RED DOT", "record a voice note; again stops"),

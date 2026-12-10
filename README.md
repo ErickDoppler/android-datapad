@@ -178,6 +178,13 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     and heading are the vehicle's, not the screen's. A missing sensor is said
     ("NO GYROSCOPE", "NO PERMISSION"), never replaced by a number. The
     horizon reads gravity, so in a turn it leans with the push.
+  - **DISTANCE** — the depth (time-of-flight) camera some phones carry beside
+    the main lens, which Camera2 hides from ordinary apps: found the way
+    android-depth-cam finds it (listed cameras, physical cameras behind a
+    logical one, hidden ids). The view is coloured near to far; a crosshair
+    reads the distance (median of a small window; tap or drag to move it) in
+    metres or feet, with the nearest and farthest in view. On a phone without
+    one it says so. Written against the Note 10, not yet run on one.
   - **ROTATE 90** — in every area's menu: the tool is shown turned a quarter,
     clockwise each time, touches included. Saved with the desktop.
   - **SMS** — the phone's text conversations, a thread to read and a line to

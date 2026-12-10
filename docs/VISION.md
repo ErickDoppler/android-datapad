@@ -391,3 +391,10 @@ Each step ends installable and runnable on a device with no sensors.
 - **Mic to 22 kHz** needs a 44.1/48 kHz sample rate; most phone mics roll off
   well before that, so the top of the band will read as noise floor.
 - **SDR** means an RTL-SDR dongle over USB OTG and a native driver (NDK).
+
+## Decisions: instruments, rotation, depth camera
+
+- **ROTATE 90 is the desktop's, not the tool's.** `Area.turn` (0..3) turns the canvas a tool draws on and turns touches back (`desk/Turn`), so every tool, present and future, can lie on its side with no code of its own. A tool is handed a box of the turned shape.
+- **The mount lives in the instruments' menus.** Aviation and marine tools share `NavTool`: SET MOUNT captures flat (top edge forward) or upright (camera forward) from the pose, as G-FORCE and COMPASS already did. With none captured the pose is read live. A generic menu item for tools that never ask for orientation would do nothing, so there is none.
+- **Weather is not duplicated.** WEATHER and FORECAST exist; the altimeter takes a QNH the user types or calibrates from GPS height.
+- **DISTANCE is the depth camera, read-only reuse of android-depth-cam's source search.** Written for the Note 10; the emulator has no depth sensor, so only the "NO DEPTH CAMERA" path ran.
