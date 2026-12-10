@@ -409,16 +409,25 @@ class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
     override val wantGyro = true
     override val rows = 14f
     private val u = FloatArray(3)
+    private val damper = com.example.datapad.nav.ValueDamper(1.0f)
+    @Volatile private var rateDps = 0f // damped rate about the vertical, deg/s, turn right positive
 
     override fun problem() = if (lacks(Sensor.TYPE_GYROSCOPE)) "NO GYROSCOPE" else null
 
-    override fun body(c: Canvas, b: RectF, s: ToolStyle) {
-        if (!haveGyro || !haveAccel) return
-        // Gravity direction (unit, device axes): the rate about it is the turn.
+    /** Every gyro sample, on the sensor thread: the rate about gravity, damped over a second. */
+    override fun onGyro(tsNs: Long) {
+        if (!haveAccel) return
         val g = hypot2(hypot2(dx, dy), dz)
         if (g < 1f) return
         val wUp = (gyroX * dx + gyroY * dy + gyroZ * dz) / g // counter-clockwise from above is positive
-        val rate = Nav.turnRate(-wUp) // a turn to the right is positive
+        rateDps = damper.filter(Math.toDegrees((-wUp).toDouble()).toFloat(), tsNs)
+    }
+
+    override fun body(c: Canvas, b: RectF, s: ToolStyle) {
+        if (!haveGyro || !haveAccel) return
+        // Gyro bias and hand tremor sit below half a degree a second: that is not turning.
+        val dps = if (abs(rateDps) < 0.5f) 0f else rateDps
+        val rate = Math.round(dps * 6f) * 10f // deg/min in steps of ten: no jitter in the last digit
         up(u)
         val slip = if (u[2] > 1f) (u[0] / u[2]).coerceIn(-0.5f, 0.5f) else 0f // lateral / vertical, rough ball position
         val cx = b.centerX()
@@ -441,7 +450,7 @@ class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
         c.drawCircle(cx + slip * 2f * tw / 2 * 0.8f, ty, s.text.textSize * 0.5f, s.fill)
         c.drawLine(cx, ty - s.text.textSize * 0.7f, cx, ty + s.text.textSize * 0.7f, s.line)
         val circle = Nav.secondsPerCircle(rate)
-        fit(c, f("%+d°/MIN", Math.round(rate)), cx, ty + s.text.textSize * 3f, w, s.big, min(rad * 0.4f, s.big.textSize))
+        fit(c, f("%+d°/MIN", rate.toInt()), cx, ty + s.text.textSize * 3f, w, s.big, min(rad * 0.4f, s.big.textSize))
         left(c, if (circle.isNaN()) "NOT TURNING" else f("%s TURN, CIRCLE IN %d:%02d", if (rate > 0) "RIGHT" else "LEFT", (circle / 60).toInt(), (circle % 60).toInt()), b.left, b.bottom - s.text.descent(), b.width(), s.text)
         ctx.publish("rot", Math.round(rate))
     }

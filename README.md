@@ -407,3 +407,9 @@ from the menu of SPEED, TRIP, ALTITUDE, VERTICAL SPEED, DISTANCE, GPS, FORECAST,
 ADS-B MAP or the WIND choice in WEATHER settings, and every tool follows.
 Heights, ranges and GPS accuracy use the short unit; trips use the long one;
 vertical speed is M/S for metric and FT/MIN otherwise.
+
+**HELD** (AUTO, FLAT, UPRIGHT) is the same kind of global switch for how the
+device is held: flat, the top edge is forward; upright, the back is. It is in
+the menu of COMPASS and every gauge that uses the mount, and a captured mount
+still wins over it. Rate of turn and the compass are damped over a time window
+(1 s and 0.5 s), as in the F16 HUD.

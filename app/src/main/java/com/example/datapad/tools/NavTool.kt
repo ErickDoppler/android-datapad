@@ -1,5 +1,7 @@
 package com.example.datapad.tools
 
+import com.example.datapad.nav.Held
+import com.example.datapad.nav.Units
 import android.Manifest
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -113,6 +115,7 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
         if (wantGyro) hub.acquire(Sensor.TYPE_GYROSCOPE, SensorHub.RATE_UI_US) { e ->
             gyroX = e.values[0]; gyroY = e.values[1]; gyroZ = e.values[2]
             haveGyro = true
+            onGyro(e.timestamp)
             ctx.redraw(redrawMs)
         }?.let { leases += it }
         if (wantGps && gpsUsable) leases += hub.gps.acquire(1_000_000) { f ->
@@ -127,6 +130,7 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
     }
 
     protected open fun onAccel() {}
+    protected open fun onGyro(tsNs: Long) {}
     protected open fun onBaro() {}
     protected open fun onFix(l: Location) {}
 
@@ -139,12 +143,17 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
         val m = mount
         if (m != null) return m.project(dx, dy, dz, out)
         val s = ScreenAxes.toScreen(DisplayRotation.rotation, dx, dy, dz, tmp)
-        return Nav.unmounted(s[0], s[1], s[2], out)
+        return Nav.unmounted(s[0], s[1], s[2], out, Units.held)
     }
 
     /** The vehicle's forward axis in device axes, or null when the pose is neither flat nor upright. */
     protected fun forward(out: FloatArray): FloatArray? {
         val m = mount ?: run {
+            when (Units.held) {
+                Held.FLAT -> return ScreenAxes.fromScreen(DisplayRotation.rotation, 0f, 1f, out)
+                Held.UPRIGHT -> { out[0] = 0f; out[1] = 0f; out[2] = -1f; return out }
+                Held.AUTO -> Unit
+            }
             val top = ScreenAxes.fromScreen(DisplayRotation.rotation, 0f, 1f, FloatArray(3))
             Mount.capture(dx, dy, dz, top[0], top[1])
         } ?: return null
@@ -175,6 +184,7 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
     override fun menuItems(): List<Pair<String, String>> {
         val items = ArrayList<Pair<String, String>>()
         items += toolItems()
+        if (usesMount()) items += "held" to Units.heldItem()
         if (usesMount()) items += "mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT (FLAT / UPRIGHT)")
         if (wantGps && hub.gps.present && !hub.gps.permitted) items += "allow" to "ALLOW LOCATION"
         return items
@@ -182,6 +192,7 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
 
     override fun onMenu(id: String): Boolean {
         when (id) {
+            "held" -> { Units.setHeld(Units.held.next()); say("HELD " + Units.held.label) }
             "mount" -> toggleMount()
             "allow" -> if (!ctx.askPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
                 say("OPEN THE DESKTOP TO ALLOW")

@@ -39,11 +39,22 @@ enum class DistanceUnit(val label: String, val longLabel: String, val longM: Dou
  * tool that shows it follows. Kept in the app's preferences, not in the desktop, so loading a saved
  * desktop does not change how you read it. Main thread writes; any thread reads.
  */
+/** How the device is held, for every gauge that needs to know which way is forward. */
+enum class Held(val label: String) {
+    AUTO("AUTO"), FLAT("FLAT"), UPRIGHT("UPRIGHT");
+
+    fun next() = values()[(ordinal + 1) % values().size]
+}
+
 object Units {
     @Volatile var speed: Nav.SpeedUnit = Nav.SpeedUnit.KT
         private set
 
     @Volatile var distance: DistanceUnit = DistanceUnit.METRIC
+        private set
+
+    /** One switch for all gauges: lying flat (top edge is forward), held upright (the back is), or by the pose. */
+    @Volatile var held: Held = Held.AUTO
         private set
 
     private var prefs: android.content.SharedPreferences? = null
@@ -53,6 +64,7 @@ object Units {
         prefs = p
         speed = Nav.SpeedUnit.values().firstOrNull { it.name == p.getString("speed", null) } ?: Nav.SpeedUnit.KT
         distance = DistanceUnit.of(p.getString("distance", null))
+        held = Held.values().firstOrNull { it.name == p.getString("held", null) } ?: Held.AUTO
     }
 
     fun setSpeed(u: Nav.SpeedUnit) {
@@ -64,6 +76,13 @@ object Units {
         distance = u
         prefs?.edit()?.putString("distance", u.name)?.apply()
     }
+
+    fun setHeld(h: Held) {
+        held = h
+        prefs?.edit()?.putString("held", h.name)?.apply()
+    }
+
+    fun heldItem() = "HELD: ${held.label} > ${held.next().label}"
 
     /** The menu line for the speed unit: what it is and what one more tap makes it. */
     fun speedItem() = "SPEED UNIT: ${speed.label} > ${speed.next().label}"

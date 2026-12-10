@@ -535,6 +535,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private fun touchMenu(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                menuOpenedByHold = false
                 when {
                     menu.inDelete(e.x, e.y) -> {
                         if (menu.tapDelete()) deleteArea(menu.areaId) else invalidate()
@@ -561,9 +562,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 val i = menu.itemAt(e.x, e.y)
                 menu.pressed = -1
                 invalidate()
-                if (i >= 0) choose(menu.item(i))
+                if (menuOpenedByHold) menuOpenedByHold = false
+                else if (i >= 0) choose(menu.item(i))
             }
             MotionEvent.ACTION_CANCEL -> {
+                menuOpenedByHold = false
                 menu.pressed = -1
                 invalidate()
             }
@@ -696,8 +699,13 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         menu.open(areaId, header(areaId), mainItems(areaId), l.areas.size > 1, x, y, width, height)
         targetOutline = outlineOf(areaId)
         mode = Mode.MENU
+        // The finger that opened this menu is still down: its release must not choose what lies under it.
+        menuOpenedByHold = true
         invalidate()
     }
+
+    /** True from opening the menu with a hold until that finger lifts. */
+    private var menuOpenedByHold = false
 
     private fun header(areaId: Int): String {
         val a = layout!!.area(areaId)!!

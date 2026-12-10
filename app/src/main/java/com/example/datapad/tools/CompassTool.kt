@@ -1,5 +1,7 @@
 package com.example.datapad.tools
 
+import com.example.datapad.nav.Held
+import com.example.datapad.nav.Units
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -122,6 +124,8 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
         drawnFlags = -1
     }
 
+    private var lastNs = 0L
+
     private fun fromAccelMag() {
         if (!haveGrav || !haveGeo) return
         if (SensorManager.getRotationMatrix(r, null, grav, geo)) fromMatrix()
@@ -138,7 +142,11 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             val flatness = abs(r[8])
             val side = sqrt(r[6] * r[6] + r[7] * r[7])
             // Hysteresis around 45 degrees so the reading does not flicker between modes.
-            val up = if (upright) flatness < side * 1.2f else flatness < side * 0.8f
+            val up = when (Units.held) {
+                Held.FLAT -> false
+                Held.UPRIGHT -> true
+                Held.AUTO -> if (upright) flatness < side * 1.2f else flatness < side * 0.8f
+            }
             upright = up
             if (up) {
                 axis[0] = 0f; axis[1] = 0f; axis[2] = -1f // the camera
@@ -149,6 +157,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
         // The axis in world coordinates; its bearing is the heading.
         val e = r[0] * axis[0] + r[1] * axis[1] + r[2] * axis[2]
         val n = r[3] * axis[0] + r[4] * axis[1] + r[5] * axis[2]
+        val now = SystemClock.elapsedRealtimeNanos()
         val len = sqrt(e * e + n * n)
         if (len < 0.1f) return // the axis points at the sky: no bearing
         val nx = e / len
@@ -157,9 +166,12 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             hx = nx; hy = ny
             hasData = true
         } else {
-            hx += (nx - hx) * SMOOTH
-            hy += (ny - hy) * SMOOTH
+            // Smoothed over half a second of time, as the F16 HUD's heading damper is.
+            val a = ((now - lastNs) / 1e9f / WINDOW_S).coerceIn(0f, 1f)
+            hx += (nx - hx) * a
+            hy += (ny - hy) * a
         }
+        lastNs = now
         val h = heading()
         ctx.publish("heading", Math.round(h) % 360)
         ctx.publish("upright", if (upright) 1 else 0)
@@ -176,11 +188,14 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     private var drawnHeading = Float.NaN
     private var drawnFlags = -1
 
-    override fun menuItems(): List<Pair<String, String>> =
-        listOf("mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT"))
+    override fun menuItems(): List<Pair<String, String>> = listOf(
+        "held" to Units.heldItem(),
+        "mount" to (mount?.let { "CLEAR MOUNT (${it.kind.label})" } ?: "SET MOUNT"),
+    )
 
     override fun onMenu(id: String): Boolean {
         if (id == "mount") toggleMount()
+        else if (id == "held") { Units.setHeld(Units.held.next()); say("HELD " + Units.held.label) }
         return false
     }
 
@@ -321,7 +336,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     override fun onDestroy() = stop()
 
     private companion object {
-        const val SMOOTH = 0.1f
+        const val WINDOW_S = 0.5f
         const val NOTE_MS = 3000L
         /** Half a degree: the card moves a few pixels at the rim of a full screen. */
         const val REDRAW_DEG = 0.5f

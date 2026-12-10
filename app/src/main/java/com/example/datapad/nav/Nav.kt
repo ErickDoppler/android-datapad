@@ -35,8 +35,13 @@ object Nav {
      * the screen frame (x right, y up, z out of the screen): lying flat the top edge is
      * forward; upright the back of the device is. Same convention as [com.example.datapad.sensors.Mount].
      */
-    fun unmounted(gx: Float, gy: Float, gz: Float, out: FloatArray): FloatArray {
-        if (abs(gz) > sqrt(gx * gx + gy * gy)) {
+    fun unmounted(gx: Float, gy: Float, gz: Float, out: FloatArray, held: Held = Held.AUTO): FloatArray {
+        val flat = when (held) {
+            Held.FLAT -> true
+            Held.UPRIGHT -> false
+            Held.AUTO -> abs(gz) > sqrt(gx * gx + gy * gy)
+        }
+        if (flat) {
             out[0] = gx; out[1] = gy; out[2] = gz
         } else {
             out[0] = gx; out[1] = -gz; out[2] = gy
