@@ -418,3 +418,10 @@ still wins over it. Rate of turn and the compass are damped over a time window
 detects again how the device is held (the zero, the gyro bias, a captured mount,
 HELD back to AUTO). Every other tool keeps the triple tap that halts or wakes it.
 TURN RATE also learns the gyro's rest reading by itself whenever the device is still.
+
+**Screensavers** have a look of their own, set per saver in SETTINGS > SCREENSAVER:
+COLOUR, SPEED, DENSITY and QUALITY, and how opaque the plate behind the clock is
+(CLEAR to SOLID). They are drawn on black in their own colour and never follow the
+desktop's colours.
+With a PIN or password set, a screensaver that starts by itself locks the desktop
+(**LOCK ON START** in the same tab; a PREVIEW does not lock).

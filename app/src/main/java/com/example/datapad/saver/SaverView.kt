@@ -46,21 +46,25 @@ class SaverView(context: Context) : View(context) {
         visibility = GONE
     }
 
-    fun start(kind: SaverConfig.Kind, theme: Theme, clock: Boolean) {
+    /** The saver draws in its own colour on black: never the desktop's [Theme]. */
+    fun start(kind: SaverConfig.Kind, cfg: SaverConfig) {
         stop()
         val d = resources.displayMetrics.density
+        val look = cfg.look(kind)
+        val theme = Theme(main = look.color, background = 0xFF000000.toInt())
+        val clock = cfg.clock
         saver = when (kind) {
             SaverConfig.Kind.OFF -> return
-            SaverConfig.Kind.MATRIX -> MatrixSaver(theme, d)
-            SaverConfig.Kind.WALL -> WallSaver(theme)
-            SaverConfig.Kind.HOLE -> HoleSaver(theme)
+            SaverConfig.Kind.MATRIX -> MatrixSaver(theme, d, look)
+            SaverConfig.Kind.WALL -> WallSaver(theme, look)
+            SaverConfig.Kind.HOLE -> HoleSaver(theme, look)
         }
         this.theme = theme
         this.clock = clock
         setBackgroundColor(theme.background)
         clockBig.color = theme.main
         clockSmall.color = theme.dim
-        clockBack.color = Theme.withAlpha(theme.background, 190)
+        clockBack.color = Theme.withAlpha(theme.background, 255 * cfg.plate / 100)
         t0 = SystemClock.uptimeMillis()
         lastClockSecond = -1
         visibility = VISIBLE

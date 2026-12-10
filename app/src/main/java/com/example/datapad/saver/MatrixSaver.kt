@@ -19,9 +19,10 @@ import kotlin.math.floor
  * `(t * speed + phase) mod period`. Glyphs come from an alpha atlas drawn
  * once, so a frame is only bitmap copies, never text layout.
  */
-class MatrixSaver(theme: Theme, density: Float) : Saver {
+class MatrixSaver(theme: Theme, density: Float, private val look: SaverConfig.Look = SaverConfig.Look(theme.main)) : Saver {
 
-    private val cell = (18 * density).toInt().coerceAtLeast(8)
+    // More density means smaller cells, so more columns of rain.
+    private val cell = (18 * density / look.density).toInt().coerceAtLeast(8)
     private val atlas: Bitmap
     private val trail = Paint(Paint.FILTER_BITMAP_FLAG)
     private val head = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -58,7 +59,7 @@ class MatrixSaver(theme: Theme, density: Float) : Saver {
         cols = (w + cell - 1) / cell
         rows = (h + cell - 1) / cell
         val rnd = java.util.Random(7)
-        speed = FloatArray(cols) { 4f + rnd.nextFloat() * 8f }
+        speed = FloatArray(cols) { (4f + rnd.nextFloat() * 8f) * look.speed }
         length = IntArray(cols) { 5 + rnd.nextInt((rows * 0.6f).toInt().coerceAtLeast(4)) }
         period = FloatArray(cols) { rows + length[it] + rnd.nextInt(rows.coerceAtLeast(1)).toFloat() }
         phase = FloatArray(cols) { rnd.nextFloat() * period[it] }
@@ -96,7 +97,7 @@ class MatrixSaver(theme: Theme, density: Float) : Saver {
     }
 
     /** The rain steps a whole cell at a time, so frames between steps would show nothing new. */
-    override val frameMs: Long get() = 80L
+    override val frameMs: Long get() = longArrayOf(130L, 80L, 50L)[look.quality]
 
     override fun release() {
         atlas.recycle()

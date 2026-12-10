@@ -21,7 +21,10 @@ import kotlin.math.sin
  * Square, unsmoothed points in a few dozen batches: one drawPoints per
  * brightness and size.
  */
-class WallSaver(theme: Theme) : Saver {
+class WallSaver(theme: Theme, private val look: SaverConfig.Look = SaverConfig.Look(theme.main)) : Saver {
+
+    /** Pixels kept between points: more density or higher quality packs them closer. */
+    private val minGap = MIN_GAP / look.density * floatArrayOf(1.35f, 1f, 0.8f)[look.quality]
 
     private val paints = Array(LEVELS * SIZES) { k ->
         Paint().apply {
@@ -45,7 +48,7 @@ class WallSaver(theme: Theme) : Saver {
 
     override fun draw(c: Canvas, w: Int, h: Int, tMs: Long) {
         count.fill(0)
-        val t = tMs / 1000f
+        val t = tMs / 1000f * look.speed
         val f = w * 0.5f
         val horizon = h * 0.6f
         val camX = t * DRIFT
@@ -80,8 +83,8 @@ class WallSaver(theme: Theme) : Saver {
             if (sx < -8f || sx > w + 8f) continue
             // Thin far columns and rows to keep about MIN_GAP pixels between points.
             val colPx = STEP * f * DIST / (zr * zr)
-            if (i and (pow2(MIN_GAP / colPx) - 1) != 0) continue
-            val rowStride = pow2(MIN_GAP / (STEP * f / zr))
+            if (i and (pow2(minGap / colPx) - 1) != 0) continue
+            val rowStride = pow2(minGap / (STEP * f / zr))
             val fog = exp(-zr / FOG)
             // A pixel of the wall about half its pitch across, like an LED panel.
             val sizePx = 0.45f * STEP * f / zr
@@ -121,7 +124,7 @@ class WallSaver(theme: Theme) : Saver {
     private var rowPulse = FloatArray(0)
     private var rowFade = FloatArray(0)
 
-    override val frameMs: Long get() = 66L
+    override val frameMs: Long get() = longArrayOf(100L, 66L, 40L)[look.quality]
 
     private companion object {
         const val LEVELS = 8

@@ -122,7 +122,7 @@ class DesktopActivity : Activity() {
         editor.onClosed = { browser.refresh(); browser.takeFocus() }
         browser.onActivity = { poke() }
         browser.onLongHold = { held -> zzz(trigger.onLongPress(held, SystemClock.uptimeMillis())) }
-        desktop.onPreviewSaver = { showSaver(it) }
+        desktop.onPreviewSaver = { showSaver(it, fromIdle = false) }
         desktop.choosePicture = { choosePicture() }
         desktop.onUserActivity = { poke() }
         desktop.security = securityHost
@@ -215,7 +215,7 @@ class DesktopActivity : Activity() {
     private val idle = Runnable {
         val c = (application as DatapadApp).desktop.saver
         if (resumed && browser.watching) poke()
-        else if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing && !shadowView.showing) showSaver(c.kind)
+        else if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing && !shadowView.showing) showSaver(c.kind, fromIdle = true)
     }
 
     private val saverChanged: () -> Unit = {
@@ -252,17 +252,21 @@ class DesktopActivity : Activity() {
         if (resumed && app.security.secret != null && sc.idleLockMin > 0 && !app.locked) handler.postDelayed(idleLock, sc.idleLockMs)
     }
 
-    private fun showSaver(kind: SaverConfig.Kind) {
+    private fun showSaver(kind: SaverConfig.Kind, fromIdle: Boolean) {
         val app = application as DatapadApp
         handler.removeCallbacks(idle)
-        saverView.start(kind, app.desktop.theme, app.desktop.saver.clock)
+        // The screensaver is the desktop going to sleep: with a secret set, it comes back locked.
+        // A preview from SETTINGS does not lock: you are looking at it on purpose.
+        if (fromIdle && app.desktop.saver.lock && app.security.secret != null) app.locked = true
+        saverView.start(kind, app.desktop.saver)
         if (saverView.showing) workspace.visibility = View.INVISIBLE
         Log.i(TAG, "screensaver ${kind.id}")
     }
 
     private fun hideSaver() {
         saverView.stop()
-        workspace.visibility = if (lockView.showing) View.INVISIBLE else View.VISIBLE
+        if ((application as DatapadApp).locked && !lockView.showing) showLock()
+        workspace.visibility = if (lockView.showing || (application as DatapadApp).locked) View.INVISIBLE else View.VISIBLE
         poke()
     }
 

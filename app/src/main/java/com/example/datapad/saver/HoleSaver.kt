@@ -20,7 +20,10 @@ import kotlin.math.pow
  * orbited (inner rings faster, as Kepler says): integer arithmetic, no
  * trigonometry.
  */
-class HoleSaver(theme: Theme) : Saver {
+class HoleSaver(theme: Theme, private val look: SaverConfig.Look = SaverConfig.Look(theme.main)) : Saver {
+
+    /** Width of the traced view in pixels: the detail of the disk and the bending. */
+    private val lowW = intArrayOf(140, 200, 280)[look.quality]
 
     private val bg = theme.background
     private val palette = IntArray(256) { i ->
@@ -71,8 +74,8 @@ class HoleSaver(theme: Theme) : Saver {
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private fun request(w: Int, h: Int, elev: Float) {
-        val lw = LOW_W
-        val lh = (LOW_W * h / w).coerceAtLeast(1)
+        val lw = lowW
+        val lh = (lowW * h / w).coerceAtLeast(1)
         worker = Thread({
             val t0 = System.nanoTime()
             val v = HoleLens.build(lw, lh, CAM_R, elev, FOV) { released }
@@ -125,7 +128,7 @@ class HoleSaver(theme: Theme) : Saver {
             pixels = IntArray(v.w * v.h)
         }
         System.arraycopy(r.base, 0, pixels, 0, pixels.size)
-        val t = tMs / 1000f
+        val t = tMs / 1000f * look.speed
         for (k in 0 until HoleLens.RINGS) offset[k] = (t * ringSpeed[k] * HoleLens.TURN).toInt()
         val mask = HoleLens.TURN - 1
         for (k in r.disk) {
@@ -141,12 +144,12 @@ class HoleSaver(theme: Theme) : Saver {
     /** A fixed starfield at full resolution, in three brightnesses; the shadow and the disk cover it. */
     private fun makeStars(w: Int, h: Int) {
         val rnd = java.util.Random(11)
-        val n = w * h / 9000
+        val n = (w * h / 9000 * look.density).toInt()
         starPts = Array(3) { k -> FloatArray((n shr k) * 2) { if (it % 2 == 0) rnd.nextFloat() * w else rnd.nextFloat() * h } }
     }
 
     /** The disk turns slowly: ten frames a second are plenty. */
-    override val frameMs: Long get() = 100L
+    override val frameMs: Long get() = longArrayOf(140L, 100L, 66L)[look.quality]
 
     override fun release() {
         released = true

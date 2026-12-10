@@ -156,12 +156,44 @@ class SettingsPanel(
         val keeps = SaverConfig.KeepOn.values()
         form.choices(c, s, l(3), keeps.map { it.label }, cfg.keepOn.ordinal) { desktop.setSaver(cfg.copy(keepOn = keeps[it])) }
         if (cfg.kind != SaverConfig.Kind.OFF) {
+            // This screensaver's own look: its colour is never the desktop's.
+            val look = cfg.look(cfg.kind)
+            val ll = listOf("COLOUR", "SPEED", "DENSITY", "QUALITY", "CLOCK PLATE", "LOCK ON START")
+            val lw = ll.maxOf { it.length }
+            fun m(i: Int) = ll[i].padEnd(lw)
+            val cols = SaverConfig.COLORS
+            val ci = cols.indexOfFirst { it.second == look.color }
+            form.choices(c, s, m(0), cols.map { it.first } + (if (ci < 0) listOf("CUSTOM") else emptyList()), if (ci < 0) cols.size else ci) {
+                if (it < cols.size) desktop.setSaver(cfg.withLook(cfg.kind, look.copy(color = cols[it].second)))
+            }
+            val sp = SaverConfig.SPEEDS
+            form.choices(c, s, m(1), sp.map { fmtX(it) }, sp.indexOfFirst { it == look.speed }.coerceAtLeast(2)) {
+                desktop.setSaver(cfg.withLook(cfg.kind, look.copy(speed = sp[it])))
+            }
+            val de = SaverConfig.DENSITIES
+            form.choices(c, s, m(2), de.map { fmtX(it) }, de.indexOfFirst { it == look.density }.coerceAtLeast(2)) {
+                desktop.setSaver(cfg.withLook(cfg.kind, look.copy(density = de[it])))
+            }
+            form.choices(c, s, m(3), SaverConfig.QUALITIES.toList(), look.quality) {
+                desktop.setSaver(cfg.withLook(cfg.kind, look.copy(quality = it)))
+            }
+            if (cfg.clock) {
+                val pl = SaverConfig.PLATES
+                form.choices(c, s, m(4), pl.map { if (it == 0) "CLEAR" else if (it == 100) "SOLID" else "$it%" }, pl.indexOf(cfg.plate).coerceAtLeast(0)) {
+                    desktop.setSaver(cfg.copy(plate = pl[it]))
+                }
+            }
+            if (security?.store?.secret != null) {
+                form.choices(c, s, m(5), listOf("NO", "YES"), if (cfg.lock) 1 else 0) { desktop.setSaver(cfg.copy(lock = it == 1)) }
+            }
             form.wideButton(c, s, "PREVIEW ${cfg.kind.label}", false) { preview(cfg.kind) }
         }
         form.y += s.text.textSize * 0.4f
         for (note in notes(cfg)) form.text(c, note, s.dim)
         endForm(r, s)
     }
+
+    private fun fmtX(v: Float) = (if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()) + "X"
 
     // -------------------------------------------------------------- security
 
