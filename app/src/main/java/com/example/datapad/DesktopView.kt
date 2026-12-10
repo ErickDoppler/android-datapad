@@ -245,7 +245,12 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     }
 
     /** Where each area is: its bounding box (tools draw in it) and its shape (they are clipped to it). */
-    private class AreaGeom(val box: RectF, val clip: Path)
+    private class AreaGeom(val box: RectF, val clip: Path) {
+        /** Painted size of the cell runs added so far; equal to the box when the area is a plain rectangle. */
+        var cellArea = 0f
+        /** A plain rectangle clips with clipRect, which is free; a path clip is rasterised on the CPU every frame. */
+        val isRect get() = abs(cellArea - box.width() * box.height()) <= box.width() * box.height() * 0.002f
+    }
 
     private var geometry: Map<Int, AreaGeom> = emptyMap()
 
@@ -260,6 +265,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 val g = out.getOrPut(id) { AreaGeom(RectF(x(start), y(r), x(c), y(r + 1)), Path()) }
                 g.box.union(x(start), y(r), x(c), y(r + 1))
                 g.clip.addRect(x(start), y(r), x(c), y(r + 1), Path.Direction.CW)
+                g.cellArea += (x(c) - x(start)) * (y(r + 1) - y(r))
             }
         }
         geometry = out
@@ -1319,7 +1325,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             val g = geometry[a.id] ?: continue // no cells on this grid
             val s = styleFor(a.zoom)
             canvas.save()
-            canvas.clipPath(g.clip)
+            if (g.isRect) canvas.clipRect(g.box) else canvas.clipPath(g.clip)
             try {
                 if (a.turn != 0) {
                     // Drawn upright on a box of the turned shape, then the canvas carries it round.
