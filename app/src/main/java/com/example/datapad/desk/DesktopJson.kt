@@ -81,6 +81,7 @@ object DesktopJson {
             ao.put("zoom", a.zoom.toDouble())
             ao.put("config", try { JSONObject(a.config) } catch (e: Exception) { JSONObject() })
             ao.put("power", a.power.id)
+            if (a.turn != 0) ao.put("turn", a.turn)
             a.triggers?.let { t -> ao.put("triggers", JSONArray(t.map { it.id }.sorted())) }
             arr.put(ao)
         }
@@ -106,6 +107,7 @@ object DesktopJson {
                 zoom = zoom.coerceIn(Area.MIN_ZOOM, Area.MAX_ZOOM),
                 config = (ao.optJSONObject("config") ?: JSONObject()).toString(),
                 power = Power.of(ao.optString("power", Power.RUN.id)),
+                turn = ao.optInt("turn", 0).let { if (it in 0..3) it else 0 },
                 // Unknown trigger ids (from a newer version) are dropped, not fatal.
                 triggers = ao.optJSONArray("triggers")?.let { t ->
                     (0 until t.length()).mapNotNull { Trigger.of(t.optString(it)) }.toSet()

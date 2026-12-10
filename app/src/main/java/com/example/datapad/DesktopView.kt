@@ -430,7 +430,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (dragArea >= 0) {
-                    runtime.tool(dragArea)?.onTouch(TouchKind.DRAG, e.x, e.y)
+                    touchTool(dragArea, TouchKind.DRAG, e.x, e.y)
                     return
                 }
                 val h = hold ?: return
@@ -441,9 +441,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                     cancelHold() // a swipe, not a hold: it goes to the tool if the tool wants it
                     val a = areaAt(h.x, h.y)
                     val t = runtime.tool(a)
-                    if (t != null && t.onTouch(TouchKind.DRAG_START, h.x, h.y)) {
+                    if (t != null && touchTool(a, TouchKind.DRAG_START, h.x, h.y)) {
                         dragArea = a
-                        t.onTouch(TouchKind.DRAG, e.x, e.y)
+                        touchTool(a, TouchKind.DRAG, e.x, e.y)
                     }
                 } else if (h.armed && d > ringR) {
                     hold = null
@@ -452,7 +452,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragArea >= 0) {
-                    runtime.tool(dragArea)?.onTouch(TouchKind.DRAG_END, e.x, e.y)
+                    touchTool(dragArea, TouchKind.DRAG_END, e.x, e.y)
                     dragArea = -1
                     cancelHold()
                     return
@@ -484,10 +484,22 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     /** The area a drag is being handed to, or -1. */
     private var dragArea = -1
 
+    private val turned = FloatArray(2)
+
+    /** A touch for an area's tool, turned back to the tool's own upright frame when the area is turned. */
+    private fun touchTool(areaId: Int, kind: TouchKind, x: Float, y: Float): Boolean {
+        val t = runtime.tool(areaId) ?: return false
+        val turn = layout?.area(areaId)?.turn ?: 0
+        val b = geometry[areaId]?.box
+        if (turn == 0 || b == null) return t.onTouch(kind, x, y)
+        com.example.datapad.desk.Turn.toTool(turn, x - b.centerX(), y - b.centerY(), turned)
+        return t.onTouch(kind, b.centerX() + turned[0], b.centerY() + turned[1])
+    }
+
     private fun onTap(areaId: Int, x: Float, y: Float) {
         val type = runtime.type(areaId) ?: return
         if (!type.desktopTaps) {
-            runtime.tool(areaId)?.onTouch(TouchKind.TAP, x, y)
+            touchTool(areaId, TouchKind.TAP, x, y)
             return
         }
         val now = SystemClock.uptimeMillis()
@@ -705,6 +717,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         items += ContextMenu.Item("zoom_out", "ZOOM -", a.zoom > Area.MIN_ZOOM)
         if (l.canSplit(areaId)) items += ContextMenu.Item("split", "DRAW SPLIT")
         items += ContextMenu.Item("select", "SELECT TOOL")
+        if (tool != null) items += ContextMenu.Item("rotate", "ROTATE 90")
         if (tool != null) {
             for ((id, label) in tool.menuItems()) items += ContextMenu.Item("tool:$id", label)
             if (runtime.type(areaId)?.desktopPower != false) {
@@ -750,6 +763,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             item.id == "zoom_in" -> zoomArea(areaId, ZOOM_STEP)
             item.id == "zoom_out" -> zoomArea(areaId, 1f / ZOOM_STEP)
             item.id == "split" -> enterSplit(areaId)
+            item.id == "rotate" -> rotateArea(areaId)
             item.id == "select" -> menu.reopen("AREA $areaId  SELECT TOOL", selectItems(areaId))
             item.id == "triggers" -> menu.reopen("AREA $areaId  HOLD WHEN", triggerItems(areaId))
             item.id == "back" -> menu.reopen(header(areaId), mainItems(areaId))
@@ -816,6 +830,17 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                     flash(if (desktop.hasSnapshot()) "SAVED DESKTOP IS DAMAGED" else "NOTHING SAVED YET")
                 }
             }
+        }
+    }
+
+    private fun rotateArea(areaId: Int) {
+        val l = layout!!
+        val a = l.area(areaId) ?: return
+        val e = l.withArea(a.copy(turn = (a.turn + 1) % 4))
+        leaveMode()
+        if (e is Layout.Edit.Ok) {
+            commit(e.layout)
+            flash("AREA $areaId  TURNED ${((a.turn + 1) % 4) * 90}")
         }
     }
 
@@ -1246,7 +1271,19 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             canvas.save()
             canvas.clipPath(g.clip)
             try {
-                tool.draw(canvas, g.box, s)
+                if (a.turn != 0) {
+                    // Drawn upright on a box of the turned shape, then the canvas carries it round.
+                    val b = g.box
+                    val cx = b.centerX()
+                    val cy = b.centerY()
+                    canvas.save()
+                    canvas.rotate(a.turn * 90f, cx, cy)
+                    val tb = if (a.turn % 2 == 1) RectF(cx - b.height() / 2, cy - b.width() / 2, cx + b.height() / 2, cy + b.width() / 2) else b
+                    tool.draw(canvas, tb, s)
+                    canvas.restore()
+                } else {
+                    tool.draw(canvas, g.box, s)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "area ${a.id}: draw failed", e)
             }

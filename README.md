@@ -161,6 +161,25 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     upright for the screen as it is held; photos are full-size JPEGs in the
     `Camera` folder. The camera is open only while the tool runs, so it stops
     with the screen. The permission is asked from the menu (**ALLOW CAMERA**).
+    **CAMERA SETTINGS** (menu) lists only what the chosen camera really offers:
+    4:3 or 16:9, the view size, the photo size, JPEG quality, focus, flash,
+    exposure, white balance, zoom, a thirds grid, a 3 or 10 second timer and
+    front-camera mirroring. It was tried in a quarter-screen area.
+  - **Aviation and marine instruments** — **HORIZON** (classic round or
+    modern full-area), **SPEEDOMETER** (GPS: KT, KM/H, MPH, M/S, with top
+    speed), **ALTIMETER** (barometer against a QNH you set, or set from GPS
+    height; beside the GPS height), **VERTICAL SPEED** (climb and descent from
+    the barometer, GPS without one), **DRIFT** (heading against GPS track:
+    leeway or crab angle), **HEEL AND TRIM** (with the worst of each),
+    **TURN RATE** (gyro about the vertical, with the slip ball; 3 degrees a
+    second is a standard turn) and **TRIP** (distance, moving time, average
+    and top speed). **SET MOUNT** in each menu captures whether the device is
+    lying flat (top edge forward) or upright (camera forward), so heel, trim
+    and heading are the vehicle's, not the screen's. A missing sensor is said
+    ("NO GYROSCOPE", "NO PERMISSION"), never replaced by a number. The
+    horizon reads gravity, so in a turn it leans with the push.
+  - **ROTATE 90** — in every area's menu: the tool is shown turned a quarter,
+    clockwise each time, touches included. Saved with the desktop.
   - **SMS** — the phone's text conversations, a thread to read and a line to
     answer on, and **NEW** for a new number. Needs a device with a telephone
     and the SMS permissions (**ALLOW SMS** in the menu). Only the SEND button

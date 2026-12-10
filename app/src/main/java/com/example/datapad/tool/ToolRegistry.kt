@@ -2,6 +2,14 @@ package com.example.datapad.tool
 
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.BatteryTool
+import com.example.datapad.tools.AltimeterTool
+import com.example.datapad.tools.DriftTool
+import com.example.datapad.tools.HeelTool
+import com.example.datapad.tools.HorizonTool
+import com.example.datapad.tools.SpeedoTool
+import com.example.datapad.tools.TripTool
+import com.example.datapad.tools.TurnTool
+import com.example.datapad.tools.VsiTool
 import com.example.datapad.tools.CameraTool
 import com.example.datapad.tools.ClockTool
 import com.example.datapad.tools.CompassTool
@@ -114,6 +122,14 @@ object ToolRegistry {
             "level", "LEVEL", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,
         ) { LevelTool(it) },
+        ToolType("horizon", "HORIZON", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { HorizonTool(it) },
+        ToolType("speedo", "SPEEDOMETER", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { SpeedoTool(it) },
+        ToolType("altimeter", "ALTIMETER", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { AltimeterTool(it) },
+        ToolType("vsi", "VERTICAL SPEED", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { VsiTool(it) },
+        ToolType("drift", "DRIFT", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { DriftTool(it) },
+        ToolType("heel", "HEEL AND TRIM", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { HeelTool(it) },
+        ToolType("turn", "TURN RATE", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { TurnTool(it) },
+        ToolType("trip", "TRIP", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { TripTool(it) },
         ToolType(
             "spectrum", "SPECTRUM", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,

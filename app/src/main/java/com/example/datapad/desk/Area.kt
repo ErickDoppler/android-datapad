@@ -46,6 +46,9 @@ enum class Trigger(val id: String, val label: String) {
  *                    desktop stores it but never interprets it.
  * @property power    RUN / STOP / HALT as the user (or a power cut) left it.
  * @property triggers which [Trigger]s apply, or null for the tool's defaults.
+ * @property turn     quarter turns clockwise the tool's picture is shown at (0..3): a tool
+ *                    drawn for a tall area can lie on its side. Not saved by tools; the
+ *                    desktop turns the canvas and the touches.
  */
 data class Area(
     val id: Int,
@@ -55,9 +58,11 @@ data class Area(
     val config: String = "{}",
     val power: Power = Power.RUN,
     val triggers: Set<Trigger>? = null,
+    val turn: Int = 0,
 ) {
     init {
         require(id >= 0) { "area id must be >= 0" }
+        require(turn in 0..3) { "turn is quarter turns, 0..3" }
         require(zoom > 0f && zoom.isFinite()) { "zoom must be positive" }
     }
 
