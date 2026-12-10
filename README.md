@@ -185,6 +185,22 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     reads the distance (median of a small window; tap or drag to move it) in
     metres or feet, with the nearest and farthest in view. On a phone without
     one it says so. Written against the Note 10, not yet run on one.
+  - **Needles** — the pointer of every gauge (the instruments above, the
+    barometer, compass and clock hands) is drawn in the theme colour pulled
+    toward amber, so it reads apart from the dial's text and borders.
+  - **RADIO DIAL** — the radio as an old tuning dial: a big MHz readout, a
+    ruler of frequencies sliding under a fixed needle (drag to tune, tap to
+    jump), a signal meter with the squelch mark, and ON / MODE / STEP / VOL
+    buttons. The menu holds the setup: preset, mode, step, bandwidth, gain,
+    squelch. It attaches to the one SDR RADIO area, like the other radio areas.
+  - **ADS-B MAP** — aircraft on an online map (OpenStreetMap tiles, cached on
+    the device, drawn dark or plain). Sources, from the menu: a simulation
+    (default, captioned SIMULATED), the dongle's samples from an rtl_tcp server
+    at 1090 MHz demodulated and decoded here (preamble search, checksum, even
+    and odd position frames, ident, altitude, speed, climb), or dump1090's raw
+    or BaseStation feed on another machine. Drag pans, **+** / **-** zoom,
+    **@** follows this device, a tap on an aircraft shows its details. rtl_tcp
+    serves one client, so the radio and ADS-B cannot share one dongle.
   - **ROTATE 90** — in every area's menu: the tool is shown turned a quarter,
     clockwise each time, touches included. Saved with the desktop.
   - **SMS** — the phone's text conversations, a thread to read and a line to

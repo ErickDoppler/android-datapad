@@ -147,7 +147,7 @@ class SpeedoTool(ctx: ToolContext) : NavTool(ctx, "SPEED") {
         c.drawArc(arc, 135f, 270f, false, s.line)
         for (i in 0..10) tick(c, cx, cy, -135f + 27f * i, rad * (if (i % 5 == 0) 0.85f else 0.92f), rad, s.line)
         val a = -135f + 270f * (shown / scale).coerceIn(0f, 1f)
-        tick(c, cx, cy, a, rad * 0.2f, rad * 0.9f, stroked(s.fill, lw))
+        tick(c, cx, cy, a, rad * 0.2f, rad * 0.9f, stroked(s.needle, lw))
         c.drawCircle(cx, cy, lw * 1.6f, s.fill)
         left(c, "0", cx - rad * 0.8f, cy + rad * 0.85f, rad * 0.4f, s.dim)
         right(c, f("%.0f", scale), cx + rad * 0.8f, cy + rad * 0.85f, rad * 0.5f, s.dim)
@@ -218,7 +218,7 @@ class AltimeterTool(ctx: ToolContext) : NavTool(ctx, "ALTIMETER") {
         if (!main.isNaN()) {
             val per = if (feet) 1000f else 300f // one turn of the hand
             val a = ((main % per) + per) % per / per * 360f
-            tick(c, cx, cy, a, 0f, rad * 0.75f, stroked(s.fill, lw))
+            tick(c, cx, cy, a, 0f, rad * 0.75f, stroked(s.needle, lw))
         }
         val y = cy + rad * 0.3f
         fit(c, if (main.isNaN()) "---" else f("%.0f", main), cx, y, rad * 0.9f, s.big, min(rad * 0.3f, s.big.textSize))
@@ -276,7 +276,7 @@ class VsiTool(ctx: ToolContext) : NavTool(ctx, "VERTICAL SPEED") {
         c.drawRect(bar, s.line)
         val h = (shown / full).coerceIn(-1f, 1f) * bar.height() / 2f
         c.drawRect(bar.left, min(mid, mid - h), bar.right, max(mid, mid - h), sunny(s.fill, 160))
-        c.drawLine(bar.left - 6f, mid, bar.right, mid, stroked(s.fill, 3f))
+        c.drawLine(bar.left - 6f, mid, bar.right, mid, stroked(s.needle, 3f))
         val scaleW = s.dim.measureText("+1000")
         for (i in -2..2) right(c, if (i == 0) "0" else f("%+.0f", full / 2f * i), bar.left - 6f, mid - i * bar.height() / 4f - (s.dim.ascent() + s.dim.descent()) / 2f, scaleW, s.dim)
         val w = bar.left - scaleW - b.left - 12f
@@ -332,7 +332,7 @@ class DriftTool(ctx: ToolContext) : NavTool(ctx, "DRIFT") {
         c.drawCircle(cx, cy, rad, s.line)
         for (a in -90..90 step 15) tick(c, cx, cy, a.toFloat(), rad * 0.9f, rad, s.line) // the heading is always up
         tick(c, cx, cy, 0f, 0f, rad * 0.85f, s.line)
-        if (moving) tick(c, cx, cy, drift, 0f, rad * 0.8f, stroked(s.fill, lw))
+        if (moving) tick(c, cx, cy, drift, 0f, rad * 0.8f, stroked(s.needle, lw))
         c.drawCircle(cx, cy, lw * 1.5f, s.fill)
         val head = f("HDG %03.0f %s", hdg, ref) + (if (trk.isNaN()) "" else f("  TRK %03.0f", trk))
         left(c, head, b.left, b.bottom - s.text.textSize * 1.3f, b.width(), s.text)
@@ -373,7 +373,7 @@ class HeelTool(ctx: ToolContext) : NavTool(ctx, "HEEL AND TRIM") {
         val box = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
         c.drawArc(box, -140f, 100f, false, s.line)
         for (a in -50..50 step 10) tick(c, cx, cy, a.toFloat(), rad * (if (a % 30 == 0) 0.88f else 0.93f), rad, s.line)
-        tick(c, cx, cy, heel.coerceIn(-55f, 55f), rad * 0.55f, rad * 0.97f, stroked(s.fill, lw))
+        tick(c, cx, cy, heel.coerceIn(-55f, 55f), rad * 0.55f, rad * 0.97f, stroked(s.needle, lw))
         // The hull, seen from astern, heeling with the boat.
         c.save()
         c.rotate(heel, cx, cy)
@@ -428,7 +428,7 @@ class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
         // 3 deg/s (180 deg/min) is the standard-rate mark, at 20 degrees of needle either side.
         for (a in intArrayOf(-40, -20, 0, 20, 40)) tick(c, cx, cy, a.toFloat(), rad * 0.86f, rad, s.line)
         val needle = (rate / 180f * 20f).coerceIn(-45f, 45f)
-        tick(c, cx, cy, needle, 0f, rad * 0.95f, stroked(s.fill, lw))
+        tick(c, cx, cy, needle, 0f, rad * 0.95f, stroked(s.needle, lw))
         c.drawCircle(cx, cy, lw * 1.6f, s.fill)
         left(c, "L", cx - rad * 0.9f, cy - rad * 0.1f, rad * 0.3f, s.dim)
         right(c, "R", cx + rad * 0.9f, cy - rad * 0.1f, rad * 0.3f, s.dim)

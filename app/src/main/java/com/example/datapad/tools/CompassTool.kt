@@ -312,7 +312,7 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
         tri.lineTo(cx - uy * w, cy + ux * w)
         tri.lineTo(cx + uy * w, cy - ux * w)
         tri.close()
-        c.drawPath(tri, s.fill)
+        c.drawPath(tri, s.needle)
         c.drawLine(cx, cy, cx - ux * rad * 0.45f, cy - uy * rad * 0.45f, s.line)
         // Lubber line: the direction being read.
         c.drawLine(cx, cy - rad - pad * 0.8f, cx, cy - rad * 0.8f, stroke)

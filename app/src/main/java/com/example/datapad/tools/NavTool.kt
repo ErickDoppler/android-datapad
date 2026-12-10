@@ -271,7 +271,7 @@ abstract class NavTool(ctx: ToolContext, private val title: String) : Tool(ctx) 
         sBig.set(s.big); sBig.textSize = s.big.textSize * k
         sDim.set(s.dim); sDim.textSize = s.dim.textSize * k
         sLine.set(s.line); sLine.strokeWidth = s.line.strokeWidth * k.coerceIn(0.6f, 1.5f)
-        return ToolStyle(sText, sBig, sDim, sLine, s.fill)
+        return ToolStyle(sText, sBig, sDim, sLine, s.fill, s.needle)
     }
 
     final override fun draw(c: Canvas, r: RectF, s0: ToolStyle) {

@@ -148,7 +148,35 @@ class ToolStyle(
     val dim: Paint,
     val line: Paint,
     val fill: Paint,
-)
+    /**
+     * Pointers and needles: the theme colour pulled toward amber, so a needle reads apart from
+     * the text and borders drawn in the theme colour itself.
+     */
+    val needle: Paint = fill,
+) {
+    private val shared = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** [stroke]'s width and style in the needle colour. One paint is reused: use it before the next call. */
+    fun needleLike(stroke: Paint): Paint {
+        shared.set(stroke)
+        shared.color = needle.color
+        shared.alpha = 255
+        return shared
+    }
+
+    companion object {
+        /** [accent] blended 40% toward amber. */
+        fun needleColor(accent: Int): Int {
+            val amber = 0xFFFFB000.toInt()
+            fun mix(a: Int, b: Int) = Math.round(a * 0.6f + b * 0.4f)
+            return android.graphics.Color.rgb(
+                mix(android.graphics.Color.red(accent), android.graphics.Color.red(amber)),
+                mix(android.graphics.Color.green(accent), android.graphics.Color.green(amber)),
+                mix(android.graphics.Color.blue(accent), android.graphics.Color.blue(amber)),
+            )
+        }
+    }
+}
 
 /**
  * A tool living in one area.

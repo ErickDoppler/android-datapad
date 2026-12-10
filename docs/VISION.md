@@ -399,3 +399,11 @@ Each step ends installable and runnable on a device with no sensors.
 - **Weather is not duplicated.** WEATHER and FORECAST exist; the altimeter takes a QNH the user types or calibrates from GPS height.
 - **DISTANCE is the depth camera, read-only reuse of android-depth-cam's source search.** Written for the Note 10; the emulator has no depth sensor, so only the "NO DEPTH CAMERA" path ran.
 - **Instrument text fits by construction, then by clipping.** `NavTool` scales the text size to the area (grown at most 1.3x, shrunk to 0.3x) so each layout's declared `rows` lines fit its height, and every line is drawn through `fit`/`left`/`right`, which shrink a string to its width. The body is clipped to its box, so nothing can spill onto a neighbour. A new instrument sets `rows` to the text lines its layout needs; its dial maths should keep using `s.text.textSize`.
+
+## Decisions: needles, radio dial, ADS-B
+
+- **A needle is a theme colour pulled 40% toward amber** (`ToolStyle.needle`, `needleColor`), so it follows the user's theme and still reads apart from text, borders and ticks drawn in the theme colour itself.
+- **The radio dial is a fifth view of the one receiver** (`sdr/DialView`), not a second radio: it attaches like the other SDR areas and needs the SDR RADIO area for power and sound.
+- **The ADS-B map is native, not the peleng WebView.** Peleng's map is MapLibre (1 MB of JavaScript) inside a WebView; the datapad draws every tool on one canvas and takes no dependencies, so the map is raster tiles drawn with `Canvas` (`map/TileMath`, `map/TileCache`). Same idea, different engine; peleng itself is untouched.
+- **Tiles: OpenStreetMap's own server only.** CARTO's dark tiles now return "API KEY REQUIRED" images, so a dark map is the plain tiles inverted and muted by a colour matrix. Requests carry an identifying User-Agent, go out only while the area runs and only for tiles on screen, are cached on disk for 14 days, and the credit is always on the map.
+- **The decoder is ours** (`adsb/ModeS`, `Demod`): CRC-24, DF17/18, CPR global decode, checked against the published "1090 MHz Riddle" frames; the 2 MS/s demodulator is tested on synthetic signals, **not yet on a real antenna**. No error correction, so a frame with a bad checksum is dropped rather than guessed.

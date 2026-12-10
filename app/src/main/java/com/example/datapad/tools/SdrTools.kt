@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import com.example.datapad.DatapadService
+import com.example.datapad.sdr.DialView
 import com.example.datapad.sdr.FftView
 import com.example.datapad.sdr.FreqView
 import com.example.datapad.sdr.Mode
@@ -495,3 +496,4 @@ class SdrFftTool(ctx: ToolContext) : SdrViewTool(ctx, ::FftView)
 class SdrWaterfallTool(ctx: ToolContext) : SdrViewTool(ctx, ::WaterfallView)
 class SdrFreqTool(ctx: ToolContext) : SdrViewTool(ctx, ::FreqView)
 class SdrParamsTool(ctx: ToolContext) : SdrViewTool(ctx, ::ParamsView)
+class SdrDialTool(ctx: ToolContext) : SdrViewTool(ctx, ::DialView)

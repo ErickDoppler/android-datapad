@@ -95,8 +95,8 @@ class PressureTool(ctx: ToolContext) : GaugeTool(ctx) {
         val f = ((p - 950f) / 100f).coerceIn(0f, 1f)
         val a = Math.toRadians(135.0 + 270.0 * f)
         val len = rad * 0.8f
-        c.drawLine(cx, cy, cx + (len * cos(a)).toFloat(), cy + (len * sin(a)).toFloat(), stroke)
-        c.drawCircle(cx, cy, stroke.strokeWidth * 2, s.fill)
+        c.drawLine(cx, cy, cx + (len * cos(a)).toFloat(), cy + (len * sin(a)).toFloat(), s.needleLike(stroke))
+        c.drawCircle(cx, cy, stroke.strokeWidth * 2, s.needle)
         // The trend as an arrow under the pivot.
         val t = trend ?: return
         val ay = cy + rad * 0.45f

@@ -275,6 +275,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             dim = Paint(look.textDim).apply { textSize = size },
             line = Paint(look.frame).apply { color = look.accent; alpha = 110; isAntiAlias = true },
             fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.accent },
+            needle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ToolStyle.needleColor(look.accent) },
         )
     }
 

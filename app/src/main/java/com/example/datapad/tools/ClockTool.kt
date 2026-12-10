@@ -208,6 +208,7 @@ class ClockTool(ctx: ToolContext) : Tool(ctx) {
         val sec = cal.get(Calendar.SECOND)
         val min = cal.get(Calendar.MINUTE) + sec / 60f
         val hr = cal.get(Calendar.HOUR) + min / 60f
+        stroke.color = s.needle.color // the hands read apart from the dial
         hand(c, cx, cy, hr * 30f, rad * 0.5f, w * 2.6f)
         hand(c, cx, cy, min * 6f, rad * 0.78f, w * 1.7f)
         if (seconds) {
@@ -216,7 +217,8 @@ class ClockTool(ctx: ToolContext) : Tool(ctx) {
             c.drawLine(cx - cos(a).toFloat() * rad * 0.15f, cy - sin(a).toFloat() * rad * 0.15f,
                 cx + cos(a).toFloat() * rad * 0.9f, cy + sin(a).toFloat() * rad * 0.9f, stroke)
         }
-        c.drawCircle(cx, cy, w * 2.2f, s.fill)
+        stroke.color = s.fill.color
+        c.drawCircle(cx, cy, w * 2.2f, s.needle)
         if (showDate) drawCentred(c, date(cal), cx, cy + rad + pad - s.dim.ascent(), s.dim)
     }
 

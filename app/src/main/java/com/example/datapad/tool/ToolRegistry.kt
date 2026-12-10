@@ -42,6 +42,8 @@ import com.example.datapad.tools.SerialTool
 import com.example.datapad.tools.WeatherTool
 import com.example.datapad.tools.WifiTool
 import com.example.datapad.tools.RadioTool
+import com.example.datapad.tools.AdsbTool
+import com.example.datapad.tools.SdrDialTool
 import com.example.datapad.tools.SdrFftTool
 import com.example.datapad.tools.SdrFreqTool
 import com.example.datapad.tools.SdrParamsTool
@@ -202,6 +204,17 @@ object ToolRegistry {
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false,
         ) { SdrParamsTool(it) },
+        ToolType(
+            "sdrdial", "RADIO DIAL", PowerClass.REALTIME,
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // the ruler tunes; the buttons switch
+        ) { SdrDialTool(it) },
+        ToolType(
+            "adsb", "ADS-B MAP", PowerClass.REALTIME,
+            // Aircraft on a map: it halts with the screen, and the feed with it.
+            defaultTriggers = ALL_TRIGGERS,
+            desktopTaps = false, // drag to pan, tap an aircraft
+        ) { AdsbTool(it) },
         ToolType(
             "camera", "CAMERA", PowerClass.REALTIME,
             // Android closes the camera when the screen goes off, so it halts with it.
