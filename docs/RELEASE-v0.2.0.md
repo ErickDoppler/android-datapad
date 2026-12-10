@@ -5,9 +5,9 @@ ready-made desktops. Still early work; see [docs/VISION.md](https://github.com/E
 ## New in this release
 
 **Ready-made desktops.** In any area's menu, **DESKTOPS** replaces the desktop
-(after a confirmation; **SAVE ALL** first keeps yours) with one of twelve
+(after a confirmation; **SAVE ALL** first keeps yours) with one of fourteen
 layouts: dictaphone, player, radio, coding, hacker tools, analysis, gyro,
-hiking, aviation, tech radio, marine, GPS map. **BLANK LAYOUTS...** adds five
+hiking, aviation, tech radio, marine, levels, camera, GPS map. **BLANK LAYOUTS...** adds five
 empty ones: three columns, one whole area, two rows, a 3 by 2 grid and a 4 by 2
 grid. Each is drawn from screen fractions, so it fits both orientations.
 
@@ -37,6 +37,16 @@ dictaphone; a two-pane **FILE BROWSER** with network shares, viewer and editor;
 a **CODE EDITOR** with six dialects and a sandboxed **BASIC RUNNER** (with
 Zork I); **SSH**, **CAMERA**, **DRAWING** and **SMS**; **ADD COOLNESS**.
 
+**Level and compass**: **LEVEL** has four views, one per area: a ROUND bubble
+vial and HORIZONTAL, VERTICAL and 45 DEGREES tube vials with a fine scale that
+narrows to ±1° as you near level. **COMPASS** has three views: the card, a solid
+3D **GLOBE** lettered with the 16 points, and a see-through **HUD** sphere with a
+level horizon disc and a red and white needle. The LEVELS desktop uses them all.
+
+**Help**: a HELP panel in the menu, and a HELP button on a blank desktop, with
+what the app is, the controls, tools and desktops, and a STYLE AND SECURITY
+section.
+
 **Units**: one speed unit (KT, KM/H, MPH, M/S) and one distance unit (KM/M, NM/FT, MI/FT, heights included) for every tool, changed from the menu of any tool that shows them.
 
 **Security**: PIN or password lock, shadow mode, and ZZZ (erases a chosen
@@ -50,7 +60,7 @@ This is a debug-signed build, so Android will warn about an unknown source.
 ## Known limits
 
 - Tried on a Samsung Galaxy Note 3 (Android 11) and an Android emulator only.
-  The twelve desktops were checked on the emulator.
+  The desktops were checked on the emulator.
 - The radio and ADS-B were exercised with the simulation. The ADS-B decoder is
   tested on synthetic signals and published example frames, **not yet on a real
   antenna**, and no real rtl_tcp server has been connected. rtl_tcp serves one
