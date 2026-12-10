@@ -509,8 +509,8 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
     private companion object {
         const val DEFAULT_LAT = 50.45
         const val DEFAULT_LON = 30.52
-        const val MIN_ZOOM = 3
-        const val MAX_ZOOM = 13
+        const val MIN_ZOOM = 2
+        const val MAX_ZOOM = 19
     }
 }
 

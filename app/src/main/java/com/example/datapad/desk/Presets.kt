@@ -171,15 +171,22 @@ object Presets {
                 slot("drift", 0.0, 0.5, t, 0.5), slot("trip", t, 0.5, t, 0.5), slot("pressure", 2 * t, 0.5, 1 - 2 * t, 0.5),
             )
         },
-        Preset("gpsmap", "GPS MAP", "map, weather prediction, battery") { s ->
-            val c = 0.2
+        Preset("gpsmap", "GPS MAP", "the map on four fifths, and down the right: battery, weather prediction, clock and compass") { _ ->
+            // The layout the user arranged on the Note 3: a 112 by 31 grid, the right strip 22 columns
+            // wide, split 4, 7, 8 and 12 rows.
+            val c = 22.0 / 112
             listOf(
                 slot("map", 0.0, 0.0, 1 - c, 1.0, MAP_ME),
-                slot("battery", 1 - c, 0.0, c, s.bar),
-                slot("forecast", 1 - c, s.bar, c, 1 - s.bar),
+                slot("battery", 1 - c, 0.0, c, 4.0 / 31),
+                slot("forecast", 1 - c, 4.0 / 31, c, 7.0 / 31),
+                slot("clock", 1 - c, 11.0 / 31, c, 8.0 / 31),
+                slot("compass", 1 - c, 19.0 / 31, c, 12.0 / 31),
             )
         },
     )
+
+    /** The ids of the tools a preset holds, each once, in layout order. */
+    fun toolsOf(p: Preset): List<String> = p.slots(Screen(100, 30, 2.0)).mapNotNull { it.tool }.distinct()
 
     fun byId(id: String?): Preset? = (all + blanks).firstOrNull { it.id == id }
 

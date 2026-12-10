@@ -427,3 +427,16 @@ COLOUR, SPEED, DENSITY and QUALITY, and how opaque the plate behind the clock is
 desktop's colours.
 With a PIN or password set, a screensaver that starts by itself locks the desktop
 (**LOCK ON START** in the same tab; a PREVIEW does not lock).
+
+## Help
+
+**HELP** in any area's menu opens a full-screen panel with five sections: WHAT IS
+THIS? (the app in a few lines), HOW TO CONTROL IT (every gesture and key), WHAT CAN
+I DO? (making areas, adding tools, saving, ready-made desktops), TOOLS (every tool;
+tap one to see what it is for) and DESKTOPS (every ready-made desktop and what is in
+it). A desktop with no tool in any area shows a **HELP** button in its middle. The
+launch screen stays, and shows the gestures at a glance.
+
+The GPS MAP desktop follows the layout arranged on the Note 3 (map on four fifths,
+then battery, forecast, clock and compass down the right), and maps now zoom from
+level 2 to 19 (they stopped at 13 before).

@@ -13,6 +13,9 @@ import com.example.datapad.tool.TouchKind
  */
 interface Panel {
     val title: String
+
+    /** True for a panel that takes the whole screen, such as HELP. */
+    val wide: Boolean get() = false
     fun draw(c: Canvas, r: RectF, s: ToolStyle)
     fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean
     fun onClosed() {}

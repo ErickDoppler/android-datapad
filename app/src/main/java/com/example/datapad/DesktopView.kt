@@ -35,6 +35,7 @@ import com.example.datapad.tool.Runtime
 import com.example.datapad.tool.ToolRegistry
 import com.example.datapad.tool.ToolStyle
 import com.example.datapad.tool.TouchKind
+import com.example.datapad.ui.HelpPanel
 import com.example.datapad.ui.ContextMenu
 import com.example.datapad.ui.Look
 import com.example.datapad.ui.SoftKeys
@@ -510,6 +511,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     }
 
     private fun onTap(areaId: Int, x: Float, y: Float) {
+        if (!helpBox.isEmpty && helpBox.contains(x, y)) { showHelp(); return }
         val type = runtime.type(areaId) ?: return
         if (!type.desktopTaps) {
             touchTool(areaId, TouchKind.TAP, x, y)
@@ -857,7 +859,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             item.id == "help" -> {
                 leaveMode()
-                showSplash()
+                showHelp()
             }
             item.id == "cool" -> {
                 leaveMode()
@@ -988,11 +990,13 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     // ---------------------------------------------------------------- splash
 
     private val prefs = Prefs(context)
+    private val appVersion: String = try {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+    } catch (e: Exception) { "?" }
+
     private val splash = SplashScreen(
-        version = try {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
-        } catch (e: Exception) { "?" },
+        version = appVersion,
         minText = look.sp(9f),
         maxText = look.sp(22f),
         pad = look.dp(20f),
@@ -1213,7 +1217,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         panel = p
         panelArea = areaId
         val m = look.dp(24f)
-        val w = minOf(width - 2 * m, look.dp(760f))
+        val w = if (p.wide) width - 2 * m else minOf(width - 2 * m, look.dp(760f))
         val h = height - 2 * m
         panelBox.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
         val bar = look.text.fontSpacing * 1.8f
@@ -1346,6 +1350,34 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         }
     }
 
+    // ----------------------------------------------------------- the help button
+
+    private val helpBox = RectF()
+
+    /** A desktop with no tool anywhere is blank: it offers HELP, so a first-time user is not left staring at nothing. */
+    private fun isBlank(l: Layout) = l.areas.none { it.tool != null }
+
+    private fun drawHelpButton(c: Canvas, l: Layout) {
+        helpBox.setEmpty()
+        if (!isBlank(l)) return
+        val p = look.text
+        val label = "HELP"
+        val note = "TAP FOR HELP.  HOLD 2 S ON THE SCREEN FOR THE MENU."
+        val padX = look.dp(28f)
+        val h = p.fontSpacing * 2.2f
+        val w = maxOf(p.measureText(label), look.textSmall.measureText(note)) + padX * 2
+        helpBox.set((width - w) / 2, height / 2f - h, (width + w) / 2, height / 2f + h)
+        c.drawRect(helpBox, look.panelLine)
+        c.drawText(label, helpBox.centerX() - p.measureText(label) / 2, helpBox.centerY() - p.fontSpacing * 0.2f, p)
+        val n = look.textSmall
+        c.drawText(note, helpBox.centerX() - n.measureText(note) / 2, helpBox.bottom - n.fontSpacing * 0.6f, n)
+    }
+
+    fun showHelp() {
+        dropKeyboard()
+        showPanel(-1, HelpPanel(appVersion))
+    }
+
     override fun onDraw(canvas: Canvas) {
         val l = layout ?: return
         val now = SystemClock.uptimeMillis()
@@ -1357,7 +1389,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         looks.drawFrames(canvas, frameLines, frameCorners, width.toFloat() / l.cols, height.toFloat() / l.rows, desktop.theme, cool)
 
         when (mode) {
-            Mode.DESK -> Unit
+            Mode.DESK -> drawHelpButton(canvas, l)
             Mode.MENU -> {
                 val id = menu.areaId
                 fillCells(canvas, look.targetFill) { c, r -> l.ownerAt(c, r) == id }
