@@ -1,5 +1,7 @@
 package com.example.datapad.tools
 
+import com.example.datapad.nav.Held
+import com.example.datapad.nav.Units
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -68,7 +70,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
                     // About a quarter-second time constant at 50 Hz: steady digits, still quick.
                     gx += (s[0] - gx) * SMOOTH; gy += (s[1] - gy) * SMOOTH; gz += (s[2] - gz) * SMOOTH
                 }
-                val flat = Tilt.isFlat(gx, gy, gz)
+                val flat = flatNow(gx, gy, gz)
                 ctx.publish("flat", if (flat) 1 else 0)
                 // The two numbers on screen, and how far each must move to show.
                 val a: Float; val b: Float; val bStep: Float
@@ -100,16 +102,24 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     private var drawnA = Float.NaN
     private var drawnB = Float.NaN
 
+    /** Flat or upright: the global HELD switch decides, or the pose does. */
+    private fun flatNow(x: Float, y: Float, z: Float) = when (Units.held) {
+        Held.FLAT -> true
+        Held.UPRIGHT -> false
+        Held.AUTO -> Tilt.isFlat(x, y, z)
+    }
+
     override fun menuItems(): List<Pair<String, String>> {
-        val items = arrayListOf("zero" to "ZERO HERE")
+        val items = arrayListOf("zero" to "ZERO HERE", "held" to Units.heldItem())
         if (zx != 0f || zy != 0f || zr != 0f) items += "unzero" to "CLEAR ZERO"
         return items
     }
 
     override fun onMenu(id: String): Boolean {
         when (id) {
+            "held" -> { Units.setHeld(Units.held.next()); ctx.redraw(0) }
             "zero" -> if (hasData) {
-                if (Tilt.isFlat(gx, gy, gz)) {
+                if (flatNow(gx, gy, gz)) {
                     zx = Tilt.flatX(gx, gz); zy = Tilt.flatY(gy, gz)
                 } else {
                     zr = Tilt.roll(gx, gy)
@@ -148,7 +158,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         stroke.color = s.fill.color
         stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
         val ax = gx; val ay = gy; val az = gz
-        val flat = Tilt.isFlat(ax, ay, az)
+        val flat = flatNow(ax, ay, az)
         val zeroed = if (flat) zx != 0f || zy != 0f else zr != 0f
         c.drawText(if (flat) "LEVEL  FLAT" else "LEVEL  ON EDGE", x, y, s.dim)
         if (zeroed) {

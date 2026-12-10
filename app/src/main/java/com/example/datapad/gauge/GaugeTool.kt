@@ -1,5 +1,7 @@
 package com.example.datapad.gauge
 
+import com.example.datapad.nav.Held
+import com.example.datapad.nav.Units
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -176,7 +178,7 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         if (view !in views) view = GaugeView.TEXT
         val items = arrayListOf("view" to "VIEW: " + (if (view == GaugeView.RAW) rawLabel else view.label))
         if (view == GaugeView.GRAPH) items += "span" to "SPAN: ${SPANS[spanIdx].second.uppercase(Locale.US)}"
-        return items + extraMenuItems()
+        return items + extraMenuItems() + ("held" to Units.heldItem())
     }
 
     protected open fun extraMenuItems(): List<Pair<String, String>> = emptyList()
@@ -184,6 +186,7 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
     protected open fun onExtraMenu(id: String): Boolean = false
 
     override fun onMenu(id: String): Boolean = when (id) {
+        "held" -> { Units.setHeld(Units.held.next()); saveConfig(); true }
         "view" -> {
             val vs = views
             view = vs[(vs.indexOf(view) + 1) % vs.size]
