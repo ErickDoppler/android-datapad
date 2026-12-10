@@ -740,7 +740,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     }
 
     private fun presetItems(): List<ContextMenu.Item> =
-        Presets.all.map { ContextMenu.Item("dpick:${it.id}", it.name) } + ContextMenu.Item("back", "< BACK")
+        Presets.all.map { ContextMenu.Item("dpick:${it.id}", it.name) } +
+            ContextMenu.Item("desksblank", "BLANK LAYOUTS...") + ContextMenu.Item("back", "< BACK")
 
     private fun selectItems(areaId: Int): List<ContextMenu.Item> {
         val current = layout!!.area(areaId)!!.tool
@@ -774,6 +775,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             item.id == "triggers" -> menu.reopen("AREA $areaId  HOLD WHEN", triggerItems(areaId))
             item.id == "back" -> menu.reopen(header(areaId), mainItems(areaId))
             item.id == "desks" -> menu.reopen("DESKTOPS", presetItems())
+            item.id == "desksblank" -> menu.reopen("BLANK DESKTOPS", Presets.blanks.map { ContextMenu.Item("dpick:${it.id}", it.name) } +
+                ContextMenu.Item("desks", "< BACK"))
             item.id.startsWith("dpick:") -> {
                 val p = Presets.byId(item.id.removePrefix("dpick:")) ?: return
                 // It replaces what is on the screen: ask, and say how to keep the old one.

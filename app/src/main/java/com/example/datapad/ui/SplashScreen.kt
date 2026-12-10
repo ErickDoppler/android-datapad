@@ -214,7 +214,7 @@ class SplashScreen(
                 Row("SELECT TOOL", "put a tool in the area"),
                 Row("ZOOM + / -", "the area's text size"),
                 Row("HOLD WHEN...", "when the tool sleeps itself"),
-                Row("DESKTOPS", "twelve ready-made layouts"),
+                Row("DESKTOPS", "twelve layouts, and five blank ones"),
                 Row("ADD COOLNESS", "tones, frames, scan lines, backdrop"),
                 Row("SETTINGS", "colours, screensaver, lock, ZZZ"),
                 Row("SAVE / LOAD ALL", "keep a snapshot"),

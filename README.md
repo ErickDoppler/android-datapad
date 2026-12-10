@@ -216,7 +216,9 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     scale. Both start at a quiet level and play on the alarm stream.
   - **DESKTOPS** — in any area's menu: twelve ready-made layouts (dictaphone,
     player, radio, coding, hacker tools, analysis, gyro, hiking, aviation,
-    tech radio, marine, GPS map). Asks first, because it replaces the desktop;
+    tech radio, marine, GPS map) and five blank ones (three columns, one
+    whole area, two rows, a 3 by 2 grid, a 4 by 2 grid), each with the battery
+    in a 10% strip down the right edge. Asks first, because it replaces the desktop;
     SAVE ALL keeps the one you have. The ones with a battery put it small in
     the top right corner.
   - **ROTATE 90** — in every area's menu: the tool is shown turned a quarter,

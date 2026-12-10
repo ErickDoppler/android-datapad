@@ -33,7 +33,7 @@ object Presets {
         val config: String = "{}",
     )
 
-    class Preset(val id: String, val name: String, val about: String, val slots: (Screen) -> List<Slot>)
+    class Preset(val id: String, val name: String, val about: String, val blank: Boolean = false, val slots: (Screen) -> List<Slot>)
 
     private fun slot(tool: String?, x: Double, y: Double, w: Double, h: Double, config: String = "{}") =
         Slot(tool, x, y, w, h, config)
@@ -56,6 +56,27 @@ object Presets {
             slot(below, x, s.bar, s.strip, 1 - s.bar, if (below == "clock") STRIP_CLOCK else "{}"),
         )
     }
+
+    /**
+     * Empty areas to fill by hand, with the battery small in the top right corner of a 10% strip
+     * down the right edge. [cols] by [rows] tiles share the rest of the width and the full height.
+     */
+    private fun blank(id: String, name: String, about: String, cols: Int, rows: Int) =
+        Preset(id, name, about, blank = true) { s ->
+            val m = 1 - s.strip
+            val out = ArrayList<Slot>()
+            for (r in 0 until rows) for (c in 0 until cols)
+                out += slot(null, m * c / cols, r.toDouble() / rows, m / cols, 1.0 / rows)
+            out + strip(s, null)
+        }
+
+    val blanks: List<Preset> = listOf(
+        blank("blank3", "THREE COLUMNS", "two equal columns and the battery strip", 2, 1),
+        blank("blank1", "ONE WHOLE AREA", "one big area and the battery strip", 1, 1),
+        blank("blank2", "TWO ROWS", "the big area split in two, top and bottom", 1, 2),
+        blank("blank32", "GRID 3 BY 2", "a grid of 3 by 2 and the battery strip", 3, 2),
+        blank("blank42", "GRID 4 BY 2", "a grid of 4 by 2 and the battery strip", 4, 2),
+    )
 
     val all: List<Preset> = listOf(
         Preset("dictaphone", "DICTAPHONE", "voice notes, level meter, player, battery") { s ->
@@ -160,7 +181,7 @@ object Presets {
         },
     )
 
-    fun byId(id: String?): Preset? = all.firstOrNull { it.id == id }
+    fun byId(id: String?): Preset? = (all + blanks).firstOrNull { it.id == id }
 
     /**
      * The preset on a [cols] x [rows] grid, every area a fresh one with the tool and settings the

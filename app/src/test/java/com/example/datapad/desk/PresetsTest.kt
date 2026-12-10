@@ -86,4 +86,27 @@ class PresetsTest {
             org.json.JSONObject(s.config) // throws on a typo
         }
     }
+
+    @Test
+    fun blankDesktopsHaveOnlyABatteryAndEmptyAreas() {
+        val s = Presets.Screen(112, 31, 2.0)
+        val expectEmpty = mapOf("blank3" to 2, "blank1" to 1, "blank2" to 2, "blank32" to 6, "blank42" to 8)
+        for ((id, n) in expectEmpty) {
+            val slots = Presets.byId(id)!!.slots(s)
+            assertEquals("$id empty areas (and the one under the battery)", n + 1, slots.count { it.tool == null })
+            assertEquals("$id battery", 1, slots.count { it.tool == "battery" })
+            assertEquals("$id covers the screen once", 1.0, slots.sumOf { it.w * it.h }, 1e-6)
+            val b = slots.first { it.tool == "battery" }
+            assertEquals(1.0, b.x + b.w, 1e-9); assertEquals(0.0, b.y, 1e-9); assertEquals(0.10, b.w, 1e-9)
+            for (g in grids) assertNotNull("$id on ${g.first}x${g.second}", Presets.build(Presets.byId(id)!!, g.first, g.second, g.third))
+        }
+    }
+
+    @Test
+    fun theThreeColumnBlankSplitsTheRestEvenly() {
+        val slots = Presets.byId("blank3")!!.slots(Presets.Screen(112, 31, 2.0))
+        assertEquals(0.45, slots[0].w, 1e-9)
+        assertEquals(0.45, slots[1].w, 1e-9)
+        assertEquals(0.45, slots[1].x, 1e-9)
+    }
 }
