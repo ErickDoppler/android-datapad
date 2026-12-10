@@ -188,11 +188,14 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
   - **Needles** — the pointer of every gauge (the instruments above, the
     barometer, compass and clock hands) is drawn in the theme colour pulled
     toward amber, so it reads apart from the dial's text and borders.
-  - **RADIO DIAL** — the radio as an old tuning dial: a big MHz readout, a
-    ruler of frequencies sliding under a fixed needle (drag to tune, tap to
-    jump), a signal meter with the squelch mark, and ON / MODE / STEP / VOL
-    buttons. The menu holds the setup: preset, mode, step, bandwidth, gain,
-    squelch. It attaches to the one SDR RADIO area, like the other radio areas.
+  - **RADIO PANEL** — the radio as an aircraft COM set: a lit LCD with the
+    frequency (one digit underlined), signal blocks, mode and width, volume
+    and squelch. Round buttons: power (top left); ◄ ► pick the digit and ▲ ▼
+    change it (a tap on a digit picks it too); under the screen, volume ▲ ▼
+    and squelch ▲ ▼ (squelch ▲ turns it on, ▼ past the bottom turns it off).
+    The menu changes the mode (NFM, AM, WFM, USB, LSB), the channel width, a
+    preset and the gain. The LCD is dark glass while the radio is off. It
+    attaches to the one SDR RADIO area, like the other radio areas.
   - **ADS-B MAP** — aircraft on an online map (OpenStreetMap tiles, cached on
     the device, drawn dark or plain). Sources, from the menu: a simulation
     (default, captioned SIMULATED), the dongle's samples from an rtl_tcp server

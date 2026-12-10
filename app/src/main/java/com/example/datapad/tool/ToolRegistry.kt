@@ -205,9 +205,9 @@ object ToolRegistry {
             desktopTaps = false,
         ) { SdrParamsTool(it) },
         ToolType(
-            "sdrdial", "RADIO DIAL", PowerClass.REALTIME,
+            "sdrdial", "RADIO PANEL", PowerClass.REALTIME,
             defaultTriggers = ALL_TRIGGERS,
-            desktopTaps = false, // the ruler tunes; the buttons switch
+            desktopTaps = false, // the round buttons
         ) { SdrDialTool(it) },
         ToolType(
             "adsb", "ADS-B MAP", PowerClass.REALTIME,

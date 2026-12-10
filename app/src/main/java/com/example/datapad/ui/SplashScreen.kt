@@ -179,7 +179,7 @@ class SplashScreen(
                 Row("MENU: ROTATE 90", "turn any area's tool a quarter"),
                 Row("DISTANCE", "tap or drag: move the crosshair"),
                 Row("INSTRUMENTS", "menu: SET MOUNT = flat or upright"),
-                Row("RADIO DIAL", "drag the ruler to tune; menu = setup"),
+                Row("RADIO PANEL", "buttons: digit, value, volume, squelch"),
                 Row("ADS-B MAP", "drag: pan; + - @: zoom, follow; tap a plane"),
                 Row("SSH", "tap: keyboard; bar: ESC TAB CTRL ^C ARROWS"),
                 Row("RED DOT", "record a voice note; again stops"),
