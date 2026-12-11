@@ -412,6 +412,26 @@ class WeatherTool(ctx: ToolContext) : Tool(ctx) {
     private fun press(h: Double) = if (h.isNaN()) "--" else if (imperial) String.format(Locale.US, "%.2f INHG", h * 0.02953) else String.format(Locale.US, "%.0f HPA", h)
     private fun rain(mm: Double) = if (mm.isNaN()) "" else if (imperial) String.format(Locale.US, "%.2fIN", mm / 25.4) else String.format(Locale.US, "%.1fMM", mm)
 
+    /** The icon of a small area: today's sky, with the temperature under it. */
+    override fun drawAsIcon(c: Canvas, r: RectF, s: ToolStyle): Boolean {
+        val n = report?.now ?: return false
+        if (strokeSrc !== s.text) {
+            strokeSrc = s.text
+            stroke.set(s.text)
+            stroke.style = Paint.Style.STROKE
+            stroke.strokeWidth = maxOf(2f, s.text.textSize * 0.08f)
+            stroke.strokeCap = Paint.Cap.ROUND
+        }
+        val k = minOf(r.width(), r.height())
+        val size = k * 0.85f
+        icon.draw(c, n.sky, r.centerX(), r.centerY() - k * 0.1f, size, stroke)
+        val label = t(n.tempC) + if (imperial) "F" else "C"
+        com.example.datapad.ui.ToolIcons.fit(c, label, r.centerX(), r.centerY() + k * 0.34f, k * 0.9f, k * 0.26f, tempPaint.apply { set(s.text); style = Paint.Style.FILL })
+        return true
+    }
+
+    private val tempPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
         if (strokeSrc !== s.text) {
             strokeSrc = s.text

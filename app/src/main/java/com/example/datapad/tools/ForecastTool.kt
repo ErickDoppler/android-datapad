@@ -106,6 +106,8 @@ class ForecastTool(ctx: ToolContext) : GaugeTool(ctx) {
         return true
     }
 
+    override fun iconLabel(): String? = if (status == null && valueText.isNotEmpty()) valueText else null
+
     override fun drawIcon(c: Canvas, box: RectF, s: ToolStyle, stroke: Paint) {
         val w = box.width()
         val k = sky

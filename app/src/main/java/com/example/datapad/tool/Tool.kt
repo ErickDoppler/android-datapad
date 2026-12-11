@@ -38,6 +38,10 @@ class ToolType(
     val desktopTaps: Boolean = true,
     /** False for a tool that runs and stops on its own terms: the menu has no GO, HALT or triggers. */
     val desktopPower: Boolean = true,
+    /** The picture the area shows instead of the tool when it is too small to use; a tap opens the tool full screen. */
+    val icon: ToolIcon? = null,
+    /** Halts the tool while it is only an icon (nothing visible, so no camera, microphone or network), waking it when opened. */
+    val haltAsIcon: Boolean = false,
     val create: (ToolContext) -> Tool,
 )
 
@@ -280,6 +284,15 @@ abstract class Tool(protected val ctx: ToolContext) {
 
     /** The surface for that picture, or null when it is gone (the desktop closed). Main thread. */
     open fun onSurface(surface: android.view.Surface?) {}
+
+    /**
+     * The icon of an area too small for the tool, when the tool wants to draw it itself (a weather icon with
+     * today's temperature); false lets the standard icon of its [ToolType.icon] be drawn. Main thread.
+     */
+    open fun drawAsIcon(c: Canvas, r: RectF, s: ToolStyle): Boolean = false
+
+    /** A short live text the standard icon carries under its picture (1013 HPA), or null. */
+    open fun iconLabel(): String? = null
 
     open fun onDestroy() {}
 }

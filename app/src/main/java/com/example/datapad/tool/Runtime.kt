@@ -59,6 +59,26 @@ class Runtime(
     @Volatile
     var keyboardTop = Float.MAX_VALUE
 
+    /** Areas shown as an icon because they are too small for their tool. Set by the desktop view. */
+    private var iconified: Set<Int> = emptySet()
+
+    /** The area whose panel is open (a tool opened full screen from its icon, or its settings), or -1. */
+    private var panelArea = -1
+
+    fun setIconified(ids: Set<Int>) {
+        if (ids == iconified) return
+        iconified = ids
+        applyStates()
+    }
+
+    fun setPanelArea(id: Int) {
+        if (id == panelArea) return
+        panelArea = id
+        applyStates()
+    }
+
+    fun isIconified(areaId: Int) = areaId in iconified
+
     /** The user answered a permission request: every tool re-checks. */
     fun permissionsChanged() {
         for (inst in instances.values.toList()) {
@@ -167,7 +187,10 @@ class Runtime(
         var faceDownNeeded = false
         for (inst in instances.values) {
             val trig = triggersOf(inst.area)
-            setState(inst, PowerPolicy.effective(inst.area.power, trig, active))
+            var st = PowerPolicy.effective(inst.area.power, trig, active)
+            // Only an icon on the desktop: nothing to see, so the camera, microphone and network are let go.
+            if (st.run == Run.RUNNING && inst.type.haltAsIcon && inst.area.id in iconified && inst.area.id != panelArea) st = ToolState.HALTED
+            setState(inst, st)
             // Keep watching while a FACE_DOWN hold is in force, or nothing would wake it.
             if (inst.area.power == Power.RUN && Trigger.FACE_DOWN in trig) faceDownNeeded = true
         }

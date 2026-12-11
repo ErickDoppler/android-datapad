@@ -83,11 +83,13 @@ object ToolRegistry {
         ) { LightTool(it) },
         ToolType(
             "forecast", "FORECAST", PowerClass.TIMER,
+            icon = ToolIcon.FORECAST,
             // Like the barometer: the forecast is only as good as its unbroken history.
             defaultTriggers = emptySet(),
         ) { ForecastTool(it) },
         ToolType(
             "weather", "WEATHER", PowerClass.TIMER,
+            icon = ToolIcon.WEATHER,
             // A fetch every half hour; nothing to do while the device sleeps face down.
             defaultTriggers = ALL_TRIGGERS,
         ) { WeatherTool(it) },
@@ -101,6 +103,7 @@ object ToolRegistry {
         ) { SystemTool(it) },
         ToolType(
             "sensors", "SENSORS", PowerClass.REALTIME,
+            icon = ToolIcon.SENSORS,
             defaultTriggers = ALL_TRIGGERS,
         ) { SensorsTool(it) },
         ToolType(
@@ -143,10 +146,12 @@ object ToolRegistry {
         ToolType("trip", "TRIP", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { TripTool(it) },
         ToolType(
             "spectrum", "SPECTRUM", PowerClass.REALTIME,
+            icon = ToolIcon.SPECTRUM, haltAsIcon = true,
             defaultTriggers = ALL_TRIGGERS,
         ) { SpectrumTool(it) },
         ToolType(
             "waterfall", "WATERFALL", PowerClass.REALTIME,
+            icon = ToolIcon.WATERFALL, haltAsIcon = true,
             defaultTriggers = ALL_TRIGGERS,
         ) { WaterfallTool(it) },
         ToolType(
@@ -156,28 +161,33 @@ object ToolRegistry {
         ) { ZoodaTool(it) },
         ToolType(
             "notepad", "NOTEPAD", PowerClass.SLEEPY,
+            icon = ToolIcon.NOTEPAD,
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap is where the cursor goes
         ) { NotepadTool(it) },
         ToolType(
             "keypad", "DTMF KEYPAD", PowerClass.SLEEPY,
+            icon = ToolIcon.KEYPAD,
             defaultTriggers = emptySet(),
             desktopTaps = false, // quick taps are key presses
         ) { KeypadTool(it) },
         ToolType(
             "serial", "SERIAL", PowerClass.REALTIME,
+            icon = ToolIcon.SERIAL,
             // A terminal must not drop a link because the screen went off.
             defaultTriggers = emptySet(),
             desktopTaps = false,
         ) { SerialTool(it) },
         ToolType(
             "player", "MEDIA PLAYER", PowerClass.REALTIME,
+            icon = ToolIcon.PLAYER,
             // Music goes on with the screen off or the device face down.
             defaultTriggers = emptySet(),
             desktopTaps = false, // the transport buttons
         ) { PlayerTool(it) },
         ToolType(
             "playlist", "PLAYLIST", PowerClass.SLEEPY,
+            icon = ToolIcon.PLAYLIST,
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap picks a track or records
         ) { PlaylistTool(it) },
@@ -214,12 +224,14 @@ object ToolRegistry {
         ) { SdrDialTool(it) },
         ToolType(
             "adsb", "ADS-B MAP", PowerClass.REALTIME,
+            icon = ToolIcon.ADSB, haltAsIcon = true,
             // Aircraft on a map: it halts with the screen, and the feed with it.
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // drag to pan, tap an aircraft
         ) { AdsbTool(it) },
         ToolType(
             "map", "GPS MAP", PowerClass.REALTIME,
+            icon = ToolIcon.GPS, haltAsIcon = true,
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // drag to pan, the buttons zoom and follow
         ) { MapTool(it) },
@@ -235,29 +247,34 @@ object ToolRegistry {
         ) { GeneratorTool(it, sweep = true) },
         ToolType(
             "camera", "CAMERA", PowerClass.REALTIME,
+            icon = ToolIcon.CAMERA, haltAsIcon = true,
             // Android closes the camera when the screen goes off, so it halts with it.
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // the shutter and the lens switch
         ) { CameraTool(it) },
         ToolType(
             "gallery", "GALLERY", PowerClass.SLEEPY,
+            icon = ToolIcon.GALLERY,
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap opens a picture, a drag scrolls
         ) { GalleryTool(it) },
         ToolType(
             "ssh", "SSH", PowerClass.REALTIME,
+            icon = ToolIcon.SSH,
             // A session must not be dropped because the screen went off.
             defaultTriggers = emptySet(),
             desktopTaps = false, // the terminal and its keys
         ) { SshTool(it) },
         ToolType(
             "sms", "SMS", PowerClass.SLEEPY,
+            icon = ToolIcon.SMS,
             // A message must not wait for the screen to be on.
             defaultTriggers = emptySet(),
             desktopTaps = false, // conversations, the line to type on, SEND
         ) { SmsTool(it) },
         ToolType(
             "draw", "DRAWING", PowerClass.SLEEPY,
+            icon = ToolIcon.DRAWING,
             defaultTriggers = emptySet(),
             desktopTaps = false, // taps and strokes are the pen's
         ) { DrawTool(it) },

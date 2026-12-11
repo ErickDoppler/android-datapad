@@ -256,6 +256,19 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private var geometry: Map<Int, AreaGeom> = emptyMap()
 
+    /** An area whose tool has an icon and whose box is too small to use it shows the icon instead. */
+    private fun tooSmall(id: Int, type: com.example.datapad.tool.ToolType?): Boolean {
+        if (type?.icon == null) return false
+        val b = geometry[id]?.box ?: return false
+        return b.width() < look.dp(ICON_BELOW_W_DP) || b.height() < look.dp(ICON_BELOW_H_DP)
+    }
+
+    private fun isIcon(id: Int) = tooSmall(id, runtime.type(id))
+
+    private fun refreshIcons(l: Layout) {
+        runtime.setIconified(l.areas.filter { tooSmall(it.id, ToolRegistry.byId(it.tool)) }.map { it.id }.toSet())
+    }
+
     private fun buildGeometry(l: Layout) {
         val out = HashMap<Int, AreaGeom>()
         for (r in 0 until l.rows) {
@@ -271,6 +284,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
         }
         geometry = out
+        refreshIcons(l)
     }
 
     /** Paints for each zoom in use: the global symbol size times the area's zoom. */
@@ -532,6 +546,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     }
 
     private fun claimsPress(areaId: Int, x: Float, y: Float): Boolean {
+        if (isIcon(areaId)) return false
         val t = runtime.tool(areaId) ?: return false
         val turn = layout?.area(areaId)?.turn ?: 0
         val b = geometry[areaId]?.box
@@ -555,6 +570,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private fun onTap(areaId: Int, x: Float, y: Float) {
         if (!helpBox.isEmpty && helpBox.contains(x, y)) { showHelp(); return }
         val type = runtime.type(areaId) ?: return
+        if (isIcon(areaId)) return openHosted(areaId)
         if (!type.desktopTaps) {
             touchTool(areaId, TouchKind.TAP, x, y)
             return
@@ -1020,6 +1036,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         if (mode == Mode.PANEL) {
             panel?.onClosed()
             panel = null
+            runtime.setPanelArea(-1)
         }
         mode = Mode.DESK
         split = null
@@ -1232,6 +1249,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private var panelDownY = 0f
     private var panelDown = false
     private var panelDrag = false
+    private var panelPress = false
     private var panelScrolling = false
     private var panelScroll = 0f
     private var panelScrollFrom = 0f
@@ -1255,6 +1273,20 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         })
     }
 
+    /** An area shown as an icon was tapped: its tool, whole, over the desktop. */
+    private fun openHosted(areaId: Int) {
+        val tool = runtime.tool(areaId) ?: return
+        val label = runtime.type(areaId)?.label ?: ""
+        showPanel(areaId, object : Panel {
+            override val title = "AREA $areaId  $label"
+            override val wide get() = true
+            override val hosted get() = true
+            override fun draw(c: Canvas, r: RectF, s: ToolStyle) { tool.draw(c, r, s) }
+            override fun onTouch(kind: TouchKind, x: Float, y: Float) = tool.onTouch(kind, x, y)
+            override fun onClosed() { dropKeyboard() }
+        })
+    }
+
     private fun showPanel(areaId: Int, p: Panel) {
         if (mode != Mode.DESK) leaveMode()
         panel = p
@@ -1268,6 +1300,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         panelInner.set(panelBox.left, panelBox.top + bar, panelBox.right, panelBox.bottom)
         panelScroll = 0f
         mode = Mode.PANEL
+        runtime.setPanelArea(areaId)
         invalidate()
     }
 
@@ -1286,6 +1319,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                     ignoreUntilUp = true
                     return
                 }
+                if (tool.hosted && panelArea >= 0 && runtime.tool(panelArea)?.claimsPress(e.x, e.y) == true) {
+                    panelPress = true
+                    runtime.tool(panelArea)?.onPress(true, e.x, e.y)
+                    return
+                }
                 panelDownX = e.x
                 panelDownY = e.y
                 panelDown = true
@@ -1295,7 +1333,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 panelDrag = false
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!panelDown) return
+                if (panelPress || !panelDown) return
                 if (panelScrolling) {
                     panelScroll = panelScrolled(panelScrollFrom + panelDownY - e.y)
                 } else if (panelDrag) {
@@ -1310,6 +1348,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP -> {
+                if (panelPress) {
+                    panelPress = false
+                    runtime.tool(panelArea)?.onPress(false, e.x, e.y)
+                    return
+                }
                 if (!panelDown) return
                 if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y + panelScroll)
                 else if (!panelScrolling) tool.onTouch(TouchKind.TAP, panelDownX, panelDownY + panelScroll)
@@ -1317,6 +1360,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 panelDrag = false
             }
             MotionEvent.ACTION_CANCEL -> {
+                if (panelPress) {
+                    panelPress = false
+                    runtime.tool(panelArea)?.onPress(false, e.x, e.y)
+                    return
+                }
                 if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y + panelScroll)
                 panelDown = false
                 panelDrag = false
@@ -1374,6 +1422,17 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             val s = styleFor(a.zoom)
             canvas.save()
             if (g.isRect) canvas.clipRect(g.box) else canvas.clipPath(g.clip)
+            if (isIcon(a.id)) {
+                try {
+                    if (!tool.drawAsIcon(canvas, g.box, s)) {
+                        com.example.datapad.ui.ToolIcons.draw(canvas, runtime.type(a.id)!!.icon!!, g.box, s, tool.iconLabel())
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "area ${a.id}: icon draw failed", e)
+                }
+                canvas.restore()
+                continue
+            }
             try {
                 if (a.turn != 0) {
                     // Drawn upright on a box of the turned shape, then the canvas carries it round.
@@ -1593,6 +1652,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         const val TAP_MS = 300L
         /** Taps closer together than this count as one double or triple. */
         const val TAP_GAP_MS = 350L
+        /** An area narrower or shorter than this (in dp) shows its tool's icon instead. */
+        const val ICON_BELOW_W_DP = 150f
+        const val ICON_BELOW_H_DP = 100f
         const val MESSAGE_MS = 2500L
         const val MESSAGE_FADE_MS = 500f
         const val ZOOM_STEP = 1.25f

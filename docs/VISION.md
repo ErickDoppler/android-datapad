@@ -418,3 +418,10 @@ Each step ends installable and runnable on a device with no sensors.
 - **The GPS MAP is the ADS-B map with the aircraft switched off** (`MapTool` = `AdsbTool(mapOnly = true)`): one tile engine, one place to fix it.
 - **The generators are two icons over one panel** (`GeneratorTool`, `audio/SignalGen`): a tone and a sweep share the oscillator, the wave shapes and the level. They start at 25% and use the alarm stream like ZOODA, so they sound with media muted; they stop the moment the area leaves RUN.
 - Not tried: any of the twelve on the phones and tablets; the desktops were laid out and drawn on the emulator at 109 x 25 cells. The generators were played on the emulator with its audio off, so nobody has heard them.
+
+## Decisions: small areas become icons
+
+- **An area narrower than 150 dp or shorter than 100 dp shows its tool's icon, and a tap opens the tool whole over the desktop** (`ToolType.icon`, `ui/ToolIcons`, `DesktopView.openHosted`). The panel hosts the tool's own `draw` and `onTouch`, so no tool needed a second layout; a tool may draw its own icon (`drawAsIcon`: the weather sky and temperature) or add live text (`iconLabel`: the forecast's hPa).
+- **Tools that hold the camera, microphone or network are halted while only an icon** (`ToolType.haltAsIcon`: camera, spectrum, waterfall, ADS-B map, GPS map) and wake when opened. Players, serial, SSH and SMS keep their state, so music keeps playing and a session stays up behind an icon.
+- **Left alone on purpose:** the readouts and gauges, ZOODA (it works as an icon already), and every SDR area (the radio panel is a tool at all sizes).
+- Not tried: the icons on the phones and tablets. They were drawn and opened on the emulator.

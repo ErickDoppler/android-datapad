@@ -19,6 +19,9 @@ interface Panel {
 
     /** True for a panel that is the whole screen with no frame, title or close box; it closes itself. */
     val bare: Boolean get() = false
+
+    /** True for a panel that is a tool shown whole (an area too small for it showed an icon); its presses reach the tool. */
+    val hosted: Boolean get() = false
     fun draw(c: Canvas, r: RectF, s: ToolStyle)
     fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean
     fun onClosed() {}
