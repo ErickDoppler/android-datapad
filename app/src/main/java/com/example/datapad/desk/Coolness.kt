@@ -71,6 +71,19 @@ data class Coolness(
     }
 }
 
+/**
+ * The looks of one area on its own: its colours and everything ADD COOLNESS offers. An area without one
+ * takes the desktop's.
+ */
+data class AreaLook(val theme: Theme = Theme(), val cool: Coolness = Coolness()) {
+    fun toJson(): JSONObject = JSONObject().put("theme", theme.toJson()).put("cool", cool.toJson())
+
+    companion object {
+        fun fromJson(o: JSONObject?): AreaLook? =
+            if (o == null) null else AreaLook(Theme.fromJson(o.optJSONObject("theme")), Coolness.fromJson(o.optJSONObject("cool")))
+    }
+}
+
 /** Ready-made colour sets. */
 enum class Tone(val label: String, val theme: Theme) {
     CYAN("CYAN", Theme()),

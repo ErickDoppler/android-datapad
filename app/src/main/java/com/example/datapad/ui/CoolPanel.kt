@@ -2,6 +2,7 @@ package com.example.datapad.ui
 
 import android.graphics.Canvas
 import android.graphics.RectF
+import com.example.datapad.desk.AreaLook
 import com.example.datapad.desk.Coolness
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Theme
@@ -16,11 +17,30 @@ import com.example.datapad.tool.TouchKind
  */
 class CoolPanel(
     private val desktop: Desktop,
+    /** The area the panel was opened from: its choices are for that area alone. -1 for the whole desktop. */
+    private val areaId: Int = -1,
     /** Asks the system for a picture to put behind the tools. */
     private val choosePicture: () -> Unit,
 ) : Panel {
 
-    override val title = "ADD COOLNESS"
+    override val title = if (areaId >= 0) "ADD COOLNESS  AREA $areaId" else "ADD COOLNESS"
+
+    /** True while the choices go to the area's own look; false when they go to the whole desktop. */
+    private var forArea = areaId >= 0
+
+    private fun area() = if (areaId >= 0) desktop.layout?.area(areaId) else null
+    private val theme: Theme get() = if (forArea) area()?.look?.theme ?: desktop.theme else desktop.theme
+    private val cool: Coolness get() = if (forArea) area()?.look?.cool ?: desktop.cool else desktop.cool
+
+    private fun setTheme(t: Theme) {
+        val a = area()
+        if (forArea && a != null) desktop.updateArea(a.copy(look = AreaLook(t, cool))) else setTheme(t)
+    }
+
+    private fun setCool(c: Coolness) {
+        val a = area()
+        if (forArea && a != null) desktop.updateArea(a.copy(look = AreaLook(theme, c))) else setCool(c)
+    }
 
     private val form = Form()
     private var scroll = 0f
@@ -28,45 +48,53 @@ class CoolPanel(
     private var dragY = 0f
 
     override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
-        val cool = desktop.cool
-        val theme = desktop.theme
+        val cool = cool
+        val theme = theme
         c.save()
         c.clipRect(r)
         form.begin(RectF(r.left, r.top - scroll, r.right, r.bottom), s)
         val top = form.y
         val w = LABELS.maxOf { it.length }
         fun l(i: Int) = LABELS[i].padEnd(w)
+        if (areaId >= 0) {
+            form.choices(c, s, "APPLIES TO".padEnd(w), listOf("THIS AREA", "WHOLE DESKTOP"), if (forArea) 0 else 1) { forArea = it == 0 }
+        }
 
         val tones = Tone.values()
         form.choices(c, s, l(0), tones.map { it.label }, tones.indexOfFirst { it.theme == theme }) {
-            desktop.setTheme(tones[it].theme)
+            setTheme(tones[it].theme)
         }
         form.choices(c, s, l(1), TEXT_COLOURS.map { it.first }, TEXT_COLOURS.indexOfFirst { it.second == theme.text }) {
-            desktop.setTheme(theme.copy(text = TEXT_COLOURS[it].second))
+            setTheme(theme.copy(text = TEXT_COLOURS[it].second))
         }
         form.choices(c, s, l(2), BACKGROUNDS.map { it.first }, BACKGROUNDS.indexOfFirst { it.second == theme.background }) {
-            desktop.setTheme(theme.copy(background = BACKGROUNDS[it].second))
+            setTheme(theme.copy(background = BACKGROUNDS[it].second))
         }
         val scans = Coolness.Scan.values()
-        form.choices(c, s, l(3), scans.map { it.label }, cool.scan.ordinal) { desktop.setCool(cool.copy(scan = scans[it])) }
+        form.choices(c, s, l(3), scans.map { it.label }, cool.scan.ordinal) { setCool(cool.copy(scan = scans[it])) }
         val frames = Coolness.Frames.values()
-        form.choices(c, s, l(4), frames.map { it.label }, cool.frames.ordinal) { desktop.setCool(cool.copy(frames = frames[it])) }
+        form.choices(c, s, l(4), frames.map { it.label }, cool.frames.ordinal) { setCool(cool.copy(frames = frames[it])) }
         val backs = Coolness.Backdrop.values()
         form.choices(c, s, l(5), backs.map { it.label }, cool.backdrop.ordinal) {
-            desktop.setCool(cool.copy(backdrop = backs[it]))
+            setCool(cool.copy(backdrop = backs[it]))
             // The first time there is no picture yet: ask for one.
-            if (backs[it] == Coolness.Backdrop.PICTURE && cool.picture == 0) choosePicture()
+            if (backs[it] == Coolness.Backdrop.PICTURE && desktop.cool.picture == 0) choosePicture()
         }
         if (cool.backdrop != Coolness.Backdrop.NONE) {
             val st = Coolness.STRENGTHS
-            form.choices(c, s, l(6), st.map { "$it %" }, st.indexOf(cool.strength)) { desktop.setCool(cool.copy(strength = st[it])) }
+            form.choices(c, s, l(6), st.map { "$it %" }, st.indexOf(cool.strength)) { setCool(cool.copy(strength = st[it])) }
         }
         if (cool.backdrop == Coolness.Backdrop.PICTURE) {
-            form.wideButton(c, s, if (cool.picture == 0) "CHOOSE PICTURE" else "CHANGE PICTURE", false) { choosePicture() }
+            form.wideButton(c, s, if (desktop.cool.picture == 0) "CHOOSE PICTURE" else "CHANGE PICTURE", false) { choosePicture() }
         }
-        form.wideButton(c, s, "RESET", false) {
-            desktop.setTheme(Theme())
-            desktop.setCool(Coolness(picture = cool.picture))
+        form.wideButton(c, s, if (forArea) "RESET: USE THE DESKTOP'S LOOK" else "RESET", false) {
+            val a = area()
+            if (forArea && a != null) {
+                desktop.updateArea(a.copy(look = null))
+            } else {
+                desktop.setTheme(Theme())
+                desktop.setCool(Coolness(picture = cool.picture))
+            }
         }
         form.text(c, "ANY OTHER COLOUR: SETTINGS > COLOURS.", s.dim)
         overflow = (form.y - top + s.text.textSize - r.height()).coerceAtLeast(0f)

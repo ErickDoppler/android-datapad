@@ -48,6 +48,7 @@ class Looks(private val context: Context, private val look: Look) {
         backdrop?.let { c.drawBitmap(it, 0f, 0f, null) }
     }
 
+
     private fun render(w: Int, h: Int, t: Theme, cool: Coolness): Bitmap? = try {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
@@ -159,6 +160,7 @@ class Looks(private val context: Context, private val look: Look) {
     // ---------------------------------------------------------------- frames
 
     private val thick = Paint()
+    private val baseLine = Paint()
     private val dashes = Path()
     private var dashesFor: FloatArray? = null
     private var corners = FloatArray(0)
@@ -171,9 +173,11 @@ class Looks(private val context: Context, private val look: Look) {
      */
     fun drawFrames(c: Canvas, lines: FloatArray, found: List<Corners.Corner>, cw: Float, ch: Float, t: Theme, cool: Coolness) {
         thick.set(look.frame)
+        thick.color = t.frameLine
+        baseLine.set(thick)
         when (cool.frames) {
             Coolness.Frames.NONE -> {}
-            Coolness.Frames.LINE -> c.drawLines(lines, look.frame)
+            Coolness.Frames.LINE -> c.drawLines(lines, baseLine)
             Coolness.Frames.DOUBLE -> {
                 thick.strokeCap = Paint.Cap.SQUARE
                 thick.strokeWidth = look.dp(5f)
@@ -189,7 +193,7 @@ class Looks(private val context: Context, private val look: Look) {
                     thick.alpha = alpha
                     c.drawLines(lines, thick)
                 }
-                c.drawLines(lines, look.frame)
+                c.drawLines(lines, baseLine)
             }
             Coolness.Frames.DASHED -> {
                 if (dashesFor !== lines) {
@@ -241,20 +245,50 @@ class Looks(private val context: Context, private val look: Look) {
 
     // ------------------------------------------------------------ scan lines
 
-    private val scanPaint = Paint()
-    private var scanKind = Coolness.Scan.OFF
+    private val scanPaints = HashMap<Coolness.Scan, Paint>()
 
-    fun drawScanLines(c: Canvas, w: Int, h: Int, cool: Coolness) {
+    fun drawScanLines(c: Canvas, w: Int, h: Int, cool: Coolness) = drawScanLines(c, RectF(0f, 0f, w.toFloat(), h.toFloat()), cool)
+
+    /** The scan lines over [box]; the caller clips it to the shape of an area. */
+    fun drawScanLines(c: Canvas, box: RectF, cool: Coolness) {
         if (cool.scan == Coolness.Scan.OFF) return
-        if (cool.scan != scanKind) {
-            scanKind = cool.scan
+        val paint = scanPaints.getOrPut(cool.scan) {
             val scale = max(1, (look.dp(1f) / 3f).toInt())
             val period = cool.scan.period * scale
             val tile = Bitmap.createBitmap(1, period, Bitmap.Config.ARGB_8888)
             for (y in 0 until period / 2) tile.setPixel(0, y, Theme.withAlpha(0, cool.scan.alpha))
-            scanPaint.shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            Paint().apply { shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
         }
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scanPaint)
+        c.drawRect(box, paint)
+    }
+
+    // ------------------------------------------------------ one area's backdrop
+
+    private class Cached(val key: String, val bitmap: Bitmap?)
+    private val areaBackdrops = HashMap<Int, Cached>()
+
+    /**
+     * An area's own backdrop over [box]: its background colour and, when it has one, the pattern, rendered once
+     * at the size of the box. The caller has clipped to the area's shape. [picture] is the desktop's picture counter.
+     */
+    fun drawAreaBackdrop(c: Canvas, areaId: Int, box: RectF, t: Theme, cool: Coolness, picture: Int) {
+        c.drawColor(t.background)
+        if (cool.backdrop == Coolness.Backdrop.NONE) { areaBackdrops.remove(areaId); return }
+        val w = box.width().toInt()
+        val h = box.height().toInt()
+        if (w <= 0 || h <= 0) return
+        val key = "$w $h ${t.background} ${t.frame} ${cool.backdrop} ${cool.strength} $picture"
+        var cached = areaBackdrops[areaId]
+        if (cached == null || cached.key != key) {
+            cached = Cached(key, render(w, h, t, cool))
+            areaBackdrops[areaId] = cached
+        }
+        cached.bitmap?.let { c.drawBitmap(it, box.left, box.top, null) }
+    }
+
+    /** Lets go of the backdrops of areas that no longer have one of their own. */
+    fun keepAreaBackdrops(ids: Set<Int>) {
+        areaBackdrops.keys.retainAll(ids)
     }
 
     companion object {

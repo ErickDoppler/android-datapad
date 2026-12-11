@@ -24,6 +24,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import com.example.datapad.desk.Area
+import com.example.datapad.desk.Coolness
 import com.example.datapad.desk.Desktop
 import com.example.datapad.desk.Layout
 import com.example.datapad.desk.Power
@@ -202,6 +203,45 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private var frameLines = FloatArray(0)
     private var frameCorners: List<Corners.Corner> = emptyList()
 
+    /** The areas with looks of their own, as the frames were last built; null when they must be rebuilt. */
+    private var frameLookIds: Set<Int>? = null
+    private class OwnFrames(val lines: FloatArray, val corners: List<Corners.Corner>)
+    private var ownFrames: Map<Int, OwnFrames> = emptyMap()
+
+    /** The borders: those between areas on the desktop's looks, and each own-look area's own. */
+    private fun buildFrames(l: Layout, own: Set<Int>) {
+        frameLookIds = own
+        frameLines = borderLines { c, r -> l.ownerAt(c, r) } // the whole set first
+        if (own.isEmpty()) {
+            frameCorners = Corners.find(l.cols, l.rows) { c, r -> l.ownerAt(c, r) }
+            ownFrames = emptyMap()
+            return
+        }
+        // Between two areas, a border is the desktop's only when neither has a look of its own.
+        frameLines = bordersWhere { a, b -> a !in own && b !in own }
+        frameCorners = Corners.find(l.cols, l.rows) { c, r -> l.ownerAt(c, r) }
+            .filter { k -> l.ownerAt(if (k.dx > 0) k.col else k.col - 1, if (k.dy > 0) k.row else k.row - 1) !in own }
+        ownFrames = own.associateWith { id ->
+            OwnFrames(
+                bordersWhere { a, b -> a == id || b == id },
+                Corners.find(l.cols, l.rows) { c, r -> if (l.ownerAt(c, r) == id) id else -1 }
+                    .filter { k -> l.ownerAt(if (k.dx > 0) k.col else k.col - 1, if (k.dy > 0) k.row else k.row - 1) == id },
+            )
+        }
+    }
+
+    /** Lines along every cell edge between two different areas for which [keep] holds. */
+    private inline fun bordersWhere(keep: (Int, Int) -> Boolean): FloatArray {
+        val l = layout!!
+        val out = FloatList()
+        for (r in 0 until l.rows) for (c in 0 until l.cols) {
+            val k = l.ownerAt(c, r)
+            if (c < l.cols - 1) { val n = l.ownerAt(c + 1, r); if (n != k && keep(k, n)) out.line(x(c + 1), y(r), x(c + 1), y(r + 1)) }
+            if (r < l.rows - 1) { val n = l.ownerAt(c, r + 1); if (n != k && keep(k, n)) out.line(x(c), y(r + 1), x(c + 1), y(r + 1)) }
+        }
+        return out.toArray()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
         rebuildGrid()
@@ -239,8 +279,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             it.ownersCopy().contentEquals(l.ownersCopy()) } ?: false
         layout = l
         if (!sameCells) {
-            frameLines = borderLines { c, r -> l.ownerAt(c, r) }
-            frameCorners = Corners.find(l.cols, l.rows) { c, r -> l.ownerAt(c, r) }
+            frameLookIds = null // rebuilt on the next draw
             buildGeometry(l)
         }
         invalidate()
@@ -288,18 +327,20 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     }
 
     /** Paints for each zoom in use: the global symbol size times the area's zoom. */
-    private val styles = HashMap<Float, ToolStyle>()
+    private val styles = HashMap<Pair<Float, Theme?>, ToolStyle>()
 
-    private fun styleFor(zoom: Float): ToolStyle = styles.getOrPut(zoom) {
+    /** The paints for [zoom]; [own] is an area's own colours, or null for the desktop's. */
+    private fun styleFor(zoom: Float, own: Theme? = null): ToolStyle = styles.getOrPut(zoom to own) {
         val size = look.sp(desktop.symbolSp) * zoom
-        val text = Paint(look.text).apply { textSize = size }
+        val accent = own?.main ?: look.accent
+        val text = Paint(look.text).apply { textSize = size; if (own != null) color = own.ink }
         ToolStyle(
             text = text,
             big = Paint(text).apply { textSize = size * 2.2f },
-            dim = Paint(look.textDim).apply { textSize = size },
-            line = Paint(look.frame).apply { color = look.accent; alpha = 110; isAntiAlias = true },
-            fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.accent },
-            needle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ToolStyle.needleColor(look.accent) },
+            dim = Paint(look.textDim).apply { textSize = size; if (own != null) color = own.dim },
+            line = Paint(look.frame).apply { color = accent; alpha = 110; isAntiAlias = true },
+            fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent },
+            needle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ToolStyle.needleColor(accent) },
         )
     }
 
@@ -970,7 +1011,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             item.id == "cool" -> {
                 leaveMode()
-                showPanel(-1, CoolPanel(desktop) { choosePicture?.invoke() })
+                showPanel(-1, CoolPanel(desktop, menu.areaId) { choosePicture?.invoke() })
             }
             item.id == "save" -> {
                 leaveMode()
@@ -1526,7 +1567,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         for (a in l.areas) {
             val tool = runtime.tool(a.id) ?: continue
             val g = geometry[a.id] ?: continue // no cells on this grid
-            val s = styleFor(a.zoom)
+            val s = styleFor(a.zoom, a.look?.theme)
             canvas.save()
             if (g.isRect) canvas.clipRect(g.box) else canvas.clipPath(g.clip)
             if (isIcon(a.id)) {
@@ -1604,9 +1645,27 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         var animating = false
 
         val cool = desktop.cool
+        val ownLooks = l.areas.filter { it.look != null && geometry[it.id] != null }
+        val ownIds = ownLooks.map { it.id }.toSet()
+        if (frameLookIds != ownIds) buildFrames(l, ownIds)
         looks.drawBackdrop(canvas, width, height, desktop.theme, cool)
+        // An area with looks of its own has its own background and backdrop.
+        for (a in ownLooks) {
+            val g = geometry.getValue(a.id)
+            canvas.save()
+            if (g.isRect) canvas.clipRect(g.box) else canvas.clipPath(g.clip)
+            looks.drawAreaBackdrop(canvas, a.id, g.box, a.look!!.theme, a.look.cool, desktop.cool.picture)
+            canvas.restore()
+        }
+        looks.keepAreaBackdrops(ownIds)
         drawTools(canvas, l)
-        looks.drawFrames(canvas, frameLines, frameCorners, width.toFloat() / l.cols, height.toFloat() / l.rows, desktop.theme, cool)
+        val cw = width.toFloat() / l.cols
+        val ch = height.toFloat() / l.rows
+        looks.drawFrames(canvas, frameLines, frameCorners, cw, ch, desktop.theme, cool)
+        for (a in ownLooks) {
+            val f = ownFrames[a.id] ?: continue
+            looks.drawFrames(canvas, f.lines, f.corners, cw, ch, a.look!!.theme, a.look.cool)
+        }
 
         when (mode) {
             Mode.DESK -> drawHelpButton(canvas, l)
@@ -1668,7 +1727,24 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
         }
 
-        looks.drawScanLines(canvas, width, height, cool)
+        // Scan lines: the desktop's over every area on its looks, each own-look area's own over itself.
+        if (cool.scan != Coolness.Scan.OFF) {
+            canvas.save()
+            for (a in ownLooks) {
+                val g = geometry.getValue(a.id)
+                if (g.isRect) canvas.clipOutRect(g.box) else canvas.clipOutPath(g.clip)
+            }
+            looks.drawScanLines(canvas, width, height, cool)
+            canvas.restore()
+        }
+        for (a in ownLooks) {
+            if (a.look!!.cool.scan == Coolness.Scan.OFF) continue
+            val g = geometry.getValue(a.id)
+            canvas.save()
+            if (g.isRect) canvas.clipRect(g.box) else canvas.clipPath(g.clip)
+            looks.drawScanLines(canvas, g.box, a.look.cool)
+            canvas.restore()
+        }
         updateVideos(l)
 
         if (animating) postInvalidateOnAnimation()

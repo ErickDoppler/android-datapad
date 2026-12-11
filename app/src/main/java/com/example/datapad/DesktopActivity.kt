@@ -571,7 +571,7 @@ class DesktopActivity : Activity() {
             part.delete()
             runOnUiThread {
                 if (!ok) desktop.flash("THAT PICTURE CANNOT BE READ")
-                else app.desktop.setCool(app.desktop.cool.copy(backdrop = Coolness.Backdrop.PICTURE, picture = app.desktop.cool.picture + 1))
+                else app.desktop.setCool(app.desktop.cool.copy(picture = app.desktop.cool.picture + 1)) // the backdrop was chosen before asking
             }
         }.start()
     }

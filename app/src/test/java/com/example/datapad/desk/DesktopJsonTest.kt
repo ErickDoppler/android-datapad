@@ -59,6 +59,15 @@ class DesktopJsonTest {
     }
 
     @Test
+    fun anAreasOwnLookRoundTrips() {
+        val look = AreaLook(Tone.AMBER.theme, Coolness(scan = Coolness.Scan.HEAVY, frames = Coolness.Frames.CORNERS, backdrop = Coolness.Backdrop.HEX))
+        val l = (Layout.single(2, 1).withArea(Area(0, tool = "clock", look = look)) as Layout.Edit.Ok).layout
+        val back = DesktopJson.read(DesktopJson.write(DesktopState(layout = l)))!!.layout!!
+        assertEquals(look, back.area(0)!!.look)
+        assertNull(DesktopJson.read(DesktopJson.write(DesktopState(layout = Layout.single(2, 1))))!!.layout!!.area(0)!!.look)
+    }
+
+    @Test
     fun unknownTriggersAreDropped() {
         val s = DesktopJson.read(
             """{"format":1,"layout":{"cols":1,"rows":1,"nextId":1,"cells":"0*1","areas":[{"id":0,"power":"stop","triggers":["face_down","warp_core"]}]}}"""
