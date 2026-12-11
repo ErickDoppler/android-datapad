@@ -8,7 +8,16 @@ Early work in progress. See [docs/VISION.md](docs/VISION.md) for the plan.
 
 ## Screenshots
 
-Ready-made desktops from **DESKTOPS** in any area's menu, drawn on an Android
+Taken on a Samsung Galaxy Note 3 (Android 11):
+
+| | |
+|---|---|
+| ![Launchpad](docs/screenshots/launchpad.jpg) | ![Desktops list](docs/screenshots/desktops-list.jpg) |
+| **Launchpad**: square icons by use; battery, clock, level, compass and Zooda live on the right | **Swipe from the left edge**: the list of desktops |
+| ![Help](docs/screenshots/help.jpg) | ![USB OTG](docs/screenshots/otg.jpg) |
+| **Help**: the guide, opened from the ? icon | **USB OTG**: the drive plugged into the tablet, tap to open it |
+
+Older ready-made desktops from **DESKTOPS** in any area's menu, drawn on an Android
 emulator. The radio, the ADS-B aircraft and their **SIMULATED** captions are the
 built-in simulation (there is no antenna on an emulator), and gauges that need
 motion read zero because the emulator is not moving.
