@@ -25,4 +25,12 @@ interface Panel {
     fun draw(c: Canvas, r: RectF, s: ToolStyle)
     fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean
     fun onClosed() {}
+
+    /** Given by the desktop when the panel opens: shows or hides the soft keyboard for it. */
+    fun attach(keyboard: (Boolean) -> Unit) {}
+
+    /** Typing, while the panel holds the keyboard. */
+    fun onText(t: String) {}
+    fun onKey(code: Int, ctrl: Boolean): Boolean = false
+    fun onKeyboardClosed() {}
 }

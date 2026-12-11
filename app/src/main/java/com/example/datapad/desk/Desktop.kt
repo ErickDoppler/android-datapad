@@ -51,7 +51,7 @@ class Desktop(private val store: DesktopStore) {
     /** The layout as last edited, or null before the first grid existed. */
     val layout: Layout? get() = state.layout
 
-    /** Called after every change (edit, power change, Load All). */
+    /** Called after every change (edit, power change, a saved desktop loaded). */
     fun addListener(l: () -> Unit) {
         listeners += l
     }
@@ -80,16 +80,31 @@ class Desktop(private val store: DesktopStore) {
         return true
     }
 
-    fun saveAll(): Boolean = store.saveSnapshot(state)
+    /** The desktops the user saved. */
+    val saves = DesktopSaves(store.savesDir).also { saves ->
+        // The old single snapshot becomes the first save.
+        store.takeLegacySnapshot()?.let { (s, time) ->
+            saves.add(saves.nameFor("Snapshot", time), s, time)
+        }
+    }
 
-    fun hasSnapshot(): Boolean = store.hasSnapshot()
+    /** What the desktop is called, or empty. */
+    val name: String get() = state.name
 
-    /** Replaces the desktop with the Save All snapshot. False if there is none or it is unreadable. */
-    fun loadAll(): Boolean {
-        val snap = store.loadSnapshot() ?: return false
-        state = snap
+    /** The whole desktop as it is now, to save. */
+    val current: DesktopState get() = state
+
+    /** A ready-made desktop's layout replaces the layout; its name becomes the desktop's. */
+    fun commit(layout: Layout, name: String) {
+        state = state.copy(layout = layout, name = name)
         store.saveLive(state)
         listeners.toList().forEach { it() }
-        return true
+    }
+
+    /** Replaces everything (layout, colours, screensaver, looks) with a saved desktop. */
+    fun replaceWith(s: DesktopState) {
+        state = s
+        store.saveLive(state)
+        listeners.toList().forEach { it() }
     }
 }

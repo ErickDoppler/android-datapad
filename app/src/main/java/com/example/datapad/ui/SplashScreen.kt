@@ -233,7 +233,7 @@ class SplashScreen(
                 Row("DESKTOPS", "fifteen layouts, five blank ones; or swipe across the screen"),
                 Row("ADD COOLNESS", "tones, frames, scan lines, backdrop"),
                 Row("SETTINGS", "colours, screensaver, lock, ZZZ"),
-                Row("SAVE / LOAD ALL", "keep a snapshot"),
+                Row("SAVE / LOAD DESKTOP", "named copies"),
                 Row("HELP", "this screen again"),
                 Row("LOCK NOW", "with a PIN or password set"),
                 Row("SHADOW", "go dark; corners get you out"),

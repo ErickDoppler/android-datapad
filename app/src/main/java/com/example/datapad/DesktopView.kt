@@ -26,6 +26,8 @@ import android.view.ViewConfiguration
 import com.example.datapad.desk.Area
 import com.example.datapad.desk.Coolness
 import com.example.datapad.desk.Desktop
+import com.example.datapad.desk.DesktopSaves
+import com.example.datapad.desk.SavedDesktop
 import com.example.datapad.desk.Layout
 import com.example.datapad.desk.Power
 import com.example.datapad.desk.Presets
@@ -43,6 +45,7 @@ import com.example.datapad.ui.SoftKeys
 import com.example.datapad.ui.Panel
 import com.example.datapad.ui.SettingsPanel
 import com.example.datapad.ui.CoolPanel
+import com.example.datapad.ui.SavesPanel
 import com.example.datapad.ui.Looks
 import com.example.datapad.ui.VideoSlot
 import com.example.datapad.desk.Corners
@@ -88,7 +91,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             if (mode == Mode.MENU && layout?.area(menu.areaId) == null) leaveMode()
             if (mode == Mode.PANEL && panelArea >= 0 && runtime.tool(panelArea) == null) leaveMode()
-            if (keyArea >= 0 && runtime.tool(keyArea) == null) dropKeyboard()
+            if (keyArea >= 0 && keyArea != PANEL_KEY && runtime.tool(keyArea) == null) dropKeyboard()
         }
     }
 
@@ -897,17 +900,33 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         items += ContextMenu.Item("desks", "DESKTOPS")
         items += ContextMenu.Item("cool", "ADD COOLNESS")
         items += ContextMenu.Item("settings", "SETTINGS")
-        items += ContextMenu.Item("save", "SAVE ALL")
-        items += ContextMenu.Item("load", "LOAD ALL", desktop.hasSnapshot())
+        items += ContextMenu.Item("saves", "SAVE / LOAD DESKTOP")
         items += ContextMenu.Item("help", "HELP")
         if (security?.store?.secret != null) items += ContextMenu.Item("lock", "LOCK NOW")
         if (security != null) items += ContextMenu.Item("shadow", "SHADOW")
         return items
     }
 
-    private fun presetItems(): List<ContextMenu.Item> =
-        Presets.all.map { ContextMenu.Item("dpick:${it.id}", it.name) } +
-            ContextMenu.Item("desksblank", "BLANK LAYOUTS...") + ContextMenu.Item("back", "< BACK")
+    /** The ready-made desktops (a saved one of the same name stands in for it) and the saved ones added from SAVE / LOAD DESKTOP. */
+    private fun presetItems(): List<ContextMenu.Item> {
+        val saves = desktop.saves
+        val shown = HashSet<String>()
+        val items = ArrayList<ContextMenu.Item>()
+        for (p in Presets.all) {
+            val over = saves.overriding(p.name)
+            if (over != null) { shown += over.id; items += ContextMenu.Item("spick:${over.id}", p.name) }
+            else items += ContextMenu.Item("dpick:${p.id}", p.name)
+        }
+        for (s in saves.inMenu()) if (s.id !in shown) items += ContextMenu.Item("spick:${s.id}", s.name.uppercase(java.util.Locale.US))
+        return items + ContextMenu.Item("saves", "SAVE / LOAD DESKTOP...") + ContextMenu.Item("desksblank", "BLANK LAYOUTS...") + ContextMenu.Item("back", "< BACK")
+    }
+
+    /** A saved desktop replaces the open one, colours and all. */
+    private fun loadSavedDesktop(s: SavedDesktop) {
+        desktop.replaceWith(s.state)
+        rebuildGrid() // the save may carry another symbol size
+        flash("DESKTOP: ${s.name}")
+    }
 
     private fun selectItems(areaId: Int): List<ContextMenu.Item> {
         val current = layout!!.area(areaId)!!.tool
@@ -946,11 +965,23 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             item.id == "desks" -> menu.reopen("DESKTOPS", presetItems())
             item.id == "desksblank" -> menu.reopen("BLANK DESKTOPS", Presets.blanks.map { ContextMenu.Item("dpick:${it.id}", it.name) } +
                 ContextMenu.Item("desks", "< BACK"))
+            item.id.startsWith("spick:") -> {
+                val s = desktop.saves.get(item.id.removePrefix("spick:")) ?: return
+                menu.reopen("REPLACE THE DESKTOP WITH ${s.name}?", listOf(
+                    ContextMenu.Item("syes:${s.id}", "YES, REPLACE (SAVE FIRST TO KEEP IT)"),
+                    ContextMenu.Item("desks", "< BACK"),
+                ))
+            }
+            item.id.startsWith("syes:") -> {
+                val s = desktop.saves.get(item.id.removePrefix("syes:"))
+                leaveMode()
+                if (s != null) loadSavedDesktop(s)
+            }
             item.id.startsWith("dpick:") -> {
                 val p = Presets.byId(item.id.removePrefix("dpick:")) ?: return
                 // It replaces what is on the screen: ask, and say how to keep the old one.
                 menu.reopen("REPLACE THE DESKTOP WITH ${p.name}?", listOf(
-                    ContextMenu.Item("dyes:${p.id}", "YES, REPLACE (SAVE ALL FIRST TO KEEP IT)"),
+                    ContextMenu.Item("dyes:${p.id}", "YES, REPLACE (SAVE FIRST TO KEEP IT)"),
                     ContextMenu.Item("desks", "< BACK"),
                 ))
             }
@@ -959,7 +990,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 leaveMode()
                 val built = p?.let { Presets.build(it, layout!!.cols, layout!!.rows, (cellH / cellW).toDouble()) }
                 if (built == null) flash("CANNOT FIT THAT DESKTOP") else {
-                    commit(built)
+                    desktop.commit(built, DesktopSaves.title(p.name))
                     flash("DESKTOP: ${p.name}")
                 }
             }
@@ -1013,18 +1044,19 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 leaveMode()
                 showPanel(-1, CoolPanel(desktop, menu.areaId) { choosePicture?.invoke() })
             }
-            item.id == "save" -> {
+            item.id == "saves" -> {
                 leaveMode()
-                flash(if (desktop.saveAll()) "SAVED" else "SAVE FAILED")
-            }
-            item.id == "load" -> {
-                leaveMode()
-                if (desktop.loadAll()) {
-                    rebuildGrid() // the snapshot may carry another symbol size
-                    flash("LOADED")
-                } else {
-                    flash(if (desktop.hasSnapshot()) "SAVED DESKTOP IS DAMAGED" else "NOTHING SAVED YET")
-                }
+                showPanel(-1, SavesPanel(desktop, object : SavesPanel.Host {
+                    override fun loadPreset(p: Presets.Preset): Boolean {
+                        val built = Presets.build(p, layout!!.cols, layout!!.rows, (cellH / cellW).toDouble()) ?: return false
+                        desktop.commit(built, DesktopSaves.title(p.name))
+                        flash("DESKTOP: ${p.name}")
+                        return true
+                    }
+                    override fun loadSaved(s: SavedDesktop) = loadSavedDesktop(s)
+                    override fun close() = leaveMode()
+                    override fun redraw() = invalidate()
+                }))
             }
         }
     }
@@ -1217,6 +1249,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         return isAttachedToWindow
     }
 
+    /** The keyboard held by the open panel (rename), not by an area. */
+    private fun panelKeyboard(show: Boolean) {
+        if (show) { setKeyboard(PANEL_KEY, true) } else if (keyArea == PANEL_KEY) dropKeyboard()
+    }
+
     /** Closes the soft keyboard and lets go of the typing area (the lock screen is going up). */
     fun releaseKeyboard() = dropKeyboard()
 
@@ -1227,7 +1264,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         imm?.hideSoftInputFromWindow(windowToken, 0)
         imm?.restartInput(this)
         runtime.keyboardTop = Float.MAX_VALUE
-        runtime.tool(old)?.onKeyboardClosed()
+        if (old == PANEL_KEY) panel?.onKeyboardClosed() else runtime.tool(old)?.onKeyboardClosed()
     }
 
     override fun onCheckIsTextEditor() = keyArea >= 0
@@ -1288,6 +1325,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private fun typeText(text: CharSequence) {
         onUserActivity?.invoke()
+        if (keyArea == PANEL_KEY) { panel?.onText(text.filter { it >= ' ' }.toString()); return }
         val tool = runtime.tool(keyArea) ?: return
         val run = StringBuilder()
         for (ch in text) {
@@ -1303,6 +1341,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private fun editKey(code: Int, ctrl: Boolean): Boolean {
         onUserActivity?.invoke()
+        if (keyArea == PANEL_KEY) return panel?.onKey(code, ctrl) == true
         return runtime.tool(keyArea)?.onKey(code, ctrl) == true
     }
 
@@ -1416,6 +1455,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         if (mode != Mode.DESK) leaveMode()
         panel = p
         panelArea = areaId
+        p.attach { show -> panelKeyboard(show) }
         val m = if (p.bare) 0f else look.dp(24f)
         val w = if (p.wide || p.bare) width - 2 * m else minOf(width - 2 * m, look.dp(760f))
         val h = height - 2 * m
@@ -1829,6 +1869,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ESCAPE,
         )
         /** Keys the system and the activity keep. */
+        /** keyArea while the open panel, not an area, holds the keyboard. */
+        const val PANEL_KEY = Int.MAX_VALUE - 1
         val SYSTEM_KEYS = setOf(
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
             KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_APP_SWITCH,

@@ -230,7 +230,7 @@ class HelpPanel(private val version: String) : Panel {
             y = para(c, p.about.uppercase(java.util.Locale.US), s.dim, x, y, w) + s.dim.fontSpacing * 0.6f
             val tools = Presets.toolsOf(p).mapNotNull { id -> ToolRegistry.byId(id)?.label }.distinct()
             if (tools.isNotEmpty()) y = para(c, "TOOLS: " + tools.joinToString(", "), s.dim, x, y, w) + s.dim.fontSpacing * 0.6f
-            y = para(c, "USE IT: MENU > DESKTOPS > ${p.name}. IT REPLACES THE DESKTOP; SAVE ALL FIRST TO KEEP YOURS.", s.dim, x, y, w)
+            y = para(c, "USE IT: MENU > DESKTOPS > ${p.name}. IT REPLACES THE DESKTOP; SAVE IT FIRST TO KEEP YOURS.", s.dim, x, y, w)
             return y
         }
         c.drawText("DESKTOPS  ${all.size}", x, y - s.text.ascent(), s.text)

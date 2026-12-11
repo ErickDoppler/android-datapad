@@ -10,7 +10,8 @@ import java.io.File
  *
  *  - `desktop.json`: the live desktop, written after every edit so a restart
  *    (or Android killing us) never loses the layout.
- *  - `desktop-saved.json`: the snapshot Save All writes and Load All restores.
+ *  - `saves/`: the desktops the user saved (see [DesktopSaves]).
+ *  - `desktop-saved.json`: the old Save All snapshot, imported into `saves/` once.
  *
  * Writes go through [AtomicFile], so a crash mid-write leaves the old file. A
  * file that will not parse is kept beside the original as `.bad` for diagnosis
@@ -28,11 +29,16 @@ class DesktopStore(context: Context) {
         if (!frozen) write(live, state)
     }
 
-    fun hasSnapshot(): Boolean = saved.baseFile.exists()
+    val savesDir = File(dir, "saves")
 
-    fun saveSnapshot(state: DesktopState): Boolean = !frozen && write(saved, state)
-
-    fun loadSnapshot(): DesktopState? = read(saved)
+    /** The old Save All snapshot, once: handed back and removed so it is imported a single time. */
+    fun takeLegacySnapshot(): Pair<DesktopState, Long>? {
+        if (!saved.baseFile.exists()) return null
+        val state = read(saved)
+        val time = saved.baseFile.lastModified()
+        if (state != null) saved.delete()
+        return state?.let { it to time }
+    }
 
     private fun read(f: AtomicFile): DesktopState? {
         if (!f.baseFile.exists()) return null

@@ -15,6 +15,8 @@ data class DesktopState(
     val saver: SaverConfig = SaverConfig(),
     /** The looks chosen in ADD COOLNESS. */
     val cool: Coolness = Coolness(),
+    /** What the desktop is called (the ready-made one it began as, or the save it was loaded from); empty when unknown. */
+    val name: String = "",
 ) {
     companion object {
         const val DEFAULT_SYMBOL_SP = 14f
@@ -39,6 +41,7 @@ object DesktopJson {
         o.put("theme", state.theme.toJson())
         o.put("saver", state.saver.toJson())
         o.put("cool", state.cool.toJson())
+        if (state.name.isNotEmpty()) o.put("name", state.name)
         return o.toString(1)
     }
 
@@ -59,6 +62,7 @@ object DesktopJson {
                     Theme.fromJson(o.optJSONObject("theme")),
                     SaverConfig.fromJson(o.optJSONObject("saver")),
                     Coolness.fromJson(o.optJSONObject("cool")),
+                    o.optString("name"),
                 )
             }
         }
