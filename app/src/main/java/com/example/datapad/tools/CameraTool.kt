@@ -288,10 +288,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         chars = ch
         front = ch.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
         sensorOrientation = ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-        if (kindOf(id) == 3) {
-            status = "DEPTH CAMERA: SEE THE DISTANCE TOOL"
-            return
-        }
+        if (kindOf(id) == 3) return openDepth(mgr, id, ch)
         val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         if (map == null) {
             status = "CAMERA GIVES NO PICTURE"
@@ -361,7 +358,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
                     try {
                         val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                             addTarget(pr.surface)
-                            applyControls(this, false)
+                            if (!depthMode) applyControls(this, false)
                         }
                         s.setRepeatingRequest(req.build(), null, handler)
                     } catch (e: Exception) {
@@ -428,6 +425,109 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         }
     }
 
+    /** True while the picture is a depth camera's, coloured by distance. */
+    @Volatile private var depthMode = false
+    private var rangeMin = 0f
+    private var rangeMax = 0f
+    private var rangeInit = false
+    private var depthPixels = IntArray(0)
+    private val depthLut: IntArray by lazy { IntArray(256) { Color.HSVToColor(floatArrayOf(270f * it / 255f, 1f, 1f)) } }
+
+    /** A depth-only camera: the largest DEPTH16 size, coloured near (red) to far (violet) over what is in view. */
+    private fun openDepth(mgr: CameraManager, id: String, ch: CameraCharacteristics) {
+        if (!permitted()) { status = "NO PERMISSION - MENU: ALLOW CAMERA"; return }
+        val size = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(ImageFormat.DEPTH16)
+            ?.maxByOrNull { it.width * it.height }
+        if (size == null) { status = "DEPTH CAMERA GIVES NO PICTURE"; return }
+        depthMode = true
+        rangeInit = false
+        val gen = ++generation
+        val t = HandlerThread("datapad-camera").also { it.start() }
+        thread = t
+        val h = Handler(t.looper)
+        handler = h
+        status = "OPENING DEPTH"
+        try {
+            val pr = ImageReader.newInstance(size.width, size.height, ImageFormat.DEPTH16, 2)
+            pr.setOnImageAvailableListener({ r ->
+                val img = try { r.acquireLatestImage() } catch (_: Exception) { null } ?: return@setOnImageAvailableListener
+                try { if (gen == generation) colorizeDepth(img) } catch (e: Exception) { Log.w(TAG, "depth frame lost", e) } finally { img.close() }
+            }, h)
+            previewReader = pr
+            @Suppress("MissingPermission")
+            mgr.openCamera(id, object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) {
+                    if (gen != generation) { camera.close(); return }
+                    device = camera
+                    startSession(camera, gen)
+                }
+                override fun onDisconnected(camera: CameraDevice) { camera.close(); if (gen == generation) fail(gen, "CAMERA TAKEN - GO AGAIN") }
+                override fun onError(camera: CameraDevice, error: Int) { camera.close(); if (gen == generation) fail(gen, "CAMERA ERROR $error") }
+            }, h)
+        } catch (e: Exception) {
+            Log.w(TAG, "depth open failed", e)
+            close("CAMERA UNAVAILABLE")
+        }
+    }
+
+    /** Camera thread: DEPTH16 samples (13 bits of millimetres, 3 of confidence) to a coloured frame. */
+    private fun colorizeDepth(img: android.media.Image) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastFrameAt < FRAME_GAP_MS) return
+        lastFrameAt = now
+        val w = img.width
+        val h = img.height
+        val plane = img.planes[0]
+        val stride = plane.rowStride / 2
+        val sb = plane.buffer.asShortBuffer()
+        val data = ShortArray(sb.remaining()).also { sb.get(it) }
+        var lo = Int.MAX_VALUE
+        var hi = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val m = com.example.datapad.depth.DepthMath.mm(data[y * stride + x].toInt() and 0xFFFF)
+            if (m > 0) { if (m < lo) lo = m; if (m > hi) hi = m }
+        }
+        if (hi > 0) {
+            if (!rangeInit) { rangeMin = lo.toFloat(); rangeMax = hi.toFloat(); rangeInit = true }
+            else { rangeMin += 0.25f * (lo - rangeMin); rangeMax += 0.25f * (hi - rangeMax) }
+        }
+        val k = 255f / maxOf(rangeMax - rangeMin, 150f)
+        if (depthPixels.size != w * h) depthPixels = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val m = com.example.datapad.depth.DepthMath.mm(data[y * stride + x].toInt() and 0xFFFF)
+            depthPixels[y * w + x] = if (m == 0) depthLut[255] else depthLut[((m - rangeMin) * k).toInt().coerceIn(0, 255)]
+        }
+        synchronized(frameLock) {
+            val b = frame?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            b.setPixels(depthPixels, 0, w, 0, 0, w, h)
+            frame = b
+            frameTurn = CameraMath.rotationFor(sensorOrientation, CameraMath.degrees(DisplayRotation.rotation), front)
+        }
+        if (status != null) status = null
+        ctx.redraw(50)
+    }
+
+    /** The coloured depth picture, saved as a JPEG. */
+    private fun shootDepth() {
+        val copy = synchronized(frameLock) { frame?.copy(Bitmap.Config.ARGB_8888, false) }
+        if (copy == null || status != null) return say("NO PICTURE TO TAKE")
+        Thread {
+            try {
+                val dir = File(ctx.app.getExternalFilesDir(null) ?: ctx.app.filesDir, "Camera")
+                dir.mkdirs()
+                val stamp = "DEPTH_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                var f = File(dir, "$stamp.jpg")
+                var n = 1
+                while (f.exists()) f = File(dir, "${stamp}_${n++}.jpg")
+                FileOutputStream(f).use { copy.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+                main.post { ctx.publish("photo", f.path); say("SAVED ${f.name}") }
+            } catch (e: Exception) {
+                Log.w(TAG, "save failed", e)
+                main.post { say("COULD NOT SAVE") }
+            }
+        }.start()
+    }
+
     private fun openIp(cam: com.example.datapad.ipcam.IpCamera) {
         status = "OPENING ${cam.name}"
         front = false
@@ -463,6 +563,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         main.removeCallbacks(startBurst)
         if (recorder != null) finishRecording(restart = false)
         generation++
+        depthMode = false
         ipSource?.stop()
         ipSource = null
         try { session?.close() } catch (_: Exception) {}
@@ -519,6 +620,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     private fun shoot() {
         if (ipSource != null) return shootIp()
+        if (depthMode) return shootDepth()
         val cam = device
         val s = session
         val sr = stillReader
@@ -637,6 +739,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     // ------------------------------------------------------------ video
 
     private fun toggleRecord() {
+        if (depthMode) return say("VIDEO NEEDS A COLOUR CAMERA")
         if (ipSource != null) return say("VIDEO NEEDS THE DEVICE'S OWN CAMERA")
         if (recorder != null) finishRecording(restart = true) else startRecording()
     }
