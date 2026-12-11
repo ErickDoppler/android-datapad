@@ -205,15 +205,24 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     private fun ipAt(): com.example.datapad.ipcam.IpCamera? = ipcams.getOrNull(lens - ids().size)
 
     /** Every camera the list offers. */
-    private fun cameraCount() = ids().size + ipcams.size
+    private fun cameraCount() = ids().size + ipcams.size + usbOnly().size
 
     /** The list the flip button shows: BACK, FRONT, USB, DEPTH, each numbered when there are several. */
     private fun cameraLabels(): List<String> {
         val kinds = sortedIds().map { kindOf(it) }
         val names = arrayOf("BACK", "FRONT", "USB CAMERA", "DEPTH", "CAMERA")
         val seen = IntArray(5)
-        return kinds.map { k -> if (kinds.count { it == k } > 1) "${names[k]} ${++seen[k]}" else names[k] } + ipcams.map { "IP: " + it.name }
+        return kinds.map { k -> if (kinds.count { it == k } > 1) "${names[k]} ${++seen[k]}" else names[k] } +
+            ipcams.map { "IP: " + it.name } + usbOnly().map { "USB: $it (NO DRIVER)" }
     }
+
+    /** Names of attached USB video devices (class 14) that Android does not give us as a camera. They cannot be shown: UVC needs isochronous transfers, which Android's Java USB API does not offer. */
+    private fun usbOnly(): List<String> = try {
+        val um = ctx.app.getSystemService(android.content.Context.USB_SERVICE) as android.hardware.usb.UsbManager
+        val video = um.deviceList.values.filter { d -> (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 14 } }
+        val exposed = sortedIds().count { kindOf(it) == 2 }
+        video.drop(exposed).map { (it.productName ?: "VIDEO DEVICE").take(20).uppercase(Locale.US) }
+    } catch (_: Exception) { emptyList() }
 
     private fun info(): Info? {
         if (info != null && infoLens == lens) return info
@@ -269,6 +278,10 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     private fun open() {
         if (device != null || ipSource != null) return
         ipAt()?.let { return openIp(it) }
+        if (lens >= ids().size + ipcams.size && lens < cameraCount()) {
+            status = "ANDROID DOES NOT GIVE THIS USB CAMERA TO APPS: UVC NEEDS A DRIVER THIS APP DOES NOT HAVE"
+            return
+        }
         val problem = check()
         if (problem != null) {
             status = problem
