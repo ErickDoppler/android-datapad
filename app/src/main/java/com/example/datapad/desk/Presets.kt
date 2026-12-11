@@ -83,10 +83,13 @@ object Presets {
             // Square areas all through, so a tool too big for its square shows its icon (the file browser, code
             // editor, runner and generators are icons at every size). The live column at the right edge is the
             // cheap ones; the GPS tool is not among them, and the map is only an icon here.
+            // One row for each kind of use: the workspace, media, signals and sound, the world around, and talking to machines.
             val icons = listOf(
-                "help", "files", "code", "runner", "tonegen", "freqgen", "camera", "gallery", "player",
-                "playlist", "map", "waterfall", "weather", "notepad", "serial", "ssh", "sms", "draw", "keypad",
-                "sdr", "adsb", "spectrum", "sensors", "forecast",
+                "help", "files", "code", "runner", "notepad",
+                "camera", "gallery", "player", "playlist", "draw",
+                "tonegen", "freqgen", "sdr", "spectrum", "waterfall",
+                "map", "adsb", "weather", "forecast", "sensors",
+                "ssh", "serial", "sms", "keypad",
             )
             val live = listOf(
                 "battery" to "{}", "clock" to """{"face":"analog"}""", "level" to "{}", "compass" to """{"view":0}""", "zooda" to "{}",
