@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.datapad"
         minSdk = 28 // Android 9
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.4"
+        versionCode = 6
+        versionName = "0.5"
     }
 
     buildTypes {
