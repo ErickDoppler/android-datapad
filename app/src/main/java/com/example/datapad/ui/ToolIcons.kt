@@ -53,6 +53,9 @@ object ToolIcons {
             ToolIcon.KEYPAD -> keypad(c, cx, cy, k)
             ToolIcon.HELP -> help(c, cx, cy, k)
             ToolIcon.FLASHLIGHT -> flashlight(c, cx, cy, k)
+            ToolIcon.WORLDCLOCK -> worldClock(c, cx, cy, k)
+            ToolIcon.STOPWATCH -> stopwatch(c, cx, cy, k)
+            ToolIcon.TIMER -> hourglass(c, cx, cy, k)
         }
         if (label != null) {
             word.textSize = k * 0.34f
@@ -262,6 +265,42 @@ object ToolIcons {
         c.drawPath(path, line)
         c.drawLine(x, y + k * 0.15f, x, y + k * 0.45f, line)
         for (a in -1..1) c.drawLine(x + a * k * 0.5f, y - k * 0.7f - Math.abs(a) * 0.0f, x + a * k * 0.85f, y - k * 1.0f, line)
+    }
+
+    private fun worldClock(c: Canvas, x: Float, y: Float, k: Float) {
+        c.drawCircle(x, y, k * 0.95f, line)
+        oval.set(x - k * 0.4f, y - k * 0.95f, x + k * 0.4f, y + k * 0.95f)
+        c.drawOval(oval, line)
+        c.drawLine(x - k * 0.95f, y, x + k * 0.95f, y, line)
+        c.drawLine(x, y - k * 0.95f, x, y + k * 0.95f, line)
+        // Hands over the globe.
+        c.drawLine(x, y, x, y - k * 0.55f, line)
+        c.drawLine(x, y, x + k * 0.4f, y + k * 0.2f, line)
+    }
+
+    private fun stopwatch(c: Canvas, x: Float, y: Float, k: Float) {
+        c.drawCircle(x, y + k * 0.12f, k * 0.82f, line)
+        c.drawLine(x - k * 0.2f, y - k * 0.95f, x + k * 0.2f, y - k * 0.95f, line)
+        c.drawLine(x, y - k * 0.95f, x, y - k * 0.7f, line)
+        c.drawLine(x + k * 0.6f, y - k * 0.55f, x + k * 0.8f, y - k * 0.75f, line)
+        c.drawLine(x, y + k * 0.12f, x + k * 0.4f, y - k * 0.28f, line)
+    }
+
+    private fun hourglass(c: Canvas, x: Float, y: Float, k: Float) {
+        c.drawLine(x - k * 0.6f, y - k * 0.95f, x + k * 0.6f, y - k * 0.95f, line)
+        c.drawLine(x - k * 0.6f, y + k * 0.95f, x + k * 0.6f, y + k * 0.95f, line)
+        path.reset()
+        path.moveTo(x - k * 0.5f, y - k * 0.95f); path.lineTo(x - k * 0.5f, y - k * 0.6f); path.lineTo(x, y)
+        path.lineTo(x - k * 0.5f, y + k * 0.6f); path.lineTo(x - k * 0.5f, y + k * 0.95f)
+        path.moveTo(x + k * 0.5f, y - k * 0.95f); path.lineTo(x + k * 0.5f, y - k * 0.6f); path.lineTo(x, y)
+        path.lineTo(x + k * 0.5f, y + k * 0.6f); path.lineTo(x + k * 0.5f, y + k * 0.95f)
+        c.drawPath(path, line)
+        // Sand in the lower half.
+        line.style = Paint.Style.FILL
+        path.reset()
+        path.moveTo(x - k * 0.32f, y + k * 0.8f); path.lineTo(x, y + k * 0.35f); path.lineTo(x + k * 0.32f, y + k * 0.8f); path.close()
+        c.drawPath(path, line)
+        line.style = Paint.Style.STROKE
     }
 
     private fun keypad(c: Canvas, x: Float, y: Float, k: Float) {

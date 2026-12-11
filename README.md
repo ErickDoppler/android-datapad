@@ -63,6 +63,8 @@ Phase 1, all eight steps: the shell, the desktop, the tool runtime, the gauges,
 the microphone analysers, media playback and ADD COOLNESS; ahead of the plan,
 Zooda, the file browser, the code editor, the BASIC runner and the lock.
 
+- **Time tools** — a world clock (digital times for any zones you add, from a letter strip and list), a stopwatch with laps and a countdown timer that beeps and vibrates; each is an area and an icon, and the TIME TOOLS desktop shows them in neon.
+- **Per-area looks** — ADD COOLNESS from an area's menu changes that area alone: colours, backdrop, frame style and scan lines.
 - **Flashlight** — the LED as a torch, an icon on the Launchpad. A tap lights or darkens it, two taps are SOS. The
   menu sets the mode: plain, an irritating blink, strobe (pulse 0.1 s and pause 2 s to begin with, both
   adjustable), SOS, a camera buster that slides its pulse rate across the range of camera shutters, 50 Hz and 60 Hz.

@@ -176,6 +176,8 @@ class SplashScreen(
                 Row("A PANEL OPEN", "tools that are not graphing, logging or playing sleep until it closes"),
                 Row("HELP ICON", "on the LAUNCHPAD: opens this guide"),
                 Row("FLASHLIGHT", "tap: light or dark, even as an icon; two taps: SOS; hold, swipe out: mode and strobe timing"),
+                Row("WORLD CLOCK", "menu > ZONES: letter strip, tap a place to add or remove it; HOURS and SECONDS in the menu"),
+                Row("STOPWATCH / TIMER", "as an icon: tap for the buttons; timer: arrows or +1M chips to set, STOP silences the alarm"),
                 Row("USB OTG", "tap a drive: open it in the file browser; a mounted drive shows the tool over the desktop"),
                 Row("DOUBLE TAP", "recalibrate a gauge or compass, or set the level bubble to centre, and detect how it is held"),
                 Row("TRIPLE TAP", "stop / go the area's tool"),

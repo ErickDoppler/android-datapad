@@ -31,12 +31,14 @@ object Presets {
         val tool: String?,
         val x: Double, val y: Double, val w: Double, val h: Double,
         val config: String = "{}",
+        /** The area's own looks (ADD COOLNESS), or null for the desktop's. */
+        val look: AreaLook? = null,
     )
 
     class Preset(val id: String, val name: String, val about: String, val blank: Boolean = false, val slots: (Screen) -> List<Slot>)
 
-    private fun slot(tool: String?, x: Double, y: Double, w: Double, h: Double, config: String = "{}") =
-        Slot(tool, x, y, w, h, config)
+    private fun slot(tool: String?, x: Double, y: Double, w: Double, h: Double, config: String = "{}", look: AreaLook? = null) =
+        Slot(tool, x, y, w, h, config, look)
 
     /** Tool settings the presets ask for. */
     private const val GYRO = """{"rateMs":200,"details":false,"others":false,"formats":{
@@ -79,49 +81,44 @@ object Presets {
     )
 
     val all: List<Preset> = listOf(
-        Preset("launchpad", "LAUNCHPAD", "every tool as a square icon to tap, and down the right edge the few that stay live: battery, clock, level, compass, zooda. Nothing here listens to a sensor but those") { s ->
-            // Square areas all through, so a tool too big for its square shows its icon (the file browser, code
-            // editor, runner and generators are icons at every size). The live column at the right edge is the
-            // cheap ones; the GPS tool is not among them, and the map is only an icon here.
-            // One row for each kind of use: the workspace, talking to machines, signals and sound, the world around, and media.
-            val icons = listOf(
-                "help", "files", "code", "runner", "notepad",
-                "ssh", "serial", "sms", "keypad", "draw",
-                "tonegen", "freqgen", "sdr", "spectrum", "waterfall",
-                "map", "adsb", "weather", "forecast", "sensors",
-                "camera", "gallery", "player", "playlist", "flashlight",
+        Preset("launchpad", "LAUNCHPAD", "every tool as an icon to tap, and on the right the few that stay live: the weather, system, barometer, battery, clock, level, compass and zooda") { _ ->
+            // The layout the user arranged on the Note 3, a 112 by 31 grid, as fractions so it fits any screen.
+            // Only the tools on the right listen to anything; the rest are icons, which cost nothing.
+            listOf(
+                slot("help", 0.0 / 112, 0.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("files", 12.0 / 112, 0.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("code", 24.0 / 112, 0.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("runner", 36.0 / 112, 0.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("notepad", 48.0 / 112, 0.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("ssh", 0.0 / 112, 6.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("serial", 12.0 / 112, 6.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("sms", 24.0 / 112, 6.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("keypad", 36.0 / 112, 6.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("draw", 48.0 / 112, 6.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("tonegen", 0.0 / 112, 12.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("freqgen", 12.0 / 112, 12.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("sdr", 24.0 / 112, 12.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("spectrum", 36.0 / 112, 12.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("waterfall", 48.0 / 112, 12.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("map", 0.0 / 112, 18.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("adsb", 12.0 / 112, 18.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("weather", 24.0 / 112, 18.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("forecast", 36.0 / 112, 18.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("sensors", 48.0 / 112, 18.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("camera", 0.0 / 112, 24.0 / 31, 12.0 / 112, 7.0 / 31),
+                slot("gallery", 12.0 / 112, 24.0 / 31, 12.0 / 112, 7.0 / 31),
+                slot("player", 24.0 / 112, 24.0 / 31, 12.0 / 112, 7.0 / 31, """{"repeat":"all","shuffle":false}"""),
+                slot("playlist", 36.0 / 112, 24.0 / 31, 12.0 / 112, 7.0 / 31),
+                slot("flashlight", 48.0 / 112, 24.0 / 31, 12.0 / 112, 7.0 / 31, """{"mode":"plain","pulse":500,"pause":200}"""),
+                slot("weather", 60.0 / 112, 0.0 / 31, 40.0 / 112, 12.0 / 31),
+                slot("battery", 100.0 / 112, 0.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("clock", 100.0 / 112, 6.0 / 31, 12.0 / 112, 6.0 / 31, """{"face":"analog","h12":false,"sec":true}"""),
+                slot("level", 100.0 / 112, 12.0 / 31, 12.0 / 112, 6.0 / 31),
+                slot("compass", 100.0 / 112, 18.0 / 31, 12.0 / 112, 6.0 / 31, """{"view":0}"""),
+                slot("zooda", 100.0 / 112, 24.0 / 31, 12.0 / 112, 7.0 / 31),
+                slot("system", 60.0 / 112, 12.0 / 31, 40.0 / 112, 8.0 / 31),
+                slot("pressure", 60.0 / 112, 20.0 / 31, 40.0 / 112, 11.0 / 31),
             )
-            val live = listOf(
-                "battery" to "{}", "clock" to """{"face":"analog"}""", "level" to "{}", "compass" to """{"view":0}""", "zooda" to "{}",
-            )
-            // Rows of squares: five on a wide screen, more on a tall one until the icon columns and the live
-            // column fit. Whole cells both ways; the rows left over go to the last row.
-            var nr = 5
-            var hr: Int
-            var wc: Int
-            var ic: Int
-            while (true) {
-                hr = max(1, s.rows / nr)
-                wc = max(1, (hr * s.cellAspect).roundToInt())
-                ic = Math.ceil(icons.size / nr.toDouble()).toInt()
-                if (nr >= 12 || (ic + 1) * wc <= s.cols) break
-                nr++
-            }
-            val h = hr.toDouble() / s.rows
-            val w = wc.toDouble() / s.cols
-            fun rowH(row: Int) = if (row == nr - 1) 1 - row * h else h
-            val out = ArrayList<Slot>()
-            val used = Math.ceil(icons.size / ic.toDouble()).toInt()
-            for ((i, t) in icons.withIndex()) out += slot(t, (i % ic) * w, (i / ic) * h, w, if (i / ic == used - 1) 1 - (i / ic) * h else h)
-            // The cells a short last row leaves are one empty area.
-            val rem = icons.size % ic
-            if (rem != 0) out += slot(null, rem * w, (used - 1) * h, (ic - rem) * w, 1 - (used - 1) * h)
-            // The gap between is left empty, as one area.
-            val gap = 1 - (ic + 1) * w
-            if (gap > 0.001) out += slot(null, ic * w, 0.0, gap, 1.0)
-            // The last live area runs to the bottom when the screen has more rows than live tools.
-            for ((row, t) in live.withIndex()) out += slot(t.first, 1 - w, row * h, w, if (row == live.size - 1) 1 - row * h else rowH(row), t.second)
-            out
         },
         Preset("dictaphone", "DICTAPHONE", "voice notes, level meter, player, battery") { s ->
             val m = 1 - s.strip
@@ -237,6 +234,17 @@ object Presets {
                 slot("compass", 1 - c, s.bar + rest * 0.64, c, rest * 0.36),
             )
         },
+        Preset("time", "TIME TOOLS", "a world clock, a stopwatch and a timer in neon, with the battery and a clock beside them") { s ->
+            val strip = s.strip * 1.6
+            val m = 1 - strip
+            listOf(
+                slot("worldclock", 0.0, 0.0, m * 0.5, 1.0, WORLD, PINK),
+                slot("stopwatch", m * 0.5, 0.0, m * 0.5, 0.5, "{}", CYAN),
+                slot("timer", m * 0.5, 0.5, m * 0.5, 0.5, "{}", AMBER),
+                slot("battery", m, 0.0, strip, s.bar, "{}", GREEN),
+                slot("clock", m, s.bar, strip, 1 - s.bar, STRIP_CLOCK, GREEN),
+            )
+        },
         Preset("gpsmap", "GPS MAP", "the map on four fifths, and down the right: battery, weather prediction, clock and compass") { _ ->
             // The layout the user arranged on the Note 3: a 112 by 31 grid, the right strip 22 columns
             // wide, split 4, 7, 8 and 12 rows.
@@ -250,6 +258,19 @@ object Presets {
             )
         },
     )
+
+    // The TIME desktop is neon: each area in its own colour, over a pattern, with scan lines and glowing frames.
+    private fun neon(main: Int, background: Int, frame: Int, backdrop: Coolness.Backdrop, frames: Coolness.Frames, scan: Coolness.Scan) =
+        AreaLook(
+            Theme(Theme.opaque(main), Theme.opaque(background), Theme.opaque(frame), 0.8f),
+            Coolness(scan = scan, frames = frames, backdrop = backdrop, strength = 35),
+        )
+
+    private val PINK = neon(0xFF2A6D, 0x0D0221, 0xB967FF, Coolness.Backdrop.CIRCUIT, Coolness.Frames.GLOW, Coolness.Scan.FINE)
+    private val CYAN = neon(0x05D9E8, 0x01012B, 0x05D9E8, Coolness.Backdrop.GRID, Coolness.Frames.CORNERS, Coolness.Scan.FINE)
+    private val AMBER = neon(0xFFB000, 0x0A0600, 0xFF6E00, Coolness.Backdrop.HEX, Coolness.Frames.DASHED, Coolness.Scan.MEDIUM)
+    private val GREEN = neon(0x39FF14, 0x020A02, 0x39FF14, Coolness.Backdrop.STARS, Coolness.Frames.GLOW, Coolness.Scan.FINE)
+    private const val WORLD = """{"zones":["local","UTC","America/New_York","Europe/London","Asia/Tokyo","Australia/Sydney"],"sec":false}"""
 
     /** The ids of the tools a preset holds, each once, in layout order. */
     fun toolsOf(p: Preset): List<String> = p.slots(Screen(100, 30, 2.0)).mapNotNull { it.tool }.distinct()
@@ -273,7 +294,7 @@ object Presets {
             for (r in r0 until r1) for (c in c0 until c1) owner[r * cols + c] = i
         }
         for (i in owner.indices) if (owner[i] < 0) owner[i] = 0
-        val areas = slots.mapIndexed { i, s -> Area(i, tool = s.tool, config = s.config) }
+        val areas = slots.mapIndexed { i, s -> Area(i, tool = s.tool, config = s.config, look = s.look) }
         return Layout.of(cols, rows, owner, areas, slots.size)
     }
 

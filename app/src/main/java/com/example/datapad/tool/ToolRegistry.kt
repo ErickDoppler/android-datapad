@@ -2,6 +2,9 @@ package com.example.datapad.tool
 
 import com.example.datapad.desk.Trigger
 import com.example.datapad.tools.FlashlightTool
+import com.example.datapad.tools.StopwatchTool
+import com.example.datapad.tools.TimerTool
+import com.example.datapad.tools.WorldClockTool
 import com.example.datapad.tools.OtgTool
 import com.example.datapad.tools.BatteryTool
 import com.example.datapad.tools.AltimeterTool
@@ -168,6 +171,23 @@ object ToolRegistry {
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap lights it, two taps are SOS
         ) { FlashlightTool(it) },
+        ToolType(
+            "worldclock", "WORLD CLOCK", PowerClass.TIMER,
+            icon = ToolIcon.WORLDCLOCK,
+            defaultTriggers = emptySet(),
+        ) { WorldClockTool(it) },
+        ToolType(
+            "stopwatch", "STOPWATCH", PowerClass.TIMER,
+            icon = ToolIcon.STOPWATCH,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // buttons: a tap is the tool's
+        ) { StopwatchTool(it) },
+        ToolType(
+            "timer", "TIMER", PowerClass.TIMER,
+            icon = ToolIcon.TIMER,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // buttons: a tap is the tool's
+        ) { TimerTool(it) },
         ToolType(
             "otg", "USB OTG", PowerClass.TIMER,
             defaultTriggers = emptySet(),
