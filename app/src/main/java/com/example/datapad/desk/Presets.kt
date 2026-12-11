@@ -193,6 +193,15 @@ object Presets {
                 slot("compass", 1 - c, s.bar + rest * 0.64, c, rest * 0.36),
             )
         },
+        Preset("icons", "ICONS", "every tool that turns into an icon when its area is small: tap one to open it full screen") { _ ->
+            // Seven by three equal areas, each too small for its tool, so each shows its icon.
+            val tools = listOf(
+                "camera" to "{}", "gallery" to "{}", "player" to "{}", "playlist" to "{}", "adsb" to """{"src":"AUTO"}""", "map" to "{}", "battery" to "{}",
+                "spectrum" to "{}", "waterfall" to "{}", "sensors" to "{}", "forecast" to "{}", "weather" to "{}", "notepad" to "{}", "clock" to """{"face":"analog"}""",
+                "serial" to "{}", "ssh" to "{}", "sms" to "{}", "draw" to "{}", "keypad" to "{}", "level" to "{}", "compass" to "{}",
+            )
+            tools.mapIndexed { i, (t, c) -> slot(t, (i % 7) / 7.0, (i / 7) / 3.0, 1.0 / 7, 1.0 / 3, c) }
+        },
         Preset("gpsmap", "GPS MAP", "the map on four fifths, and down the right: battery, weather prediction, clock and compass") { _ ->
             // The layout the user arranged on the Note 3: a 112 by 31 grid, the right strip 22 columns
             // wide, split 4, 7, 8 and 12 rows.

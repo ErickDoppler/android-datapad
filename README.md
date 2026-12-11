@@ -234,9 +234,9 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     20 kHz) as a sine, square, triangle or saw wave; the frequency generator
     sweeps between two frequencies, up, down or both ways, on a log or linear
     scale. Both start at a quiet level and play on the alarm stream.
-  - **DESKTOPS** — in any area's menu: fourteen ready-made layouts (dictaphone,
+  - **DESKTOPS** — in any area's menu: fifteen ready-made layouts (dictaphone,
     player, radio, coding, hacker tools, analysis, gyro, hiking, aviation,
-    tech radio, marine, GPS map, levels, camera) and five blank ones (three columns, one
+    tech radio, marine, GPS map, levels, camera, icons) and five blank ones (three columns, one
     whole area, two rows, a 3 by 2 grid, a 4 by 2 grid), each with the battery
     in a 10% strip down the right edge. Asks first, because it replaces the desktop;
     SAVE ALL keeps the one you have. The ones with a battery put it small in
