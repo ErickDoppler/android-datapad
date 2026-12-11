@@ -187,6 +187,7 @@ class Runtime(
                 codeOpener = { openCode?.invoke() ?: false },
                 windowOpener = { openWindow?.invoke(it) ?: false },
                 panelCloser = { closePanel?.invoke(id) },
+                statesRefresher = { android.os.Handler(android.os.Looper.getMainLooper()).post { applyStates() } },
             )
             val tool = try {
                 type.create(ctx)

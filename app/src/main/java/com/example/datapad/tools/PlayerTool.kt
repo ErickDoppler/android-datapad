@@ -220,7 +220,8 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
     private fun toggle() = if (wantPlaying) pause() else play()
 
-    override fun keepsRunningInPanel() = deck.playing || recorder.recording
+    // Also while it has been told to play: a track picked in a playlist panel starts at once, not when the panel closes.
+    override fun keepsRunningInPanel() = deck.playing || recorder.recording || wantPlaying
 
     /** Playing now. For the screensaver's buttons. */
     val isPlaying: Boolean get() = deck.playing
@@ -265,6 +266,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
                 recorder.stop()
                 wantPlaying = true
                 load(queue.current)
+                ctx.refreshStates()
             }
             "pause" -> pause()
             "resume" -> play()

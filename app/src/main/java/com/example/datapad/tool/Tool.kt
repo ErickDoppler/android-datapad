@@ -64,6 +64,7 @@ class ToolContext(
     private val codeOpener: () -> Boolean = { false },
     private val windowOpener: (Any) -> Boolean = { false },
     private val panelCloser: () -> Unit = {},
+    private val statesRefresher: () -> Unit = {},
 ) {
     private var lastRedraw = 0L
 
@@ -92,6 +93,12 @@ class ToolContext(
      * False when no desktop window is open.
      */
     fun openPanel(): Boolean = panelOpener()
+
+    /**
+     * Asks the desktop to work out again which tools may run, now: a tool that has just been told to play, while a
+     * panel had put it to sleep, asks for this together with [Tool.keepsRunningInPanel], so it wakes at once.
+     */
+    fun refreshStates() = statesRefresher()
 
     /** Closes this tool's panel, if it is showing. Main thread. */
     fun closePanel() = panelCloser()
