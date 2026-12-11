@@ -113,6 +113,7 @@ object MediaLibrary {
             t = t.copy(
                 title = tag(MediaMetadataRetriever.METADATA_KEY_TITLE).ifEmpty { t.title },
                 artist = tag(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                album = tag(MediaMetadataRetriever.METADATA_KEY_ALBUM),
                 durationMs = tag(MediaMetadataRetriever.METADATA_KEY_DURATION).toLongOrNull() ?: 0,
             )
         } catch (e: Exception) {
@@ -130,6 +131,7 @@ object MediaLibrary {
         val columns = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DATA,
         )
         try {
             c.contentResolver.query(
@@ -141,6 +143,8 @@ object MediaLibrary {
                     out += Track(
                         ContentUris.withAppendedId(base, q.getLong(0)).toString(),
                         q.getString(1) ?: "?", artist, q.getLong(3),
+                        album = q.getString(4)?.takeIf { it != MediaStore.UNKNOWN_STRING } ?: "",
+                        file = q.getString(5) ?: "",
                     )
                 }
             }

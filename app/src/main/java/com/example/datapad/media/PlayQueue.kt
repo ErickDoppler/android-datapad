@@ -3,7 +3,19 @@ package com.example.datapad.media
 import kotlin.random.Random
 
 /** One thing to play. [uri] is a content: or file: URI as text; [durationMs] 0 when unknown. */
-data class Track(val uri: String, val title: String, val artist: String = "", val durationMs: Long = 0)
+data class Track(
+    val uri: String,
+    val title: String,
+    val artist: String = "",
+    val durationMs: Long = 0,
+    val album: String = "",
+    /** The file's own path when the library gave one (a content: URI has none of its own). */
+    val file: String = "",
+) {
+    /** The path of the file, from the library or from a file: URI; empty when unknown. */
+    val path: String
+        get() = file.ifEmpty { if (uri.startsWith("file:")) try { java.net.URI(uri).path.orEmpty() } catch (_: Exception) { "" } else "" }
+}
 
 enum class Repeat(val id: String) {
     OFF("off"), ALL("all"), ONE("one");

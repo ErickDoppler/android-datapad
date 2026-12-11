@@ -100,6 +100,10 @@ class Recorder(context: Context, private val mic: SpectrumSource) {
         val kept = !s.failed && s.samples > 0 && s.part.renameTo(s.file)
         if (!kept) s.part.delete()
         Log.i(TAG, if (kept) "saved ${s.file.name}, ${s.samples} samples" else "nothing saved")
+        if (kept) {
+            val ms = if (s.rate > 0) s.samples * 1000L / s.rate else 0L
+            PlayHistory.add(app, Track(android.net.Uri.fromFile(s.file).toString(), s.file.nameWithoutExtension, durationMs = ms))
+        }
         changed()
         return s.file.takeIf { kept }
     }

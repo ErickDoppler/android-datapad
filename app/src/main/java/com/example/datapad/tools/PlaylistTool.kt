@@ -9,8 +9,11 @@ import android.view.KeyEvent
 import com.example.datapad.files.Paths
 import com.example.datapad.ui.Form
 import java.io.File
+import com.example.datapad.media.Kind
 import com.example.datapad.media.MediaLibrary
 import com.example.datapad.media.ModArchive
+import com.example.datapad.media.SortBy
+import com.example.datapad.media.TrackOrder
 import com.example.datapad.media.Track
 import com.example.datapad.media.mediaTime
 import com.example.datapad.tool.Run
@@ -59,6 +62,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     private var target = -1
     private var note: String? = null
     private var closed = false
+    private var sortBy = SortBy.NAME
 
     private var dragY = 0f
     private var dragScroll = 0
@@ -96,6 +100,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
         val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
         target = o.optInt("player", -1)
         if (o.optString("tab") == Tab.RECORDINGS.name) tab = Tab.RECORDINGS
+        sortBy = SortBy.of(o.optString("sort"))
         recorder.addListener(recChanged)
         scan(Tab.MUSIC)
         scan(Tab.RECORDINGS)
@@ -105,7 +110,8 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
         val done: (List<Track>) -> Unit = { list ->
             if (!closed) {
                 val p = panes.getValue(which)
-                p.tracks = list
+                // The recordings keep their order, newest first; the music is ordered as chosen.
+                p.tracks = if (which == Tab.MUSIC) TrackOrder.sorted(list, sortBy) else list
                 p.scanned = true
                 if (which == tab) ctx.publish("tracks", list.size)
                 ctx.redraw(0)
@@ -115,7 +121,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     private fun save() {
-        ctx.saveConfig(JSONObject().put("player", target).put("tab", tab.name).toString())
+        ctx.saveConfig(JSONObject().put("player", target).put("tab", tab.name).put("sort", sortBy.id).toString())
     }
 
     private fun show(which: Tab) {
@@ -348,6 +354,10 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     override fun menuItems(): List<Pair<String, String>> = buildList {
         add("record" to if (recorder.recording) "STOP RECORDING" else "RECORD")
         if (players().size > 1) add("player" to "PLAYER: AREA ${player()}")
+        if (tab == Tab.MUSIC || tab == Tab.RECORDINGS) {
+            add("shuffle" to "SHUFFLE")
+            add("sort" to "SORT: ${sortBy.label} > ${sortBy.next().label}")
+        }
         add("rescan" to if (tab == Tab.ARCHIVE) "REFRESH ARCHIVE" else "RESCAN")
         if (!MediaLibrary.permitted(ctx.app)) add("allow" to "ALLOW MUSIC LIBRARY")
     }
@@ -360,6 +370,26 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                 if (all.isEmpty()) return false
                 target = all[(all.indexOf(player()) + 1) % all.size]
                 save()
+                ctx.redraw(0)
+                return true
+            }
+            "shuffle" -> {
+                val p = pane
+                p.tracks = TrackOrder.shuffled(p.tracks)
+                p.scroll = 0
+                note = "SHUFFLED"
+                ctx.redraw(0)
+                return false
+            }
+            "sort" -> {
+                sortBy = sortBy.next()
+                save()
+                for (t in listOf(Tab.MUSIC, Tab.RECORDINGS)) {
+                    val p = panes.getValue(t)
+                    p.tracks = TrackOrder.sorted(p.tracks, sortBy)
+                    p.scroll = 0
+                }
+                note = "SORTED BY ${sortBy.label}"
                 ctx.redraw(0)
                 return true
             }
@@ -467,7 +497,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                 tw += ew + pad * 2
             }
             val name = (if (on) "> " else "") + t.title + if (t.artist.isNotEmpty()) " - ${t.artist}" else ""
-            c.drawText(PlayerTool.fit(name, s.text, room - tw - pad * 2), r.left + pad, base, s.text)
+            c.drawText(PlayerTool.fit(name, s.text, room - tw - pad * 2), r.left + pad, base, kindPaint(s, TrackOrder.kind(t)))
             y += rowH
         }
         if (tracks.size > fits) {
@@ -475,6 +505,16 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             val sx = r.right - pad * 0.4f
             c.drawLine(sx, listTop + h * scroll / tracks.size, sx, listTop + h * (scroll + fits) / tracks.size, s.text)
         }
+    }
+
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** The text paint in the colour of a file type; the theme's own for plain audio. */
+    private fun kindPaint(s: ToolStyle, kind: Kind): Paint {
+        val color = kind.color ?: return s.text
+        tint.set(s.text)
+        tint.color = color
+        return tint
     }
 
     /** The MOD ARCHIVE rows: title and uploader, then SAVED or the size. */

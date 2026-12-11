@@ -11,11 +11,13 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.example.datapad.media.Deck
+import com.example.datapad.media.PlayHistory
 import com.example.datapad.media.MediaLibrary
 import com.example.datapad.media.PlayQueue
 import com.example.datapad.media.Remote
 import com.example.datapad.media.Repeat
 import com.example.datapad.media.Track
+import com.example.datapad.media.TrackOrder
 import com.example.datapad.media.mediaTime
 import com.example.datapad.tool.Run
 import com.example.datapad.tool.Tool
@@ -66,6 +68,22 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     private val recorder = ctx.sensors.recorder
     private val recChanged: () -> Unit = { ctx.redraw(0) }
     private var dragging = false
+
+    // The history list under the player when it is open as a panel.
+    private var inPanel = false
+    private val histBox = RectF()
+    private var histScroll = 0
+    private var histRow = 1f
+    private var histDragY = 0f
+    private var histDragFrom = 0
+    private var histDrag = false
+    private val histTint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onPanelShown(hosted: Boolean) {
+        inPanel = hosted
+        histScroll = 0
+        ctx.redraw(0)
+    }
     private var dragMs = 0L
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
@@ -145,8 +163,22 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
             deck.open(t.uri, 0)
             deck.run(wantPlaying)
         }
+        // What is played goes in the history, newest first; it is what the panel lists.
+        if (wantPlaying) PlayHistory.add(ctx.app, t)
         saveSoon()
         watch()
+    }
+
+    /** A tap on a row of the history: play it from there, or pause it when it is what is playing. */
+    private fun pickHistory(i: Int) {
+        val list = PlayHistory.tracks(ctx.app)
+        val t = list.getOrNull(i) ?: return
+        if (queue.current?.uri == t.uri && wantPlaying) { pause(); ctx.redraw(0); return }
+        queue.set(list, i)
+        wantPlaying = true
+        load(queue.current)
+        ctx.refreshStates()
+        ctx.redraw(0)
     }
 
     private fun onReady() {
@@ -350,6 +382,20 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     // ------------------------------------------------------------------ touch
 
     override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
+        if (inPanel && !histBox.isEmpty && histBox.contains(x, y) || histDrag) {
+            val n = PlayHistory.tracks(ctx.app).size
+            val fits = (histBox.height() / histRow).toInt().coerceAtLeast(1)
+            when (kind) {
+                TouchKind.TAP -> pickHistory(histScroll + ((y - histBox.top) / histRow).toInt())
+                TouchKind.DRAG_START -> { histDrag = true; histDragY = y; histDragFrom = histScroll }
+                TouchKind.DRAG -> {
+                    histScroll = (histDragFrom - ((y - histDragY) / histRow).toInt()).coerceIn(0, maxOf(0, n - fits))
+                    ctx.redraw(0)
+                }
+                TouchKind.DRAG_END -> histDrag = false
+            }
+            return true
+        }
         when (kind) {
             TouchKind.TAP -> when {
                 playBox.contains(x, y) -> toggle()
@@ -402,6 +448,48 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
+        if (!inPanel) { histBox.setEmpty(); drawPlayer(c, r, s); return }
+        // Open as a panel: the player on top, the last thousand things played or recorded under it.
+        val pad = s.text.textSize * 0.5f
+        val top = RectF(r.left, r.top, r.right, r.top + maxOf(r.height() * 0.4f, minOf(r.height() * 0.6f, s.text.textSize * 11f)))
+        drawPlayer(c, top, s)
+        val list = PlayHistory.tracks(ctx.app)
+        var y = top.bottom + pad * 0.3f
+        c.drawLine(r.left + pad, y, r.right - pad, y, s.line)
+        y += pad * 0.5f
+        c.drawText(fit("HISTORY  ${list.size}", s.dim, r.width() - pad * 2), r.left + pad, y - s.dim.ascent(), s.dim)
+        y += s.dim.fontSpacing + pad * 0.3f
+        histRow = s.text.fontSpacing * 1.4f
+        histBox.set(r.left + pad * 0.5f, y, r.right - pad, r.bottom - pad * 0.5f)
+        if (list.isEmpty()) {
+            c.drawText(fit("NOTHING PLAYED OR RECORDED YET", s.text, r.width() - pad * 2), r.left + pad, y - s.text.ascent(), s.text)
+            return
+        }
+        val fits = (histBox.height() / histRow).toInt().coerceAtLeast(1)
+        histScroll = histScroll.coerceIn(0, maxOf(0, list.size - fits))
+        val current = queue.current?.uri
+        for (i in histScroll until minOf(list.size, histScroll + fits)) {
+            val t = list[i]
+            val on = t.uri == current
+            val base = y + histRow / 2 - (s.text.ascent() + s.text.descent()) / 2
+            if (on) { histTint.color = s.fill.color; histTint.alpha = 50; c.drawRect(histBox.left, y, histBox.right, y + histRow, histTint) }
+            val time = if (t.durationMs > 0) mediaTime(t.durationMs) else ""
+            val tw = s.dim.measureText(time)
+            c.drawText(time, histBox.right - pad - tw, base, s.dim)
+            val kind = TrackOrder.kind(t)
+            val paint = if (kind.color == null) s.text else histTint.also { it.set(s.text); it.color = kind.color }
+            val name = (if (on) "> " else "") + t.title + if (t.artist.isNotEmpty()) " - ${t.artist}" else ""
+            c.drawText(fit(name, paint, histBox.width() - tw - pad * 3), histBox.left + pad * 0.5f, base, paint)
+            y += histRow
+        }
+        if (list.size > fits) {
+            val h = histBox.height()
+            val sx = r.right - pad * 0.4f
+            c.drawLine(sx, histBox.top + h * histScroll / list.size, sx, histBox.top + h * (histScroll + fits) / list.size, s.text)
+        }
+    }
+
+    private fun drawPlayer(c: Canvas, r: RectF, s: ToolStyle) {
         val pad = s.text.textSize * 0.5f
         val room = r.width() - pad * 2
         val t = queue.current
