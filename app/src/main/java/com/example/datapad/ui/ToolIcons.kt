@@ -40,8 +40,8 @@ object ToolIcons {
             ToolIcon.PLAYLIST -> playlist(c, cx, cy, k)
             ToolIcon.ADSB -> satellite(c, cx, cy, k, "ADS-B", s)
             ToolIcon.GPS -> satellite(c, cx, cy, k, "GPS", s)
-            ToolIcon.SPECTRUM -> ear(c, cx, cy, k, "SP", s.text.color, s)
-            ToolIcon.WATERFALL -> ear(c, cx, cy, k, "WF", s.needle.color, s)
+            ToolIcon.SPECTRUM -> mic(c, cx, cy, k, "SP", s.text.color)
+            ToolIcon.WATERFALL -> mic(c, cx, cy, k, "WF", s.needle.color)
             ToolIcon.SENSORS -> gauges(c, cx, cy, k, s)
             ToolIcon.FORECAST -> barometer(c, cx, cy, k, s)
             ToolIcon.WEATHER -> cloud(c, cx, cy, k) // the tool draws its own when it has a report
@@ -133,22 +133,17 @@ object ToolIcons {
         fit(c, name, x, y + k * 0.85f, k * 1.9f, k * 0.5f, word)
     }
 
-    /** An ear with two letters over it: the ear dim, the letters bright. */
-    private fun ear(c: Canvas, x: Float, y: Float, k: Float, name: String, letters: Int, s: ToolStyle) {
+    /** A microphone with two letters over it: the microphone dim, the letters bright. */
+    private fun mic(c: Canvas, x: Float, y: Float, k: Float, name: String, letters: Int) {
         line.alpha = 150
-        // The outer rim, open at the lower left, then down to the lobe and the canal.
-        oval.set(x - k * 0.65f, y - k * 1.0f, x + k * 0.65f, y + k * 0.55f)
-        c.drawArc(oval, 150f, 260f, false, line)
-        path.reset()
-        path.moveTo(x + k * 0.65f, y - k * 0.22f)
-        path.cubicTo(x + k * 0.65f, y + k * 0.35f, x + k * 0.1f, y + k * 0.45f, x + k * 0.1f, y + k * 0.8f)
-        path.cubicTo(x + k * 0.1f, y + k * 1.1f, x - k * 0.45f, y + k * 1.1f, x - k * 0.45f, y + k * 0.7f)
-        c.drawPath(path, line)
-        oval.set(x - k * 0.3f, y - k * 0.6f, x + k * 0.3f, y + k * 0.1f)
-        c.drawArc(oval, 120f, 250f, false, line)
+        c.drawRoundRect(x - k * 0.45f, y - k * 1.0f, x + k * 0.45f, y + k * 0.3f, k * 0.45f, k * 0.45f, line)
+        oval.set(x - k * 0.8f, y - k * 0.5f, x + k * 0.8f, y + k * 0.8f)
+        c.drawArc(oval, 0f, 180f, false, line)
+        c.drawLine(x, y + k * 0.8f, x, y + k * 1.1f, line)
+        c.drawLine(x - k * 0.4f, y + k * 1.1f, x + k * 0.4f, y + k * 1.1f, line)
         line.alpha = 255
         word.color = letters
-        fit(c, name, x + k * 0.02f, y - k * 0.1f, k * 1.2f, k * 0.62f, word)
+        fit(c, name, x, y - k * 0.4f, k * 0.8f, k * 0.5f, word)
     }
 
     private fun gauges(c: Canvas, x: Float, y: Float, k: Float, s: ToolStyle) {

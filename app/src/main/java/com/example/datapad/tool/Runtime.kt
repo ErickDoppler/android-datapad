@@ -65,9 +65,13 @@ class Runtime(
     /** The area whose panel is open (a tool opened full screen from its icon, or its settings), or -1. */
     private var panelArea = -1
 
+    /** False until the desktop view has measured the areas once; until then no tool that is halted as an icon is started. */
+    private var iconsKnown = false
+
     fun setIconified(ids: Set<Int>) {
-        if (ids == iconified) return
+        if (ids == iconified && iconsKnown) return
         iconified = ids
+        iconsKnown = true
         applyStates()
     }
 
@@ -189,7 +193,7 @@ class Runtime(
             val trig = triggersOf(inst.area)
             var st = PowerPolicy.effective(inst.area.power, trig, active)
             // Only an icon on the desktop: nothing to see, so the camera, microphone and network are let go.
-            if (st.run == Run.RUNNING && inst.type.haltAsIcon && inst.area.id in iconified && inst.area.id != panelArea) st = ToolState.HALTED
+            if (st.run == Run.RUNNING && inst.type.haltAsIcon && (!iconsKnown || inst.area.id in iconified) && inst.area.id != panelArea) st = ToolState.HALTED
             setState(inst, st)
             // Keep watching while a FACE_DOWN hold is in force, or nothing would wake it.
             if (inst.area.power == Power.RUN && Trigger.FACE_DOWN in trig) faceDownNeeded = true
