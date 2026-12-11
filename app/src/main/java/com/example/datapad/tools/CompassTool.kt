@@ -290,8 +290,20 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             return
         }
         val h = heading()
-        y += s.dim.descent() - s.big.ascent()
-        com.example.datapad.ui.TextFit.draw(c, String.format(Locale.US, "%03d° %s", Math.round(h) % 360, Heading.cardinal(h)), x, y, rect.width() - 2 * pad, s.big)
+        // A small area: the reading in the plain size at the corner, and the picture takes the room under the header.
+        val compact = rect.height() < s.big.fontSpacing * 6
+        val rp = if (compact) s.text else s.big
+        y += s.dim.descent() - rp.ascent()
+        com.example.datapad.ui.TextFit.draw(c, String.format(Locale.US, "%03d° %s", Math.round(h) % 360, Heading.cardinal(h)), x, y, rect.width() - 2 * pad, rp)
+        if (compact) {
+            val t = y + rp.descent() + pad * 0.25f
+            when (view) {
+                1 -> drawGlobe(c, rect, s, t, pad, h)
+                2 -> drawHud(c, rect, s, t, pad, h)
+                else -> drawCard(c, rect, s, t, pad, h)
+            }
+            return
+        }
         y += s.big.descent()
         if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
             y -= s.text.ascent()
@@ -568,10 +580,10 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
     /** The card turned by the heading, under a fixed lubber line at the top. */
     private fun drawCard(c: Canvas, rect: RectF, s: ToolStyle, top: Float, pad: Float, h: Float) {
         val room = min(rect.width() - 2 * pad, rect.bottom - pad - top)
-        if (room < s.text.textSize * 4) return
+        if (room < s.text.textSize * 2) return
         val cx = rect.centerX()
         val cy = top + room / 2
-        val rad = room / 2 - pad
+        val rad = room / 2 - pad * 0.5f
         stroke.color = s.fill.color
         stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
         c.drawCircle(cx, cy, rad, s.line)

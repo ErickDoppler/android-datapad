@@ -242,22 +242,31 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         val pad = pad(s)
         val x = r.left + pad
         var y = r.top + pad - s.dim.ascent()
-        c.drawText(title, x, y, s.dim)
+        val room = r.width() - 2 * pad
+        com.example.datapad.ui.TextFit.draw(c, title, x, y, room, s.dim)
         y += s.dim.descent()
         val st = status
         if (st != null) {
             y -= s.text.ascent()
-            c.drawText(st, x, y, s.text)
+            com.example.datapad.ui.TextFit.draw(c, st, x, y, room, s.text)
             y += s.text.textSize * 1.3f
         } else {
             y -= s.big.ascent()
-            c.drawText(valueText, x, y, s.big)
-            c.drawText(unit, x + s.big.measureText(valueText) + pad * 0.6f, y, s.text)
+            val vw = s.big.measureText(valueText)
+            val uw = s.text.measureText(unit) + pad * 0.6f
+            if (vw + uw <= room) {
+                c.drawText(valueText, x, y, s.big)
+                c.drawText(unit, x + vw + pad * 0.6f, y, s.text)
+            } else {
+                // Too narrow for both at full size: one scale for the pair.
+                com.example.datapad.ui.TextFit.draw(c, valueText, x, y, room * vw / (vw + uw), s.big)
+                com.example.datapad.ui.TextFit.draw(c, unit, x + room * vw / (vw + uw) + pad * 0.3f, y, room * uw / (vw + uw) - pad * 0.3f, s.text)
+            }
             y += s.big.descent() - s.text.ascent()
         }
         for (line in lines) {
             if (y > r.bottom) break
-            c.drawText(line, x, y, s.text)
+            com.example.datapad.ui.TextFit.draw(c, line, x, y, room, s.text)
             y += s.text.textSize * 1.3f
         }
     }

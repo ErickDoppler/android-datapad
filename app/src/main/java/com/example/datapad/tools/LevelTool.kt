@@ -202,8 +202,8 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
         val zeroed = if (flat) zx != 0f || zy != 0f else zr != 0f
         val head = "LEVEL  " + VIEWS[view] + (if (flat) "  FLAT" else "  ON EDGE")
         headerW = s.dim.measureText(head)
-        c.drawText(head, x, y, s.dim)
-        if (zeroed) {
+        com.example.datapad.ui.TextFit.draw(c, head, x, y, r.width() - 2 * pad, s.dim)
+        if (zeroed && s.dim.measureText(head) + s.dim.measureText("ZEROED") + pad * 3 < r.width()) {
             val z = "ZEROED"
             c.drawText(z, r.right - pad - s.dim.measureText(z), y, s.dim)
         }
@@ -223,7 +223,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             c.drawText(if (level) "LEVEL" else if (view == 0) String.format(Locale.US, "%.1f°", v) else String.format(Locale.US, "%+.1f°", v), x, y, rp)
             y += rp.descent() - s.text.ascent()
             if (view == 0 && !compact) c.drawText(String.format(Locale.US, "X %+.1f°  Y %+.1f°", tx, ty), x, y, s.text)
-            top = if (compact) cy0 + rp.ascent() + pad * 0.25f else y + pad * 2
+            top = if (compact) cy0 + rp.descent() + pad * 0.25f else y + pad * 2
             if (view == 0) drawBubble(c, r, s, top, pad, tx, ty, level) else drawTubeView(c, r, s, top, pad, v)
         } else {
             val roll = edgeAngle(ax, ay)
@@ -232,7 +232,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             c.drawText(if (level) goal else String.format(Locale.US, "%+.1f°", roll), x, y, rp)
             y += rp.descent() - s.text.ascent()
             if (!compact) c.drawText(String.format(Locale.US, "LEANS BACK %.0f°", Tilt.lean(ax, ay, az)), x, y, s.text)
-            top = if (compact) cy0 + rp.ascent() + pad * 0.25f else y + pad * 2
+            top = if (compact) cy0 + rp.descent() + pad * 0.25f else y + pad * 2
             if (view == 0) drawHorizon(c, r, s, top, pad, roll, level) else drawTubeView(c, r, s, top, pad, roll)
         }
     }
