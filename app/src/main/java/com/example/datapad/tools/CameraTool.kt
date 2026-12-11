@@ -136,6 +136,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     override fun keepsRunningInPanel() = recording
     // Network cameras: listed after the device's own; the password lives in the keystore, never in the config.
     private var ipcams: List<com.example.datapad.ipcam.IpCamera> = emptyList()
+    /** False until the user taps SCAN CAMERAS: until then only the device's own front and back cameras are used or listed. */
+    private var scanned = false
     private var ipSource: com.example.datapad.ipcam.IpCamSource? = null
     @Volatile private var lastIpJpeg: ByteArray? = null
     private val netAuth by lazy { com.example.datapad.files.NetAuth(ctx.app) }
@@ -168,6 +170,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             timer = o.optInt("timer", 0).coerceIn(0, 30)
             mirror = o.optBoolean("mirror", true)
             ipcams = com.example.datapad.ipcam.IpCamera.listFrom(o.optJSONArray("ipcams"))
+            scanned = o.optBoolean("scanned", false)
         } catch (_: Exception) {
         }
         status = check()
@@ -178,7 +181,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             JSONObject().put("lens", lens).put("prevW", prevW).put("stillMp", stillMp).put("wide", wide)
                 .put("fixedFocus", focusFixed).put("flash", flash).put("ev", ev).put("wb", wb).put("zoom", zoom.toDouble())
                 .put("quality", quality).put("grid", grid).put("video", video).put("timer", timer).put("mirror", mirror)
-                .put("ipcams", com.example.datapad.ipcam.IpCamera.listToJson(ipcams)).toString(),
+                .put("ipcams", com.example.datapad.ipcam.IpCamera.listToJson(ipcams)).put("scanned", scanned).toString(),
         )
     }
 
@@ -199,13 +202,13 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     /** Back cameras first, so lens 0 is the one people mean; a depth-only camera last. */
-    private fun sortedIds(): List<String> = ids().sortedBy { kindOf(it) }
+    private fun sortedIds(): List<String> = ids().filter { scanned || kindOf(it) <= 1 }.sortedBy { kindOf(it) }
 
     /** The network camera the lens index points at, or null when it points at one of the device's own. */
-    private fun ipAt(): com.example.datapad.ipcam.IpCamera? = ipcams.getOrNull(lens - ids().size)
+    private fun ipAt(): com.example.datapad.ipcam.IpCamera? = ipcams.getOrNull(lens - sortedIds().size)
 
     /** Every camera the list offers. */
-    private fun cameraCount() = ids().size + ipcams.size + usbOnly().size
+    private fun cameraCount() = sortedIds().size + ipcams.size + usbOnly().size
 
     /** The list the flip button shows: BACK, FRONT, USB, DEPTH, each numbered when there are several. */
     private fun cameraLabels(): List<String> {
@@ -217,7 +220,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     /** Names of attached USB video devices (class 14) that Android does not give us as a camera. They cannot be shown: UVC needs isochronous transfers, which Android's Java USB API does not offer. */
-    private fun usbOnly(): List<String> = try {
+    private fun usbOnly(): List<String> = if (!scanned) emptyList() else try {
         val um = ctx.app.getSystemService(android.content.Context.USB_SERVICE) as android.hardware.usb.UsbManager
         val video = um.deviceList.values.filter { d -> (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 14 } }
         val exposed = sortedIds().count { kindOf(it) == 2 }
@@ -278,7 +281,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     private fun open() {
         if (device != null || ipSource != null) return
         ipAt()?.let { return openIp(it) }
-        if (lens >= ids().size + ipcams.size && lens < cameraCount()) {
+        if (lens >= sortedIds().size + ipcams.size && lens < cameraCount()) {
             status = "ANDROID DOES NOT GIVE THIS USB CAMERA TO APPS: UVC NEEDS A DRIVER THIS APP DOES NOT HAVE"
             return
         }
@@ -289,7 +292,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             return
         }
         val mgr = manager ?: return
-        val list = ids()
+        val list = sortedIds()
         if (list.isEmpty()) {
             status = "NO CAMERA"
             return
@@ -912,9 +915,73 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     private val listRows = ArrayList<Pair<RectF, Int>>()
 
     private fun switchLens() {
-        if (cameraCount() < 2) return say("ONLY ONE CAMERA")
         listOpen = !listOpen
         ctx.redraw(0)
+    }
+
+    /** SCAN CAMERAS: look for modules attached to the phone beyond its own front and back cameras (USB cameras Android exposes, depth cameras, USB video devices it does not). */
+    private fun scan() {
+        val before = scanned
+        scanned = true
+        val labels = cameraLabels().drop(sortedIds().count { kindOf(it) <= 1 } + ipcams.size)
+        scanned = before
+        if (labels.isEmpty()) return say("NO EXTRA CAMERAS FOUND")
+        scanned = true
+        info = null
+        save()
+        say("FOUND: " + labels.joinToString(", "))
+    }
+
+    // CONNECT TO CAMERA: a small form that sits just above the soft keyboard.
+    private var connectOpen = false
+    private var cFocus = 0 // 0 address, 1 user, 2 password
+    private var cAddr = ""
+    private var cUser = "admin"
+    private val cPass = StringBuilder()
+    private val cform = Form()
+    private val connectBox = RectF()
+
+    private fun closeConnect() {
+        connectOpen = false
+        ctx.hideKeyboard()
+    }
+
+    private fun drawConnect(c: Canvas, r: RectF, s: ToolStyle, pad: Float) {
+        val rowH = s.text.fontSpacing * 1.5f + pad
+        val h = rowH * 5 + pad * 2
+        val bottom = minOf(r.bottom, ctx.keyboardTop) - pad
+        val top = maxOf(r.top + pad, bottom - h)
+        val w = minOf(r.width() - 2 * pad, s.text.textSize * 30f)
+        connectBox.set(r.centerX() - w / 2, top, r.centerX() + w / 2, bottom)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.BLACK
+        paint.alpha = 235
+        c.drawRect(connectBox, paint)
+        paint.alpha = 255
+        c.drawRect(connectBox, s.line)
+        cform.begin(connectBox, s)
+        cform.text(c, "CONNECT TO A HIKVISION CAMERA", s.dim)
+        val fw = connectBox.width() * 0.7f
+        cform.field(c, s, "ADDR  ", cAddr, cFocus == 0, fw) { cFocus = 0; ctx.showKeyboard() }
+        cform.field(c, s, "USER  ", cUser, cFocus == 1, fw) { cFocus = 1; ctx.showKeyboard() }
+        cform.field(c, s, "PASS  ", "*".repeat(cPass.length), cFocus == 2, fw) { cFocus = 2; ctx.showKeyboard() }
+        cform.wideButton(c, s, "CONNECT", cAddr.isNotBlank()) { connect() }
+    }
+
+    /** ADDR is a host or address, with a port after a colon if it is not 80; a pasted http:// and path are dropped. */
+    private fun connect() {
+        var a = cAddr.trim().removePrefix("http://").removePrefix("https://").substringBefore('/')
+        if (a.isEmpty()) return say("TYPE THE CAMERA'S ADDRESS")
+        var port = 80
+        val colon = a.lastIndexOf(':')
+        if (colon > 0 && a.indexOf(':') == colon) { port = a.substring(colon + 1).toIntOrNull()?.coerceIn(1, 65535) ?: 80; a = a.substring(0, colon) }
+        val cam = com.example.datapad.ipcam.IpCamera(a.take(24), a, port, cUser.ifBlank { "admin" }, 1)
+        netAuth.put(cam.key, com.example.datapad.files.Login(cam.user, cPass.toString(), ""), true)
+        ipcams = ipcams.filter { it.key != cam.key || it.channel != cam.channel } + cam
+        cAddr = ""; cUser = "admin"; cPass.setLength(0)
+        closeConnect()
+        info = null
+        pickLens(sortedIds().size + ipcams.indexOfFirst { it.key == cam.key && it.channel == cam.channel })
     }
 
     private fun pickLens(n: Int) {
@@ -930,7 +997,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     // ------------------------------------------------------------ the tool
 
-    override fun claimsPress(x: Float, y: Float) = !listOpen && shutter?.contains(x, y) == true
+    override fun claimsPress(x: Float, y: Float) = !listOpen && !connectOpen && shutter?.contains(x, y) == true
 
     private var pressedAt = 0L
 
@@ -948,7 +1015,17 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         if (kind != TouchKind.TAP) return false
         if (listOpen) {
             val hit = listRows.firstOrNull { it.first.contains(x, y) }
-            if (hit != null) pickLens(hit.second) else { listOpen = false; ctx.redraw(0) }
+            when {
+                hit == null -> { listOpen = false; ctx.redraw(0) }
+                hit.second >= 0 -> pickLens(hit.second)
+                hit.second == -1 -> { listOpen = false; scan() }
+                else -> { listOpen = false; connectOpen = true; cFocus = 0; ctx.showKeyboard(); ctx.redraw(0) }
+            }
+            return false
+        }
+        if (connectOpen) {
+            if (!cform.tap(x, y) && !connectBox.contains(x, y)) closeConnect()
+            ctx.redraw(0)
             return false
         }
         when {
@@ -966,7 +1043,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         add("shoot" to (if (video) (if (recorder != null) "STOP VIDEO" else "START VIDEO") else "TAKE PHOTO"))
         add("mode" to "MODE: " + (if (video) "VIDEO > PHOTO" else "PHOTO > VIDEO"))
         add("grid" to "GRID: ${GRID_NAMES[grid]} > ${GRID_NAMES[(grid + 1) % GRID_NAMES.size]}")
-        if (cameraCount() > 1) add("flip" to "CAMERAS...")
+        add("flip" to "CAMERAS...")
         add("settings" to "CAMERA SETTINGS")
     }
 
@@ -1029,6 +1106,15 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             val tw = s.dim.measureText(t)
             c.drawText(t, r.centerX() - tw / 2, r.centerY(), s.dim)
             c.drawText("CAMERA", r.left + pad, r.top + pad - s.dim.ascent(), s.dim)
+            // With no picture the list is still the way to another camera.
+            val fr = minOf(r.width(), r.height()) * 0.07f * 0.62f
+            if (fr >= 8f) {
+                val fx = r.left + pad + fr
+                val fy = r.bottom - pad - fr
+                roundButton(c, s, fx, fy, fr, false)
+                flipIcon(c, fx, fy, fr * 0.55f)
+                flip = RectF(fx - fr, fy - fr, fx + fr, fy + fr)
+            }
         }
         // The round shutter, the PHOTO/VIDEO switch, the grid button and the lens switch.
         photoBtn = null
@@ -1079,7 +1165,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             c.drawRect(gb, s.line)
             c.drawText(gl, gb.left + pad / 2, gb.centerY() - (s.dim.ascent() + s.dim.descent()) / 2, s.dim)
             gridBtn = gb
-            if (cameraCount() > 1) {
+            run {
                 val fx = r.left + pad + rb0(rad)
                 roundButton(c, s, fx, cy, rb0(rad), false)
                 flipIcon(c, fx, cy, rb0(rad) * 0.55f)
@@ -1115,6 +1201,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         }
         listRows.clear()
         if (listOpen) drawList(c, r, s, pad)
+        if (connectOpen) drawConnect(c, r, s, pad)
         val n = note
         if (n != null && SystemClock.uptimeMillis() < noteUntil) {
             val tw = s.text.measureText(n)
@@ -1132,8 +1219,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         val rowH = s.text.fontSpacing + pad * 1.6f
         var w = s.text.measureText("CAMERAS")
         for (l in labels) w = maxOf(w, s.text.measureText("> $l"))
-        w += pad * 3
-        val h = rowH * (labels.size + 1)
+        w = maxOf(w, s.text.measureText("[ CONNECT TO CAMERA ]"), s.text.measureText("[ SCAN CAMERAS ]")) + pad * 3
+        val h = rowH * (labels.size + 3)
         val x0 = (r.left + pad).coerceAtMost(r.right - w)
         val y0 = (r.centerY() - h / 2).coerceIn(r.top, maxOf(r.top, r.bottom - h))
         paint.style = Paint.Style.FILL
@@ -1148,6 +1235,13 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             val top = y0 + rowH * (i + 1)
             listRows += RectF(x0, top, x0 + w, top + rowH) to i
             c.drawText((if (i == cur) "> " else "  ") + l, x0 + pad, top + rowH / 2 - (s.text.ascent() + s.text.descent()) / 2, s.text)
+        }
+        for ((j, b) in listOf("[ SCAN CAMERAS ]" to -1, "[ CONNECT TO CAMERA ]" to -2).withIndex()) {
+            val top = y0 + rowH * (labels.size + 1 + j)
+            val box = RectF(x0 + pad * 0.5f, top + pad * 0.2f, x0 + w - pad * 0.5f, top + rowH - pad * 0.2f)
+            c.drawRect(box, s.line)
+            listRows += RectF(x0, top, x0 + w, top + rowH) to b.second
+            c.drawText(b.first, box.centerX() - s.text.measureText(b.first) / 2, box.centerY() - (s.text.ascent() + s.text.descent()) / 2, s.text)
         }
     }
 
@@ -1315,7 +1409,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             form.wideButton(c, s, "REMOVE ${cam.name}  ${cam.host}:${cam.port}$pw", false) {
                 netAuth.forget(cam.key)
                 ipcams = ipcams.filterIndexed { i, _ -> i != n }
-                if (lens >= ids().size) lens = 0
+                if (lens >= sortedIds().size) lens = 0
                 info = null
                 save()
                 reopen()
@@ -1349,6 +1443,15 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun onText(text: String) {
+        if (connectOpen) {
+            for (ch in text) when (cFocus) {
+                0 -> if (!ch.isWhitespace() && cAddr.length < 100) cAddr += ch
+                1 -> if (!ch.isWhitespace() && cUser.length < 64) cUser += ch
+                else -> if (cPass.length < 128) cPass.append(ch)
+            }
+            ctx.redraw(0)
+            return
+        }
         if (ipFocus < 0 || !netPage) return
         for (ch in text) when (ipFocus) {
             0 -> if (ipName.length < 24) ipName += ch
@@ -1362,6 +1465,20 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun onKey(keyCode: Int, ctrl: Boolean): Boolean {
+        if (connectOpen) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_DEL -> when (cFocus) {
+                    0 -> cAddr = cAddr.dropLast(1)
+                    1 -> cUser = cUser.dropLast(1)
+                    else -> if (cPass.isNotEmpty()) cPass.setLength(cPass.length - 1)
+                }
+                android.view.KeyEvent.KEYCODE_TAB -> cFocus = (cFocus + 1) % 3
+                android.view.KeyEvent.KEYCODE_ENTER -> if (cFocus < 2) cFocus++ else connect()
+                else -> return false
+            }
+            ctx.redraw(0)
+            return true
+        }
         if (ipFocus < 0 || !netPage) return false
         when (keyCode) {
             android.view.KeyEvent.KEYCODE_DEL -> when (ipFocus) {

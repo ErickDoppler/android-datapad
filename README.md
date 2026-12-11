@@ -236,14 +236,18 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     20 kHz) as a sine, square, triangle or saw wave; the frequency generator
     sweeps between two frequencies, up, down or both ways, on a log or linear
     scale. Both start at a quiet level and play on the alarm stream.
-  - **CAMERA LIST** — the round button at the left of the camera lists every
-    camera (back, front, USB, depth) and, after them, network cameras. Add a
-    Hikvision camera under CAMERA SETTINGS > PAGE: NETWORK (address, port,
-    user, channel, password; the password is kept in the keystore, wiped by
-    ZZZ). It polls the camera's snapshot (`/ISAPI/Streaming/channels/101/picture`,
-    Digest or Basic sign-in) over plain HTTP on a raw socket, so the app needs no
-    cleartext allowance; PHOTO saves the last picture, VIDEO is for the device's
-    own cameras.
+  - **CAMERA LIST** — the camera uses only the device's own front and back
+    cameras, and lists nothing else, until you ask. The round button at the left
+    opens the list with two buttons: **SCAN CAMERAS** looks for modules attached
+    to the phone (USB cameras Android exposes, depth cameras; USB video devices it
+    does not expose are listed as NO DRIVER) and **CONNECT TO CAMERA** opens a small
+    form (address, user, password) above the keyboard for a Hikvision network camera.
+    The password is kept in the keystore, wiped by ZZZ. It polls the camera's snapshot
+    (`/ISAPI/Streaming/channels/101/picture`, Digest or Basic sign-in) over plain HTTP on
+    a raw socket, so the app needs no cleartext allowance; the channel (a thermal lens
+    is usually 2) is under CAMERA SETTINGS > PAGE: NETWORK. PHOTO saves the last
+    picture, VIDEO is for the device's own cameras. A depth camera shows distance as
+    colour.
   - **SWITCH DESKTOPS FAST** — swipe from the left edge across the whole screen
     (keeping level) and the list of desktops opens; tap one and confirm.
   - **HELP ICON** — a tool that is only a button: tap it and the help opens.
