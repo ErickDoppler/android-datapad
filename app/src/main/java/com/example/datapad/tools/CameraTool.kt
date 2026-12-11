@@ -134,6 +134,18 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     @Volatile private var recording = false
 
     override fun keepsRunningInPanel() = recording
+    // Network cameras: listed after the device's own; the password lives in the keystore, never in the config.
+    private var ipcams: List<com.example.datapad.ipcam.IpCamera> = emptyList()
+    private var ipSource: com.example.datapad.ipcam.IpCamSource? = null
+    @Volatile private var lastIpJpeg: ByteArray? = null
+    private val netAuth by lazy { com.example.datapad.files.NetAuth(ctx.app) }
+    private var ipFocus = -1 // the field being typed in, 0 name, 1 host, 2 port, 3 user, 4 channel, 5 password
+    private var ipName = ""
+    private var ipHost = ""
+    private var ipPort = "80"
+    private var ipUser = "admin"
+    private var ipChan = "1"
+    private val ipPass = StringBuilder()
     private val startBurst = Runnable { beginBurst() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
@@ -155,6 +167,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             video = o.optBoolean("video", false)
             timer = o.optInt("timer", 0).coerceIn(0, 30)
             mirror = o.optBoolean("mirror", true)
+            ipcams = com.example.datapad.ipcam.IpCamera.listFrom(o.optJSONArray("ipcams"))
         } catch (_: Exception) {
         }
         status = check()
@@ -164,7 +177,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         ctx.saveConfig(
             JSONObject().put("lens", lens).put("prevW", prevW).put("stillMp", stillMp).put("wide", wide)
                 .put("fixedFocus", focusFixed).put("flash", flash).put("ev", ev).put("wb", wb).put("zoom", zoom.toDouble())
-                .put("quality", quality).put("grid", grid).put("video", video).put("timer", timer).put("mirror", mirror).toString(),
+                .put("quality", quality).put("grid", grid).put("video", video).put("timer", timer).put("mirror", mirror)
+                .put("ipcams", com.example.datapad.ipcam.IpCamera.listToJson(ipcams)).toString(),
         )
     }
 
@@ -187,12 +201,18 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     /** Back cameras first, so lens 0 is the one people mean; a depth-only camera last. */
     private fun sortedIds(): List<String> = ids().sortedBy { kindOf(it) }
 
+    /** The network camera the lens index points at, or null when it points at one of the device's own. */
+    private fun ipAt(): com.example.datapad.ipcam.IpCamera? = ipcams.getOrNull(lens - ids().size)
+
+    /** Every camera the list offers. */
+    private fun cameraCount() = ids().size + ipcams.size
+
     /** The list the flip button shows: BACK, FRONT, USB, DEPTH, each numbered when there are several. */
     private fun cameraLabels(): List<String> {
         val kinds = sortedIds().map { kindOf(it) }
         val names = arrayOf("BACK", "FRONT", "USB CAMERA", "DEPTH", "CAMERA")
         val seen = IntArray(5)
-        return kinds.map { k -> if (kinds.count { it == k } > 1) "${names[k]} ${++seen[k]}" else names[k] }
+        return kinds.map { k -> if (kinds.count { it == k } > 1) "${names[k]} ${++seen[k]}" else names[k] } + ipcams.map { "IP: " + it.name }
     }
 
     private fun info(): Info? {
@@ -202,7 +222,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         if (list.isEmpty()) return null
         return try {
             val labels = cameraLabels()
-            val ch = mgr.getCameraCharacteristics(list[lens % list.size])
+            val ch = mgr.getCameraCharacteristics(list[if (lens < list.size) lens else 0])
             val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val ev = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
             Info(
@@ -247,7 +267,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     private fun open() {
-        if (device != null) return
+        if (device != null || ipSource != null) return
+        ipAt()?.let { return openIp(it) }
         val problem = check()
         if (problem != null) {
             status = problem
@@ -407,9 +428,25 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         }
     }
 
+    private fun openIp(cam: com.example.datapad.ipcam.IpCamera) {
+        status = "OPENING ${cam.name}"
+        front = false
+        val pw = netAuth.get(cam.key)?.password ?: ""
+        ipSource = com.example.datapad.ipcam.IpCamSource(cam, pw, { bmp, jpeg ->
+            synchronized(frameLock) { frame = bmp; frameTurn = 0 }
+            lastIpJpeg = jpeg
+            if (status != null) status = null
+            ctx.redraw(66)
+        }, { why ->
+            val now = why.ifEmpty { null }
+            if (now != status) { status = now; if (now != null) synchronized(frameLock) { frame = null }; ctx.redraw(0) }
+        }).also { it.start() }
+        ctx.redraw(0)
+    }
+
     /** A setting that needs the camera reopened (which camera, the picture sizes). */
     private fun reopen() {
-        if (state.run == Run.RUNNING && device != null) {
+        if (state.run == Run.RUNNING && (device != null || ipSource != null)) {
             close("OPENING")
             open()
         }
@@ -426,6 +463,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         main.removeCallbacks(startBurst)
         if (recorder != null) finishRecording(restart = false)
         generation++
+        ipSource?.stop()
+        ipSource = null
         try { session?.close() } catch (_: Exception) {}
         try { device?.close() } catch (_: Exception) {}
         try { previewReader?.close() } catch (_: Exception) {}
@@ -438,7 +477,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         thread = null
         handler = null
         synchronized(frameLock) { frame = null }
-        status = why ?: check() ?: "WAITING"
+        status = why ?: (if (ipAt() != null) null else check()) ?: "WAITING"
         ctx.redraw(0)
     }
 
@@ -479,6 +518,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     private fun shoot() {
+        if (ipSource != null) return shootIp()
         val cam = device
         val s = session
         val sr = stillReader
@@ -549,6 +589,27 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         }
     }
 
+    /** The picture the network camera last sent, saved as it came. */
+    private fun shootIp() {
+        val jpeg = lastIpJpeg
+        if (jpeg == null || status != null) return say("NO PICTURE TO TAKE")
+        Thread {
+            try {
+                val dir = File(ctx.app.getExternalFilesDir(null) ?: ctx.app.filesDir, "Camera")
+                dir.mkdirs()
+                val stamp = "IP_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                var f = File(dir, "$stamp.jpg")
+                var n = 1
+                while (f.exists()) f = File(dir, "${stamp}_${n++}.jpg")
+                FileOutputStream(f).use { it.write(jpeg) }
+                main.post { ctx.publish("photo", f.path); say("SAVED ${f.name}") }
+            } catch (e: Exception) {
+                Log.w(TAG, "save failed", e)
+                main.post { say("COULD NOT SAVE") }
+            }
+        }.start()
+    }
+
     /** A held shutter: shoot, and shoot again as each picture is saved, two in flight at most. */
     private fun beginBurst() {
         if (video || recorder != null || status != null) return
@@ -576,6 +637,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     // ------------------------------------------------------------ video
 
     private fun toggleRecord() {
+        if (ipSource != null) return say("VIDEO NEEDS THE DEVICE'S OWN CAMERA")
         if (recorder != null) finishRecording(restart = true) else startRecording()
     }
 
@@ -734,7 +796,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     private val listRows = ArrayList<Pair<RectF, Int>>()
 
     private fun switchLens() {
-        if (ids().size < 2) return say("ONLY ONE CAMERA")
+        if (cameraCount() < 2) return say("ONLY ONE CAMERA")
         listOpen = !listOpen
         ctx.redraw(0)
     }
@@ -788,7 +850,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         add("shoot" to (if (video) (if (recorder != null) "STOP VIDEO" else "START VIDEO") else "TAKE PHOTO"))
         add("mode" to "MODE: " + (if (video) "VIDEO > PHOTO" else "PHOTO > VIDEO"))
         add("grid" to "GRID: ${GRID_NAMES[grid]} > ${GRID_NAMES[(grid + 1) % GRID_NAMES.size]}")
-        if (ids().size > 1) add("flip" to "CAMERAS...")
+        if (cameraCount() > 1) add("flip" to "CAMERAS...")
         add("settings" to "CAMERA SETTINGS")
     }
 
@@ -813,6 +875,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     override fun onPermissionsChanged() {
+        if (ipSource != null) return
         if (state.run == Run.RUNNING && device == null && permitted()) open() else status = if (device == null) check() ?: "WAITING" else status
         ctx.redraw(0)
     }
@@ -900,7 +963,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             c.drawRect(gb, s.line)
             c.drawText(gl, gb.left + pad / 2, gb.centerY() - (s.dim.ascent() + s.dim.descent()) / 2, s.dim)
             gridBtn = gb
-            if (ids().size > 1) {
+            if (cameraCount() > 1) {
                 val fx = r.left + pad + rb0(rad)
                 roundButton(c, s, fx, cy, rb0(rad), false)
                 flipIcon(c, fx, cy, rb0(rad) * 0.55f)
@@ -1076,6 +1139,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun drawPanel(c: Canvas, r: RectF, s: ToolStyle) {
         form.begin(r, s)
+        form.choices(c, s, "PAGE     ", listOf("DEVICE", "NETWORK"), if (netPage) 1 else 0) { n -> netPage = n == 1; if (!netPage) ipFocus = -1; ctx.redraw(0) }
+        if (netPage) return drawNetPage(c, r, s)
         val i = info()
         if (i == null) {
             form.text(c, "NO CAMERA TO SET UP", s.text)
@@ -1122,6 +1187,81 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         form.choices(c, s, "TIMER    ", listOf("OFF", "3S", "10S"), listOf(0, 3, 10).indexOf(timer).coerceAtLeast(0)) { n -> pick { timer = listOf(0, 3, 10)[n] } }
         if (front) form.choices(c, s, "FRONT    ", listOf("MIRROR", "TRUE"), if (mirror) 0 else 1) { n -> pick { mirror = n == 0 } }
         form.text(c, "BIG VIEW SIZES COST SPEED ON AN OLD DEVICE; PHOTOS ARE ALWAYS THEIR OWN SIZE", s.dim)
+    }
+
+    private var netPage = false
+
+    /** NETWORK: the cameras added so far, and a form to add a Hikvision one. */
+    private fun drawNetPage(c: Canvas, r: RectF, s: ToolStyle) {
+        val w = r.width() * 0.7f
+        for ((n, cam) in ipcams.withIndex()) {
+            val pw = if (netAuth.get(cam.key) != null) "" else "  (NO PASSWORD)"
+            form.wideButton(c, s, "REMOVE ${cam.name}  ${cam.host}:${cam.port}$pw", false) {
+                netAuth.forget(cam.key)
+                ipcams = ipcams.filterIndexed { i, _ -> i != n }
+                if (lens >= ids().size) lens = 0
+                info = null
+                save()
+                reopen()
+                ctx.redraw(0)
+            }
+        }
+        form.text(c, if (ipcams.isEmpty()) "ADD A HIKVISION CAMERA (SNAPSHOT OVER HTTP)" else "ADD ANOTHER", s.dim)
+        form.field(c, s, "NAME  ", ipName, ipFocus == 0, w) { ipFocus = 0; ctx.showKeyboard() }
+        form.field(c, s, "HOST  ", ipHost, ipFocus == 1, w) { ipFocus = 1; ctx.showKeyboard() }
+        form.field(c, s, "PORT  ", ipPort, ipFocus == 2, w) { ipFocus = 2; ctx.showKeyboard() }
+        form.field(c, s, "USER  ", ipUser, ipFocus == 3, w) { ipFocus = 3; ctx.showKeyboard() }
+        form.field(c, s, "CHAN  ", ipChan, ipFocus == 4, w) { ipFocus = 4; ctx.showKeyboard() }
+        form.field(c, s, "PASS  ", "*".repeat(ipPass.length), ipFocus == 5, w) { ipFocus = 5; ctx.showKeyboard() }
+        form.wideButton(c, s, "ADD CAMERA", ipHost.isNotBlank()) { addIpCamera() }
+        form.text(c, "THE PASSWORD IS KEPT ENCRYPTED BY THE KEYSTORE. PLAIN HTTP: USE A CAMERA ON YOUR OWN NETWORK.", s.dim)
+    }
+
+    private fun addIpCamera() {
+        val host = ipHost.trim()
+        if (host.isEmpty()) return say("A HOST OR ADDRESS IS NEEDED")
+        val cam = com.example.datapad.ipcam.IpCamera(
+            ipName.ifBlank { host }.take(24), host, (ipPort.toIntOrNull() ?: 80).coerceIn(1, 65535),
+            ipUser.ifBlank { "admin" }, (ipChan.toIntOrNull() ?: 1).coerceIn(1, 64),
+        )
+        netAuth.put(cam.key, com.example.datapad.files.Login(cam.user, ipPass.toString(), ""), true)
+        ipcams = ipcams.filter { it.key != cam.key || it.channel != cam.channel } + cam
+        ipName = ""; ipHost = ""; ipPort = "80"; ipUser = "admin"; ipChan = "1"; ipPass.setLength(0); ipFocus = -1
+        info = null
+        save()
+        say("ADDED ${cam.name}: PICK IT FROM THE CAMERA LIST")
+    }
+
+    override fun onText(text: String) {
+        if (ipFocus < 0 || !netPage) return
+        for (ch in text) when (ipFocus) {
+            0 -> if (ipName.length < 24) ipName += ch
+            1 -> if (!ch.isWhitespace() && ipHost.length < 100) ipHost += ch
+            2 -> if (ch.isDigit() && ipPort.length < 5) ipPort += ch
+            3 -> if (!ch.isWhitespace() && ipUser.length < 64) ipUser += ch
+            4 -> if (ch.isDigit() && ipChan.length < 2) ipChan += ch
+            else -> if (ipPass.length < 128) ipPass.append(ch)
+        }
+        ctx.redraw(0)
+    }
+
+    override fun onKey(keyCode: Int, ctrl: Boolean): Boolean {
+        if (ipFocus < 0 || !netPage) return false
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DEL -> when (ipFocus) {
+                0 -> ipName = ipName.dropLast(1)
+                1 -> ipHost = ipHost.dropLast(1)
+                2 -> ipPort = ipPort.dropLast(1)
+                3 -> ipUser = ipUser.dropLast(1)
+                4 -> ipChan = ipChan.dropLast(1)
+                else -> if (ipPass.isNotEmpty()) ipPass.setLength(ipPass.length - 1)
+            }
+            android.view.KeyEvent.KEYCODE_TAB -> ipFocus = (ipFocus + 1) % 6
+            android.view.KeyEvent.KEYCODE_ENTER -> if (ipFocus < 5) ipFocus++ else addIpCamera()
+            else -> return false
+        }
+        ctx.redraw(0)
+        return true
     }
 
     override fun onPanelTouch(kind: TouchKind, x: Float, y: Float): Boolean {
