@@ -148,12 +148,12 @@ object ToolRegistry {
         ToolType("turn", "TURN RATE", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { TurnTool(it) },
         ToolType("trip", "TRIP", PowerClass.REALTIME, defaultTriggers = ALL_TRIGGERS) { TripTool(it) },
         ToolType(
-            "spectrum", "SPECTRUM", PowerClass.REALTIME,
+            "spectrum", "MIC SPECTRUM", PowerClass.REALTIME,
             icon = ToolIcon.SPECTRUM, haltAsIcon = true,
             defaultTriggers = ALL_TRIGGERS,
         ) { SpectrumTool(it) },
         ToolType(
-            "waterfall", "WATERFALL", PowerClass.REALTIME,
+            "waterfall", "MIC WATERFALL", PowerClass.REALTIME,
             icon = ToolIcon.WATERFALL, haltAsIcon = true,
             defaultTriggers = ALL_TRIGGERS,
         ) { WaterfallTool(it) },
