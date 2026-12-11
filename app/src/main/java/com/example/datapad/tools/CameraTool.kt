@@ -170,13 +170,29 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     private val aspect get() = if (wide) 16f / 9 else 4f / 3
 
-    /** Back cameras first, so lens 0 is the one people mean. */
-    private fun sortedIds(): List<String> {
-        val mgr = manager ?: return emptyList()
-        return ids().sortedBy { id ->
-            val facing = try { mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) } catch (_: Exception) { null }
-            if (facing == CameraCharacteristics.LENS_FACING_BACK) 0 else 1
+    /** What kind of camera an id is: 0 back, 1 front, 2 external (USB), 3 depth only, 4 anything else. */
+    private fun kindOf(id: String): Int {
+        val ch = try { manager?.getCameraCharacteristics(id) } catch (_: Exception) { null } ?: return 4
+        val caps = ch.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList().orEmpty()
+        if (CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT in caps &&
+            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE !in caps) return 3
+        return when (ch.get(CameraCharacteristics.LENS_FACING)) {
+            CameraCharacteristics.LENS_FACING_BACK -> 0
+            CameraCharacteristics.LENS_FACING_FRONT -> 1
+            CameraCharacteristics.LENS_FACING_EXTERNAL -> 2
+            else -> 4
         }
+    }
+
+    /** Back cameras first, so lens 0 is the one people mean; a depth-only camera last. */
+    private fun sortedIds(): List<String> = ids().sortedBy { kindOf(it) }
+
+    /** The list the flip button shows: BACK, FRONT, USB, DEPTH, each numbered when there are several. */
+    private fun cameraLabels(): List<String> {
+        val kinds = sortedIds().map { kindOf(it) }
+        val names = arrayOf("BACK", "FRONT", "USB CAMERA", "DEPTH", "CAMERA")
+        val seen = IntArray(5)
+        return kinds.map { k -> if (kinds.count { it == k } > 1) "${names[k]} ${++seen[k]}" else names[k] }
     }
 
     private fun info(): Info? {
@@ -185,12 +201,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         val list = sortedIds()
         if (list.isEmpty()) return null
         return try {
-            var back = 0
-            var fr = 0
-            val labels = list.map { id ->
-                val f = mgr.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
-                if (f == CameraCharacteristics.LENS_FACING_FRONT) "FRONT ${++fr}".replace(" 1", "") else "BACK ${++back}".replace(" 1", "")
-            }
+            val labels = cameraLabels()
             val ch = mgr.getCameraCharacteristics(list[lens % list.size])
             val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val ev = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
@@ -256,6 +267,10 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         chars = ch
         front = ch.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
         sensorOrientation = ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        if (kindOf(id) == 3) {
+            status = "DEPTH CAMERA: SEE THE DISTANCE TOOL"
+            return
+        }
         val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         if (map == null) {
             status = "CAMERA GIVES NO PICTURE"
@@ -714,10 +729,20 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         main.postDelayed({ ctx.redraw(0) }, 3100)
     }
 
+    /** The list of cameras, opened by the flip button; a tap on a row picks it, any other tap closes it. */
+    private var listOpen = false
+    private val listRows = ArrayList<Pair<RectF, Int>>()
+
     private fun switchLens() {
-        val n = ids().size
-        if (n < 2) return say("ONLY ONE CAMERA")
-        lens = (lens + 1) % n
+        if (ids().size < 2) return say("ONLY ONE CAMERA")
+        listOpen = !listOpen
+        ctx.redraw(0)
+    }
+
+    private fun pickLens(n: Int) {
+        listOpen = false
+        lens = n
+        info = null
         save()
         if (state.run == Run.RUNNING) {
             close("OPENING")
@@ -727,7 +752,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     // ------------------------------------------------------------ the tool
 
-    override fun claimsPress(x: Float, y: Float) = shutter?.contains(x, y) == true
+    override fun claimsPress(x: Float, y: Float) = !listOpen && shutter?.contains(x, y) == true
 
     private var pressedAt = 0L
 
@@ -743,6 +768,11 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
         if (kind != TouchKind.TAP) return false
+        if (listOpen) {
+            val hit = listRows.firstOrNull { it.first.contains(x, y) }
+            if (hit != null) pickLens(hit.second) else { listOpen = false; ctx.redraw(0) }
+            return false
+        }
         when {
             flip?.contains(x, y) == true -> switchLens()
             photoBtn?.contains(x, y) == true -> setVideo(false)
@@ -758,7 +788,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         add("shoot" to (if (video) (if (recorder != null) "STOP VIDEO" else "START VIDEO") else "TAKE PHOTO"))
         add("mode" to "MODE: " + (if (video) "VIDEO > PHOTO" else "PHOTO > VIDEO"))
         add("grid" to "GRID: ${GRID_NAMES[grid]} > ${GRID_NAMES[(grid + 1) % GRID_NAMES.size]}")
-        if (ids().size > 1) add("flip" to "NEXT CAMERA")
+        if (ids().size > 1) add("flip" to "CAMERAS...")
         add("settings" to "CAMERA SETTINGS")
     }
 
@@ -904,6 +934,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             paint.textAlign = Paint.Align.LEFT
             paint.alpha = 255
         }
+        listRows.clear()
+        if (listOpen) drawList(c, r, s, pad)
         val n = note
         if (n != null && SystemClock.uptimeMillis() < noteUntil) {
             val tw = s.text.measureText(n)
@@ -912,6 +944,31 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             c.drawRect(r.left + pad, r.top + pad, r.left + pad * 3 + tw, r.top + pad * 3 + s.text.fontSpacing, paint)
             paint.alpha = 255
             c.drawText(n, r.left + pad * 2, r.top + pad * 2 - s.text.ascent(), s.text)
+        }
+    }
+
+    /** The cameras as a column of rows over the picture; the one in use is marked. */
+    private fun drawList(c: Canvas, r: RectF, s: ToolStyle, pad: Float) {
+        val labels = cameraLabels()
+        val rowH = s.text.fontSpacing + pad * 1.6f
+        var w = s.text.measureText("CAMERAS")
+        for (l in labels) w = maxOf(w, s.text.measureText("> $l"))
+        w += pad * 3
+        val h = rowH * (labels.size + 1)
+        val x0 = (r.left + pad).coerceAtMost(r.right - w)
+        val y0 = (r.centerY() - h / 2).coerceIn(r.top, maxOf(r.top, r.bottom - h))
+        paint.style = Paint.Style.FILL
+        paint.color = Color.BLACK
+        paint.alpha = 220
+        c.drawRect(x0, y0, x0 + w, y0 + h, paint)
+        paint.alpha = 255
+        c.drawRect(x0, y0, x0 + w, y0 + h, s.line)
+        c.drawText("CAMERAS", x0 + pad, y0 + rowH / 2 - (s.dim.ascent() + s.dim.descent()) / 2, s.dim)
+        val cur = lens % labels.size
+        for ((i, l) in labels.withIndex()) {
+            val top = y0 + rowH * (i + 1)
+            listRows += RectF(x0, top, x0 + w, top + rowH) to i
+            c.drawText((if (i == cur) "> " else "  ") + l, x0 + pad, top + rowH / 2 - (s.text.ascent() + s.text.descent()) / 2, s.text)
         }
     }
 
