@@ -229,7 +229,7 @@ class RunnerTool(ctx: ToolContext) : Tool(ctx) {
             var y = r.centerY() - s.text.fontSpacing * (lines.size - 1) / 2
             for (line in lines) {
                 val paint = if (y < r.centerY()) s.text else s.dim
-                c.drawText(line, r.centerX() - paint.measureText(line) / 2, y, paint)
+                com.example.datapad.ui.TextFit.centred(c, line, r.centerX(), y, r.width() - s.text.textSize, paint)
                 y += paint.fontSpacing
             }
             return

@@ -284,14 +284,14 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             upright -> "FACING"
             else -> "FLAT"
         }
-        c.drawText("COMPASS  $what  MAG", x, y, s.dim)
+        com.example.datapad.ui.TextFit.draw(c, "COMPASS  $what  MAG", x, y, rect.width() - 2 * pad, s.dim)
         if (!hasData) {
             drawNote(c, x, y + s.text.fontSpacing * 1.2f, s)
             return
         }
         val h = heading()
         y += s.dim.descent() - s.big.ascent()
-        c.drawText(String.format(Locale.US, "%03d° %s", Math.round(h) % 360, Heading.cardinal(h)), x, y, s.big)
+        com.example.datapad.ui.TextFit.draw(c, String.format(Locale.US, "%03d° %s", Math.round(h) % 360, Heading.cardinal(h)), x, y, rect.width() - 2 * pad, s.big)
         y += s.big.descent()
         if (accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW) {
             y -= s.text.ascent()

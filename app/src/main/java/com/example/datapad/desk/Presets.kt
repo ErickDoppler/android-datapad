@@ -79,16 +79,46 @@ object Presets {
     )
 
     val all: List<Preset> = listOf(
-        Preset("launchpad", "LAUNCHPAD", "every tool that turns into an icon when its area is small, as a launchpad: tap one to open it full screen") { _ ->
-            // Six by five equal areas, each too small for its tool, so each shows its icon (the file browser,
-            // code editor, runner and generators are icons at every size).
-            val tools = listOf(
-                "help" to "{}", "files" to "{}", "code" to "{}", "runner" to "{}", "tonegen" to "{}", "freqgen" to "{}", "zooda" to "{}", "sdr" to "{}",
-                "camera" to "{}", "gallery" to "{}", "player" to "{}", "playlist" to "{}", "adsb" to """{"src":"AUTO"}""", "map" to "{}", "battery" to "{}",
-                "spectrum" to "{}", "waterfall" to "{}", "sensors" to "{}", "forecast" to "{}", "weather" to "{}", "notepad" to "{}", "clock" to """{"face":"analog"}""",
-                "serial" to "{}", "ssh" to "{}", "sms" to "{}", "draw" to "{}", "keypad" to "{}", "level" to "{}", "compass" to "{}", "gps" to "{}",
+        Preset("launchpad", "LAUNCHPAD", "the tools that turn into an icon, square, as a launchpad: tap one to open it full screen; the live ones on the right, the battery top right") { s ->
+            // Left: twenty tools in square areas, each too small for its tool, so each shows its icon
+            // (the file browser, code editor, runner and generators are icons at every size).
+            val icons = listOf(
+                "help", "files", "code", "runner", "tonegen", "freqgen", "zooda", "camera", "gallery", "player",
+                "playlist", "map", "waterfall", "weather", "notepad", "serial", "ssh", "sms", "draw", "keypad",
             )
-            tools.mapIndexed { i, (t, c) -> slot(t, (i % 6) / 6.0, (i / 6) / 5.0, 1.0 / 6, 1.0 / 5, c) }
+            // Right: the ten that show something live, as wide as the room leaves them.
+            val live = listOf(
+                "sdr" to "{}", "battery" to "{}", "adsb" to """{"src":"AUTO"}""", "spectrum" to "{}", "sensors" to "{}",
+                "forecast" to "{}", "level" to "{}", "compass" to "{}", "clock" to """{"face":"analog"}""", "gps" to "{}",
+            )
+            // As many columns of squares as fit in under 60% of the width: four across a wide screen, fewer on a
+            // tall one. Whole cells both ways, so every square is as square as the grid allows; the rows left over
+            // go to the last row of areas.
+            var nc = 4
+            var hr = 1
+            var wc = 1
+            while (true) {
+                val nrTry = Math.ceil(icons.size / nc.toDouble()).toInt()
+                hr = max(1, s.rows / nrTry)
+                wc = max(1, (hr * s.cellAspect).roundToInt())
+                if (nc == 1 || nc * wc <= 0.6 * s.cols) break
+                nc--
+            }
+            val nr = Math.ceil(icons.size / nc.toDouble()).toInt()
+            val h = hr.toDouble() / s.rows
+            val w = wc.toDouble() / s.cols
+            val out = ArrayList<Slot>()
+            for ((i, t) in icons.withIndex()) {
+                val row = i / nc
+                out += slot(t, (i % nc) * w, row * h, w, if (row == nr - 1) 1 - row * h else h)
+            }
+            val x0 = nc * w
+            val lw = 1 - x0
+            val ac = if (lw >= 0.45) 2 else 1
+            val order = if (ac == 2) live else listOf(live[1]) + live.filterIndexed { i, _ -> i != 1 }
+            val lr = Math.ceil(order.size / ac.toDouble()).toInt()
+            for ((i, t) in order.withIndex()) out += slot(t.first, x0 + (i % ac) * lw / ac, (i / ac).toDouble() / lr, lw / ac, 1.0 / lr, t.second)
+            out
         },
         Preset("dictaphone", "DICTAPHONE", "voice notes, level meter, player, battery") { s ->
             val m = 1 - s.strip

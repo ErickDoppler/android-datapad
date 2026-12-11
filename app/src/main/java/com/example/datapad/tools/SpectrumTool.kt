@@ -97,6 +97,8 @@ class SpectrumTool(ctx: ToolContext) : MicTool(ctx) {
         // dB grid every 20 dB.
         val lo = floorDb
         fun yOf(db: Float) = plot.bottom - plot.height() * ((db - lo) / -lo).coerceIn(0f, 1f)
+        // Every 20 dB when the labels have room, else every 40 or 60: crowded numbers read as one smear.
+        val step = listOf(20, 40, 60, 80, 100).firstOrNull { plot.height() * it / -lo >= s.dim.fontSpacing * 1.1f } ?: 100
         var d = 0
         while (d >= lo) {
             val y = yOf(d.toFloat())
@@ -104,7 +106,7 @@ class SpectrumTool(ctx: ToolContext) : MicTool(ctx) {
             val label = d.toString()
             val ty = (y - (s.dim.ascent() + s.dim.descent()) / 2).coerceIn(plot.top - s.dim.ascent(), plot.bottom)
             c.drawText(label, plot.left - pad * 0.5f - s.dim.measureText(label), ty, s.dim)
-            d -= 20
+            d -= step
         }
         if (f == null) return
         drawFreqAxis(c, plot, s, f)

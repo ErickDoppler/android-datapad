@@ -207,7 +207,12 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             val z = "ZEROED"
             c.drawText(z, r.right - pad - s.dim.measureText(z), y, s.dim)
         }
-        y += s.dim.descent() - s.big.ascent()
+        // A small area gives the picture the room: the reading in the plain size, and no second line.
+        val compact = r.height() < s.big.fontSpacing * 6
+        val rp = if (compact) s.text else s.big
+        y += s.dim.descent() - rp.ascent()
+        // Compact: the reading goes to the left corner and the vial takes the whole space under the header.
+        val cy0 = y
         val top: Float
         if (flat) {
             val tx = Tilt.flatX(ax, az) - zx
@@ -215,19 +220,19 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
             // The tube views read one direction: across, up the screen or along the diagonal.
             val v = when (view) { 1 -> tx; 2 -> ty; 3 -> (tx + ty) * 0.70710678f; else -> max(abs(tx), abs(ty)) }
             val level = if (view == 0) abs(tx) < LEVEL_DEG && abs(ty) < LEVEL_DEG else abs(v) < LEVEL_DEG
-            c.drawText(if (level) "LEVEL" else if (view == 0) String.format(Locale.US, "%.1f°", v) else String.format(Locale.US, "%+.1f°", v), x, y, s.big)
-            y += s.big.descent() - s.text.ascent()
-            if (view == 0) c.drawText(String.format(Locale.US, "X %+.1f°  Y %+.1f°", tx, ty), x, y, s.text)
-            top = y + pad * 2
+            c.drawText(if (level) "LEVEL" else if (view == 0) String.format(Locale.US, "%.1f°", v) else String.format(Locale.US, "%+.1f°", v), x, y, rp)
+            y += rp.descent() - s.text.ascent()
+            if (view == 0 && !compact) c.drawText(String.format(Locale.US, "X %+.1f°  Y %+.1f°", tx, ty), x, y, s.text)
+            top = if (compact) cy0 + rp.ascent() + pad * 0.25f else y + pad * 2
             if (view == 0) drawBubble(c, r, s, top, pad, tx, ty, level) else drawTubeView(c, r, s, top, pad, v)
         } else {
             val roll = edgeAngle(ax, ay)
             val level = abs(roll) < LEVEL_DEG
             val goal = when (view) { 2 -> "PLUMB"; 3 -> "45°"; else -> "LEVEL" }
-            c.drawText(if (level) goal else String.format(Locale.US, "%+.1f°", roll), x, y, s.big)
-            y += s.big.descent() - s.text.ascent()
-            c.drawText(String.format(Locale.US, "LEANS BACK %.0f°", Tilt.lean(ax, ay, az)), x, y, s.text)
-            top = y + pad * 2
+            c.drawText(if (level) goal else String.format(Locale.US, "%+.1f°", roll), x, y, rp)
+            y += rp.descent() - s.text.ascent()
+            if (!compact) c.drawText(String.format(Locale.US, "LEANS BACK %.0f°", Tilt.lean(ax, ay, az)), x, y, s.text)
+            top = if (compact) cy0 + rp.ascent() + pad * 0.25f else y + pad * 2
             if (view == 0) drawHorizon(c, r, s, top, pad, roll, level) else drawTubeView(c, r, s, top, pad, roll)
         }
     }
@@ -235,10 +240,10 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
     /** A round vial: the bubble rises to the high side, reaching the rim at 10 degrees. */
     private fun drawBubble(c: Canvas, r: RectF, s: ToolStyle, top: Float, pad: Float, tx: Float, ty: Float, level: Boolean) {
         val room = min(r.width() - 2 * pad, r.bottom - pad - top)
-        if (room < s.text.textSize * 3) return
+        if (room < s.text.textSize) return
         val cx = r.centerX()
         val cy = top + room / 2
-        val rad = room / 2 - pad
+        val rad = room / 2 - pad * 0.5f
         stroke.strokeWidth = max(2f, s.text.textSize * 0.12f)
         c.drawCircle(cx, cy, rad, s.line)
         c.drawLine(cx - rad, cy, cx + rad, cy, s.line)
@@ -328,7 +333,7 @@ class LevelTool(ctx: ToolContext) : Tool(ctx) {
      */
     private fun drawHorizon(c: Canvas, r: RectF, s: ToolStyle, top: Float, pad: Float, roll: Float, level: Boolean) {
         val room = min(r.width() - 2 * pad, r.bottom - pad - top)
-        if (room < s.text.textSize * 3) return
+        if (room < s.text.textSize) return
         val cx = r.centerX()
         val cy = top + room / 2
         val rad = room / 2 - pad

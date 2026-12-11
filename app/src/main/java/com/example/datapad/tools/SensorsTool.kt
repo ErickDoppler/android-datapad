@@ -334,10 +334,12 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
         val pad = s.text.textSize * 0.5f
         val line = s.text.fontSpacing
         val headY = r.top + pad - s.dim.ascent()
-        c.drawText("SENSORS  ${sensors.size}", r.left + pad, headY, s.dim)
+        val title = "SENSORS  ${sensors.size}"
+        com.example.datapad.ui.TextFit.draw(c, title, r.left + pad, headY, r.width() - 2 * pad, s.dim)
         if (running) {
+            // The rate only when it fits beside the title.
             val st = "EVERY ${Telemetry.rateLabel(config.rateMs)}"
-            c.drawText(st, r.right - pad - s.dim.measureText(st), headY, s.dim)
+            if (s.dim.measureText(title) + s.dim.measureText(st) + pad * 3 < r.width()) c.drawText(st, r.right - pad - s.dim.measureText(st), headY, s.dim)
         }
         val top = headY + s.dim.descent() + pad * 0.5f
         val rows = listed()
@@ -393,9 +395,11 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
             else -> format(sn.type, v)
         }
         var y = y0 - s.text.ascent()
-        val rw = s.text.measureText(reading)
+        // A long reading (three axes) is shrunk to under two thirds of the width, so the name keeps a place.
+        val maxR = r.width() * 0.62f
+        val rw = minOf(s.text.measureText(reading), maxR)
         c.drawText(fitted(i, typeName(sn), s.text, r.width() - 3 * pad - rw), r.left + pad, y, if (isSource) s.text else s.dim)
-        c.drawText(reading, r.right - pad - rw, y, s.text)
+        com.example.datapad.ui.TextFit.draw(c, reading, r.right - pad - rw, y, maxR, s.text)
         y += s.text.descent()
         if (v != null) {
             val n = Telemetry.axes(sn.type, v.size)

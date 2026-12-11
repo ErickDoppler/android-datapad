@@ -316,6 +316,8 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
     }
 
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** Under the header plate, so an aircraft label drawn beneath it does not show through. */
+    private val solid = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
 
     /** Text shrunk to [maxW] and drawn with its left edge at [x]. */
     private fun fitText(c: Canvas, text: String, x: Float, base: Float, maxW: Float, from: Paint, align: Paint.Align = Paint.Align.LEFT) {
@@ -332,6 +334,7 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
         val pad = t * 0.5f
         // The top plate: title, count, and what the data is.
         val head = RectF(r.left, r.top, r.right, r.top + pad * 2 + t)
+        c.drawRect(head, solid)
         c.drawRect(head, plate)
         val y = r.top + pad - s.dim.ascent()
         val st = if (mapOnly) mapStatus() else when (rx.status) {
