@@ -98,7 +98,7 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
     private val path = Path()
 
     private val host: String get() = cfg.optString("host", "").ifEmpty { hub.sdr.settings.host }
-    private val port: Int get() = cfg.optInt("port", 0).let { if (it > 0) it else src.defaultPort }
+    private val port: Int get() = cfg.optInt("port", 0).let { if (it > 0) it else if (src == AdsbSource.AUTO) hub.sdr.settings.port else src.defaultPort }
 
     init {
         ctx.publish("count", 0)
@@ -121,7 +121,10 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
             if (!mapOnly && rx.status == AdsbReceiver.Status.OFF) startSource()
             openGps()
         } else {
+            main.removeCallbacks(go)
             rx.stop()
+            hub.sdr.releaseDongle(ctx.areaId)
+            started = null
             gpsLease?.close(); gpsLease = null
         }
     }
@@ -141,8 +144,57 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
         }
     }
 
+    // ------------------------------------------------------------------ the dongle
+
+    /** This area is shown whole over the desktop (opened from its icon). */
+    private var hosted = false
+
+    /** True while the source is the internet only because the dongle is busy with the radio. */
+    private var onlineOnly = false
+    private var started: AdsbSource? = null
+    private val sdrWatch: AutoCloseable? = if (mapOnly) null else hub.sdr.addChangeListener { main.post { reevaluate() } }
+    private val warn = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /**
+     * Which source to run. AUTO and RTL-TCP want the dongle: opened whole, this area takes it (the radio areas
+     * are halted); otherwise a radio that is working has it, and this area falls back to the internet and says so.
+     */
+    private fun plan(): AdsbSource {
+        onlineOnly = false
+        val s = src
+        if (s != AdsbSource.AUTO && s != AdsbSource.RTL) return s
+        if (hub.sdr.settings.simulated) return if (s == AdsbSource.AUTO) AdsbSource.ONLINE else s
+        if (hosted) return AdsbSource.RTL
+        val taken = hub.sdr.busy || (hub.sdr.dongleOwner >= 0 && hub.sdr.dongleOwner != ctx.areaId)
+        if (taken) { onlineOnly = true; return AdsbSource.ONLINE }
+        return AdsbSource.RTL
+    }
+
+    private val go = Runnable { rx.start(started ?: return@Runnable, host, port, lat, lon) { doubleArrayOf(lat, lon) } }
+
     private fun startSource() {
-        rx.start(src, host, port, lat, lon) { doubleArrayOf(lat, lon) }
+        main.removeCallbacks(go)
+        rx.stop()
+        val eff = plan()
+        started = eff
+        val takes = hosted && eff == AdsbSource.RTL
+        if (takes) hub.sdr.claimDongle(ctx.areaId) else hub.sdr.releaseDongle(ctx.areaId)
+        // The radio areas let go of the dongle first; it serves one client at a time.
+        if (takes && hub.sdr.power) main.postDelayed(go, 900) else go.run()
+        ctx.redraw(0)
+    }
+
+    private fun reevaluate() {
+        if (mapOnly || state.run != Run.RUNNING) return
+        val eff = plan()
+        val takes = hosted && eff == AdsbSource.RTL
+        if (!takes) hub.sdr.releaseDongle(ctx.areaId)
+        if (eff != started) startSource() else ctx.redraw(0)
+    }
+
+    override fun onPanelShown(hosted: Boolean) {
+        this.hosted = hosted
+        reevaluate()
     }
 
     // ------------------------------------------------------------------ geometry
@@ -296,6 +348,13 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
         val simulated = !mapOnly && rx.status == AdsbReceiver.Status.ON && rx.source == AdsbSource.SIM
         val tag = Paint(if (simulated || rx.status == AdsbReceiver.Status.ERROR) s.text else s.dim)
         fitText(c, n ?: st, r.right - pad, y, inner - tw - pad, tag, Paint.Align.RIGHT)
+        if (onlineOnly && !mapOnly) {
+            warn.set(s.dim)
+            warn.color = 0xFFFF3030.toInt()
+            warn.textSize = s.dim.textSize * 0.7f
+            warn.textAlign = Paint.Align.RIGHT
+            c.drawText("ONLY ONLINE SOURCE AVAILABLE", r.right - pad, head.bottom + pad * 0.4f - warn.ascent(), warn)
+        }
 
         // Buttons down the right edge.
         val b = t * 2.2f
@@ -418,7 +477,7 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
             return items
         }
         items += "src" to "SOURCE: ${src.label} > ${AdsbSource.values()[(src.ordinal + 1) % AdsbSource.values().size].label}"
-        if (src != AdsbSource.SIM && src != AdsbSource.ONLINE) items += "server" to "SERVER: $host:$port"
+        if (src == AdsbSource.RTL || src == AdsbSource.RAW || src == AdsbSource.SBS) items += "server" to "SERVER: $host:$port"
         items += "style" to "MAP: ${style.label} > ${TileStyle.of(style.ordinal + 1).let { if (it == style) TileStyle.DARK else it }.label}"
         items += "trails" to (if (trails) "TRAILS: ON > OFF" else "TRAILS: OFF > ON")
         items += "uspeed" to Units.speedItem()
@@ -501,6 +560,8 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
     }
 
     override fun onDestroy() {
+        sdrWatch?.close()
+        hub.sdr.releaseDongle(ctx.areaId)
         rx.stop()
         gpsLease?.close()
         tiles.close()

@@ -430,3 +430,10 @@ Each step ends installable and runnable on a device with no sensors.
 
 - **ADSB.LOL is a fourth source** (`AdsbSource.ONLINE`): the public adsb.lol API (`api.adsb.lol/v2/point/{lat}/{lon}/{nm}`, readsb JSON), polled every 5 s for the aircraft within 100 nm of the map's centre, so panning moves the query. It needs no key and no hardware; a refusal (the rate limit is dynamic) is shown and retried after 15 s. Nothing is requested until the area runs.
 - Checked against the live API from the emulator (20 aircraft round Berlin); the parser is unit-tested on a sample reply.
+
+## Decisions: one dongle, two claimants
+
+- **ADS-B has an AUTO source** (`AdsbSource.AUTO`) next to RTL-TCP: it wants the dongle, and gets it by these rules (`AdsbTool.plan`). No dongle configured: the internet (ADSB.LOL). ADS-B opened whole (from its icon, `Tool.onPanelShown`): it takes the dongle, tunes 1090 MHz on its own rtl_tcp connection, and every area that listens to the dongle (`ToolType.usesSdr`: the six SDR tools) is halted until the panel closes (`SdrReceiver.claimDongle`, applied in `Runtime.applyStates`). Otherwise a radio that is powered on keeps the dongle, and ADS-B runs on the internet with a small red "ONLY ONLINE SOURCE AVAILABLE" at the top right.
+- Explicit SIMULATED, ADSB.LOL, DUMP1090 sources are never overridden. A radio working near 1090 MHz is not given a shared stream: it counts as busy like any other.
+- When the panel closes the radio areas wake but the radio stays powered off: the user turns it on again.
+- Tested on the emulator with a stand-in rtl_tcp server on the host (the radio running, then ADS-B opened: radios halted, ADS-B connected to the dongle at 1090; no aircraft, as the stand-in sends noise). **Not tested on a real dongle.**

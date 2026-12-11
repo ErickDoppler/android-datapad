@@ -75,10 +75,17 @@ class Runtime(
         applyStates()
     }
 
-    fun setPanelArea(id: Int) {
-        if (id == panelArea) return
+    private var panelHosted = false
+
+    fun setPanelArea(id: Int, hosted: Boolean = false) {
+        if (id == panelArea && hosted == panelHosted) return
+        val old = panelArea
+        val oldHosted = panelHosted
         panelArea = id
+        panelHosted = hosted
         applyStates()
+        if (oldHosted && old != id) instances[old]?.tool?.onPanelShown(false)
+        if (hosted) instances[id]?.tool?.onPanelShown(true)
     }
 
     fun isIconified(areaId: Int) = areaId in iconified
@@ -111,6 +118,7 @@ class Runtime(
         started = true
         desktop.addListener(::sync)
         conditions.start()
+        sensors.sdr.addChangeListener { main.post { applyStates() } }
         sync()
         Log.i(TAG, "started, ${instances.size} tool(s)")
     }
@@ -194,6 +202,8 @@ class Runtime(
             var st = PowerPolicy.effective(inst.area.power, trig, active)
             // Only an icon on the desktop: nothing to see, so the camera, microphone and network are let go.
             if (st.run == Run.RUNNING && inst.type.haltAsIcon && (!iconsKnown || inst.area.id in iconified) && inst.area.id != panelArea) st = ToolState.HALTED
+            // An ADS-B panel has the dongle: nothing else may listen to it.
+            if (st.run == Run.RUNNING && inst.type.usesSdr && sensors.sdr.dongleOwner >= 0) st = ToolState.HALTED
             setState(inst, st)
             // Keep watching while a FACE_DOWN hold is in force, or nothing would wake it.
             if (inst.area.power == Power.RUN && Trigger.FACE_DOWN in trig) faceDownNeeded = true

@@ -193,32 +193,38 @@ object ToolRegistry {
         ) { PlaylistTool(it) },
         ToolType(
             "sdr", "SDR RADIO", PowerClass.REALTIME,
+            usesSdr = true,
             // The sound goes on with the screen off; the switch is the user's.
             defaultTriggers = emptySet(),
             desktopTaps = false, // a tap is the power switch, or opens the full radio
         ) { RadioTool(it) },
         ToolType(
             "sdrfft", "SDR FFT", PowerClass.REALTIME,
+            usesSdr = true,
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // a tap tunes
         ) { SdrFftTool(it) },
         ToolType(
             "sdrwf", "SDR WATERFALL", PowerClass.REALTIME,
+            usesSdr = true,
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false,
         ) { SdrWaterfallTool(it) },
         ToolType(
             "sdrfreq", "SDR FREQUENCY", PowerClass.REALTIME,
+            usesSdr = true,
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // the digits, SQL and volume
         ) { SdrFreqTool(it) },
         ToolType(
             "sdrset", "SDR SETTINGS", PowerClass.REALTIME,
+            usesSdr = true,
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false,
         ) { SdrParamsTool(it) },
         ToolType(
             "sdrdial", "RADIO PANEL", PowerClass.REALTIME,
+            usesSdr = true,
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // the round buttons
         ) { SdrDialTool(it) },

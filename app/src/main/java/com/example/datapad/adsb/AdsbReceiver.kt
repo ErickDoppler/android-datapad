@@ -16,6 +16,8 @@ enum class AdsbSource(val label: String, val defaultPort: Int) {
     SIM("SIMULATED", 0),
     /** The adsb.lol public API (api.adsb.lol/v2/point): aircraft around the map's centre, polled over the internet. */
     ONLINE("ADSB.LOL", 0),
+    /** The dongle when this area has it (opened whole) or it is free, otherwise [ONLINE]. Resolved before the receiver starts. */
+    AUTO("AUTO", 0),
     /** The dongle's raw samples from an rtl_tcp server, demodulated here. */
     RTL("RTL-TCP 1090", 1234),
     /** dump1090's raw output: one "*8D...;" line per frame. */
@@ -83,7 +85,7 @@ class AdsbReceiver(val table: AdsbTable = AdsbTable(), private val onChange: () 
         try {
             when (src) {
                 AdsbSource.SIM -> simulate(g, refLat, refLon)
-                AdsbSource.ONLINE -> online(g, centre ?: { doubleArrayOf(refLat, refLon) })
+                AdsbSource.ONLINE, AdsbSource.AUTO -> online(g, centre ?: { doubleArrayOf(refLat, refLon) })
                 AdsbSource.RTL -> rtl(g, host, port)
                 AdsbSource.RAW -> lines(g, host, port) { line ->
                     ModeS.fromHex(line)?.let { ModeS.decode(it) }?.let { table.add(it, SystemClock.elapsedRealtime()); frames++ }

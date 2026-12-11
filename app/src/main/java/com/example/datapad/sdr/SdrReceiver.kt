@@ -137,6 +137,24 @@ class SdrReceiver(
 
     val power: Boolean get() = status == Status.CONNECTING || status == Status.ON
 
+    /** The area (an ADS-B panel) that has the dongle to itself: every other radio area is halted meanwhile. -1 for none. */
+    @Volatile var dongleOwner = -1; private set
+
+    fun claimDongle(areaId: Int) {
+        if (dongleOwner == areaId) return
+        dongleOwner = areaId
+        changed()
+    }
+
+    fun releaseDongle(areaId: Int) {
+        if (dongleOwner != areaId) return
+        dongleOwner = -1
+        changed()
+    }
+
+    /** A real dongle is configured (not the simulation) and the radio is working with it. */
+    val busy: Boolean get() = power && !settings.simulated
+
     private val frameListeners = CopyOnWriteArrayList<(SdrFrame) -> Unit>()
     private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
 

@@ -1300,7 +1300,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         panelInner.set(panelBox.left, panelBox.top + bar, panelBox.right, panelBox.bottom)
         panelScroll = 0f
         mode = Mode.PANEL
-        runtime.setPanelArea(areaId)
+        runtime.setPanelArea(areaId, p.hosted)
         invalidate()
     }
 

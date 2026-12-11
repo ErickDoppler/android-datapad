@@ -42,6 +42,8 @@ class ToolType(
     val icon: ToolIcon? = null,
     /** Halts the tool while it is only an icon (nothing visible, so no camera, microphone or network), waking it when opened. */
     val haltAsIcon: Boolean = false,
+    /** Listens to the SDR dongle: halted while an ADS-B panel has the dongle to itself. */
+    val usesSdr: Boolean = false,
     val create: (ToolContext) -> Tool,
 )
 
@@ -293,6 +295,9 @@ abstract class Tool(protected val ctx: ToolContext) {
 
     /** A short live text the standard icon carries under its picture (1013 HPA), or null. */
     open fun iconLabel(): String? = null
+
+    /** The area's tool is being shown whole over the desktop ([hosted] true) or that ended. Main thread. */
+    open fun onPanelShown(hosted: Boolean) {}
 
     open fun onDestroy() {}
 }
