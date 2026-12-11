@@ -79,7 +79,7 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
   inside the ring to cancel).
 - **Draw Split** carves a new area of any shape out of the one you held: tap or
   drag over cells (crossing a drawn cell clears it), pinch to change the brush,
-  hold 2 s to apply, Back to cancel. Up to 32 areas.
+  hold 2 s to apply, Back to cancel. Up to 50 areas.
 - The red **✕** beside the menu deletes the area (tap twice).
 - **Double Volume Up** rotates the screen a quarter turn; landscape by default.
 - The layout is saved after every change; **Save All / Load All** keep a snapshot.

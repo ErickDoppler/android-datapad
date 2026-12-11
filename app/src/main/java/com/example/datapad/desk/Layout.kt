@@ -142,7 +142,7 @@ class Layout private constructor(
     }
 
     companion object {
-        const val MAX_AREAS = 32
+        const val MAX_AREAS = 50
 
         /** One empty area covering the whole grid: the blank desktop. */
         fun single(cols: Int, rows: Int): Layout {

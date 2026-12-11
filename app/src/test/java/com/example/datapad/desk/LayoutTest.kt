@@ -146,6 +146,6 @@ class LayoutTest {
         assertNull(Layout.of(2, 1, intArrayOf(0, 1), a, 1)) // nextId not above ids
         assertNull(Layout.of(2, 1, intArrayOf(0), a, 2)) // wrong size
         assertNull(Layout.of(2, 1, intArrayOf(0, 0), listOf(Area(0), Area(0)), 1)) // duplicate
-        assertNull(Layout.of(1, 1, intArrayOf(0), (0..32).map { Area(it) }, 40)) // > 32
+        assertNull(Layout.of(1, 1, intArrayOf(0), (0..50).map { Area(it) }, 40)) // > 50
     }
 }
