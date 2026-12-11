@@ -47,6 +47,9 @@ class Runtime(
     /** Set by the desktop window while open: shows the file browser. */
     var openFiles: (() -> Boolean)? = null
 
+    /** Set by the desktop window while open: the full-screen video panel. */
+    var openVideo: ((List<com.example.datapad.media.Track>, Int) -> Boolean)? = null
+
     /** Set by the desktop window while open: shows the code editor. */
     var openCode: (() -> Boolean)? = null
 
@@ -184,6 +187,7 @@ class Runtime(
                 keyboardSetter = { show -> keyboard?.invoke(id, show) ?: false },
                 keyboardTopGetter = { keyboardTop },
                 filesOpener = { openFiles?.invoke() ?: false },
+                videoOpener = { list, i -> openVideo?.invoke(list, i) ?: false },
                 codeOpener = { openCode?.invoke() ?: false },
                 windowOpener = { openWindow?.invoke(it) ?: false },
                 panelCloser = { closePanel?.invoke(id) },

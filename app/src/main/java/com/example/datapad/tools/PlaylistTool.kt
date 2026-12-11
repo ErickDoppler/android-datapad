@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import com.example.datapad.files.Paths
 import com.example.datapad.ui.Form
 import java.io.File
+import java.util.Locale
 import com.example.datapad.media.Kind
 import com.example.datapad.media.MediaLibrary
 import com.example.datapad.media.ModArchive
@@ -43,6 +44,10 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     private enum class Tab(val label: String) { MUSIC("MY TRACKS"), ARCHIVE("MOD ARCHIVE"), RECORDINGS("RECORDINGS") }
 
     private class Pane {
+        /** Everything the scan found; [tracks] is what the quick filter lets through, in order. */
+        var source: List<Track> = emptyList()
+        /** The file type shown (an extension, lower case), or null for all. */
+        var filter: String? = null
         var tracks: List<Track> = emptyList()
         var scanned = false
         var scroll = 0
@@ -111,13 +116,30 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             if (!closed) {
                 val p = panes.getValue(which)
                 // The recordings keep their order, newest first; the music is ordered as chosen.
-                p.tracks = if (which == Tab.MUSIC) TrackOrder.sorted(list, sortBy) else list
+                p.source = list
+                if (p.filter != null && types(p).none { it == p.filter }) p.filter = null
+                arrange(which, p)
                 p.scanned = true
-                if (which == tab) ctx.publish("tracks", list.size)
+                if (which == tab) ctx.publish("tracks", p.tracks.size)
                 ctx.redraw(0)
             }
         }
         if (which == Tab.MUSIC) MediaLibrary.scan(ctx.app, done) else MediaLibrary.scanRecordings(ctx.app, done)
+    }
+
+    /** The extension of a track's file, lower case; empty when it has none. */
+    private fun ext(t: Track): String {
+        val e = t.path.ifEmpty { t.uri }.substringAfterLast('.', "").lowercase(Locale.US)
+        return if (e.length in 1..5 && e.all { it.isLetterOrDigit() }) e else ""
+    }
+
+    /** The file types in a pane, for the quick filter. */
+    private fun types(p: Pane): List<String> = p.source.map { ext(it) }.filter { it.isNotEmpty() }.distinct().sorted()
+
+    /** What a pane shows: the source through the filter; the music in the chosen order, the recordings newest first. */
+    private fun arrange(which: Tab, p: Pane) {
+        val kept = p.filter?.let { f -> p.source.filter { ext(it) == f } } ?: p.source
+        p.tracks = if (which == Tab.MUSIC) TrackOrder.sorted(kept, sortBy) else kept
     }
 
     private fun save() {
@@ -357,6 +379,11 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
         if (tab == Tab.MUSIC || tab == Tab.RECORDINGS) {
             add("shuffle" to "SHUFFLE")
             add("sort" to "SORT: ${sortBy.label} > ${sortBy.next().label}")
+            val all = types(pane)
+            if (all.size > 1 || pane.filter != null) {
+                val next = if (pane.filter == null) all.firstOrNull() else all.getOrNull(all.indexOf(pane.filter) + 1)
+                add("filter" to "TYPE: ${pane.filter?.uppercase(Locale.US) ?: "ALL"} > ${next?.uppercase(Locale.US) ?: "ALL"}")
+            }
         }
         add("rescan" to if (tab == Tab.ARCHIVE) "REFRESH ARCHIVE" else "RESCAN")
         if (!MediaLibrary.permitted(ctx.app)) add("allow" to "ALLOW MUSIC LIBRARY")
@@ -390,6 +417,18 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                     p.scroll = 0
                 }
                 note = "SORTED BY ${sortBy.label}"
+                ctx.redraw(0)
+                return true
+            }
+            "filter" -> {
+                val p = pane
+                val all = types(p)
+                val next = if (p.filter == null) all.firstOrNull() else all.getOrNull(all.indexOf(p.filter) + 1)
+                p.filter = next
+                arrange(tab, p)
+                p.scroll = 0
+                note = if (next == null) "SHOWING ALL FILE TYPES" else "SHOWING ${next.uppercase(Locale.US)} ONLY"
+                ctx.publish("tracks", p.tracks.size)
                 ctx.redraw(0)
                 return true
             }

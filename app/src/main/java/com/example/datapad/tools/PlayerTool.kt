@@ -154,11 +154,25 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
         main.post(tick)
     }
 
+    private fun isVideo(t: Track) = com.example.datapad.files.FileKind.of(t.path.ifEmpty { t.title }) == com.example.datapad.files.FileKind.VIDEO
+
     private fun load(t: Track?) {
         if (t == null) return
         deck.close()
         resumeAtMs = 0
         note = null
+        // A video plays in the full-screen video panel, over the queue's videos; the player steps aside.
+        if (wantPlaying && state.run == Run.RUNNING && isVideo(t)) {
+            val videos = queue.tracks.filter { isVideo(it) }
+            if (ctx.openVideo(videos, videos.indexOfFirst { it.uri == t.uri }.coerceAtLeast(0))) {
+                PlayHistory.add(ctx.app, t)
+                wantPlaying = false
+                saveSoon()
+                watch()
+                ctx.refreshStates()
+                return
+            }
+        }
         if (state.run == Run.RUNNING) {
             deck.open(t.uri, 0)
             deck.run(wantPlaying)

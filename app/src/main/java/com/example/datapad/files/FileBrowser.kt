@@ -589,9 +589,19 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
         if (kind == FileKind.AUDIO && Paths.extension(item.name) in Module.EXTENSIONS) {
             return say(if (Paths.isNet(path)) "COPY THE MODULE HERE FIRST" else "PUT A MEDIA PLAYER IN AN AREA TO PLAY MODULES")
         }
+        if (kind == FileKind.VIDEO) return openVideo(p, item, path)
         if (!Paths.isNet(path)) return viewers.show(kind, path)
         // The players want a file of their own: fetch it first.
         fetch(p, item) { viewers.show(kind, it) }
+    }
+
+    /** The video panel, with the folder's other videos to step through. A share's file is fetched first, alone. */
+    private fun openVideo(p: Pane, item: FileItem, path: String) {
+        if (Paths.isNet(path)) return fetch(p, item) { app.runtime.openVideo?.invoke(listOf(com.example.datapad.ui.VideoScreen.track(it)), 0) }
+        val videos = p.items.filter { !it.isDir && FileKind.of(it.name) == FileKind.VIDEO }
+        val tracks = videos.map { com.example.datapad.ui.VideoScreen.track(Paths.child(p.path, it.name)) }
+        val ok = app.runtime.openVideo?.invoke(tracks, videos.indexOfFirst { it.name == item.name }.coerceAtLeast(0)) ?: false
+        if (!ok) viewers.show(FileKind.VIDEO, path)
     }
 
     /** Copies a share's file here, then [then] gets the copy's path. */

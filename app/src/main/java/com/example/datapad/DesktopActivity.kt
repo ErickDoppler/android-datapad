@@ -57,6 +57,7 @@ class DesktopActivity : Activity() {
     private lateinit var runnerWindows: RunnerWindows
     /** The desktop and what opens over it: hidden together behind the lock and the screensaver. */
     private lateinit var workspace: android.widget.FrameLayout
+    private lateinit var videoScreen: com.example.datapad.ui.VideoScreen
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +85,8 @@ class DesktopActivity : Activity() {
             addView(browser)
             addView(editor)
         }
+        videoScreen = com.example.datapad.ui.VideoScreen(this, com.example.datapad.ui.Look(resources).also { it.apply(app.desktop.theme) })
+        videoScreen.onActivity = { poke() }
         saverView = SaverView(this)
         seenSaver = app.desktop.saver
         saverView.controls = object : SaverView.Controls {
@@ -106,6 +109,7 @@ class DesktopActivity : Activity() {
         // Bottom to top: the desktop (with the file browser and code editor), the lock, the screensaver, shadow mode, the ZZZ confirm.
         setContentView(android.widget.FrameLayout(this).apply {
             addView(workspace)
+            addView(videoScreen)
             addView(lockView)
             addView(saverView)
             addView(shadowView)
@@ -114,6 +118,11 @@ class DesktopActivity : Activity() {
         app.runtime.openFiles = {
             desktop.releaseKeyboard()
             browser.post { browser.open() }
+            true
+        }
+        app.runtime.openVideo = { tracks, index ->
+            desktop.releaseKeyboard()
+            videoScreen.post { videoScreen.open(tracks, index) }
             true
         }
         app.runtime.openCode = {
@@ -204,6 +213,7 @@ class DesktopActivity : Activity() {
     }
 
     override fun onStop() {
+        videoScreen.close()
         // Leaving (screen off, Home, another app): lock, if the user asked for it.
         // A half-typed new PIN is dropped, never kept for the way back.
         val app = application as DatapadApp
@@ -232,7 +242,7 @@ class DesktopActivity : Activity() {
         val app = application as DatapadApp
         val c = app.desktop.saver
         if (!resumed) return@Runnable
-        if (browser.watching) { poke(); return@Runnable }
+        if (browser.watching || videoScreen.showing) { poke(); return@Runnable }
         if (c.kind == SaverConfig.Kind.OFF || zzzView.showing || shadowView.showing || saverView.showing) return@Runnable
         val rt = app.runtime
         when (SaverGate.decide(plugged, app.sensors.sdr.power, rt.anyRunning(SaverGate.MAPS), rt.anyRunning(SaverGate.INSTRUMENTS))) {
@@ -822,6 +832,7 @@ class DesktopActivity : Activity() {
             current = null
             app.runtime.askPermissions = null
             app.runtime.openFiles = null
+            app.runtime.openVideo = null
             app.runtime.openCode = null
             app.runtime.openWindow = null
         }
@@ -836,6 +847,7 @@ class DesktopActivity : Activity() {
         // of the stack, so with nothing open Back does nothing.
         when {
             shadowView.showing -> {}
+            videoScreen.showing -> videoScreen.close()
             editor.showing -> editor.back()
             browser.showing -> browser.back()
             runnerWindows.showing -> runnerWindows.back()

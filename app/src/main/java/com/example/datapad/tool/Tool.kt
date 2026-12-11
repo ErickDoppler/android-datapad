@@ -61,6 +61,7 @@ class ToolContext(
     private val keyboardSetter: (Boolean) -> Boolean = { false },
     private val keyboardTopGetter: () -> Float = { Float.MAX_VALUE },
     private val filesOpener: () -> Boolean = { false },
+    private val videoOpener: (List<com.example.datapad.media.Track>, Int) -> Boolean = { _, _ -> false },
     private val codeOpener: () -> Boolean = { false },
     private val windowOpener: (Any) -> Boolean = { false },
     private val panelCloser: () -> Unit = {},
@@ -105,6 +106,9 @@ class ToolContext(
 
     /** Opens the file browser over the desktop. False when no desktop window is open. */
     fun openFiles(): Boolean = filesOpener()
+
+    /** Plays [tracks] from [index] in the full-screen video panel. False when no desktop window is open. */
+    fun openVideo(tracks: List<com.example.datapad.media.Track>, index: Int): Boolean = videoOpener(tracks, index)
 
     /** Opens the code editor over the desktop. False when no desktop window is open. */
     fun openCode(): Boolean = codeOpener()
