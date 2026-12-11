@@ -40,6 +40,9 @@ class Runtime(
     /** Set by the desktop view while it is shown: opens an area's tool panel. */
     var openPanel: ((Int) -> Boolean)? = null
 
+    /** Closes the panel of the given area when it is the one showing. */
+    var closePanel: ((Int) -> Unit)? = null
+
     /** Set by the desktop window while open: shows the file browser. */
     var openFiles: (() -> Boolean)? = null
 
@@ -130,6 +133,7 @@ class Runtime(
                 filesOpener = { openFiles?.invoke() ?: false },
                 codeOpener = { openCode?.invoke() ?: false },
                 windowOpener = { openWindow?.invoke(it) ?: false },
+                panelCloser = { closePanel?.invoke(id) },
             )
             val tool = try {
                 type.create(ctx)

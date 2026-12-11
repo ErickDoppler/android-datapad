@@ -105,4 +105,18 @@ class CameraMathTest {
         assertEquals(listOf(-1, 0, 1), CameraMath.evIndices(-1, 1, 1f)) // a camera with only +-1 step
         assertEquals(listOf(0), CameraMath.evIndices(0, 0, 0.5f))
     }
+
+    @Test
+    fun videoSizeIsTheBiggestOfTheShapeWithinFullHd() {
+        val sizes = listOf(3840 to 2160, 1920 to 1080, 1280 to 720, 1600 to 1200, 1921 to 1081)
+        assertEquals(1920 to 1080, CameraMath.pickVideo(sizes, 16f / 9))
+        assertEquals(1600 to 1200, CameraMath.pickVideo(sizes, 4f / 3))
+        assertEquals(null, CameraMath.pickVideo(emptyList(), 1.5f))
+    }
+
+    @Test
+    fun clockShowsMinutesAndSeconds() {
+        assertEquals("0:07", CameraMath.clock(7_400))
+        assertEquals("2:05", CameraMath.clock(125_000))
+    }
 }

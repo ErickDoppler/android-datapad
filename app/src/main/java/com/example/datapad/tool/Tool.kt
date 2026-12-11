@@ -57,6 +57,7 @@ class ToolContext(
     private val filesOpener: () -> Boolean = { false },
     private val codeOpener: () -> Boolean = { false },
     private val windowOpener: (Any) -> Boolean = { false },
+    private val panelCloser: () -> Unit = {},
 ) {
     private var lastRedraw = 0L
 
@@ -85,6 +86,9 @@ class ToolContext(
      * False when no desktop window is open.
      */
     fun openPanel(): Boolean = panelOpener()
+
+    /** Closes this tool's panel, if it is showing. Main thread. */
+    fun closePanel() = panelCloser()
 
     /** Opens the file browser over the desktop. False when no desktop window is open. */
     fun openFiles(): Boolean = filesOpener()
@@ -228,6 +232,22 @@ abstract class Tool(protected val ctx: ToolContext) {
      * draws its frame, title and close box). Opened with [ToolContext.openPanel].
      */
     open fun drawPanel(c: Canvas, r: RectF, s: ToolStyle) {}
+
+    /**
+     * True for a tool whose panel takes the whole screen with no frame, title or close box (a photo
+     * frame): the tool then draws everything and closes it with [ToolContext.closePanel]. Back still closes it.
+     */
+    open fun panelBare(): Boolean = false
+
+    /**
+     * Whether a finger going down at ([x], [y]) is the tool's own, from the first instant: a shutter button
+     * that is held for a burst. The tool then gets [onPress] (down, then up) and no TAP or drag, and the
+     * desktop's 2 second hold for the menu does not start. Main thread.
+     */
+    open fun claimsPress(x: Float, y: Float): Boolean = false
+
+    /** The finger of a claimed press went [down] or came up (or the touch was cancelled). Main thread. */
+    open fun onPress(down: Boolean, x: Float, y: Float) {}
 
     /** A finger in the panel; same rules as [onTouch], taps always arrive. */
     open fun onPanelTouch(kind: TouchKind, x: Float, y: Float): Boolean = false

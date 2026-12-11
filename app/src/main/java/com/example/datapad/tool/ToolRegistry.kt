@@ -12,6 +12,7 @@ import com.example.datapad.tools.TripTool
 import com.example.datapad.tools.TurnTool
 import com.example.datapad.tools.VsiTool
 import com.example.datapad.tools.CameraTool
+import com.example.datapad.tools.GalleryTool
 import com.example.datapad.tools.ClockTool
 import com.example.datapad.tools.CompassTool
 import com.example.datapad.tools.CodeTool
@@ -238,6 +239,11 @@ object ToolRegistry {
             defaultTriggers = ALL_TRIGGERS,
             desktopTaps = false, // the shutter and the lens switch
         ) { CameraTool(it) },
+        ToolType(
+            "gallery", "GALLERY", PowerClass.SLEEPY,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap opens a picture, a drag scrolls
+        ) { GalleryTool(it) },
         ToolType(
             "ssh", "SSH", PowerClass.REALTIME,
             // A session must not be dropped because the screen went off.

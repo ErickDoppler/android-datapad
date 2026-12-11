@@ -162,6 +162,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             post { openPanel(id) } // after the menu that asked has closed
             true
         }
+        runtime.closePanel = { id -> post { if (mode == Mode.PANEL && panelArea == id) leaveMode() } }
         runtime.keyboard = { id, show -> setKeyboard(id, show) }
     }
 
@@ -169,6 +170,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         desktop.removeListener(desktopChanged)
         runtime.onRedraw = null
         runtime.openPanel = null
+        runtime.closePanel = null
         dropKeyboard()
         runtime.keyboard = null
         removeCallbacks(tapDecide)
@@ -430,6 +432,13 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private fun touchDesk(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                val a = areaAt(e.x, e.y)
+                if (a >= 0 && claimsPress(a, e.x, e.y)) {
+                    // A button the tool wants held: it gets the press and release, not a tap or the menu hold.
+                    pressArea = a
+                    pressTool(a, true, e.x, e.y)
+                    return
+                }
                 pulse(e.x, e.y)
                 startHold(e.x, e.y)
             }
@@ -438,6 +447,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 cancelHold()
             }
             MotionEvent.ACTION_MOVE -> {
+                if (pressArea >= 0) return
                 if (dragArea >= 0) {
                     touchTool(dragArea, TouchKind.DRAG, e.x, e.y)
                     return
@@ -460,6 +470,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pressArea >= 0) {
+                    pressTool(pressArea, false, e.x, e.y)
+                    pressArea = -1
+                    return
+                }
                 if (dragArea >= 0) {
                     touchTool(dragArea, TouchKind.DRAG_END, e.x, e.y)
                     dragArea = -1
@@ -503,6 +518,27 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     /** The area a drag is being handed to, or -1. */
     private var dragArea = -1
+
+    /** The area whose tool took a PRESS and is waiting for the RELEASE, or -1. */
+    private var pressArea = -1
+
+    private fun pressTool(areaId: Int, down: Boolean, x: Float, y: Float) {
+        val t = runtime.tool(areaId) ?: return
+        val turn = layout?.area(areaId)?.turn ?: 0
+        val b = geometry[areaId]?.box
+        if (turn == 0 || b == null) return t.onPress(down, x, y)
+        com.example.datapad.desk.Turn.toTool(turn, x - b.centerX(), y - b.centerY(), turned)
+        t.onPress(down, b.centerX() + turned[0], b.centerY() + turned[1])
+    }
+
+    private fun claimsPress(areaId: Int, x: Float, y: Float): Boolean {
+        val t = runtime.tool(areaId) ?: return false
+        val turn = layout?.area(areaId)?.turn ?: 0
+        val b = geometry[areaId]?.box
+        if (turn == 0 || b == null) return t.claimsPress(x, y)
+        com.example.datapad.desk.Turn.toTool(turn, x - b.centerX(), y - b.centerY(), turned)
+        return t.claimsPress(b.centerX() + turned[0], b.centerY() + turned[1])
+    }
 
     private val turned = FloatArray(2)
 
@@ -1207,6 +1243,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         val label = runtime.type(areaId)?.label ?: ""
         showPanel(areaId, object : Panel {
             override val title = "AREA $areaId  $label  SETTINGS"
+            override val bare get() = runtime.tool(areaId)?.panelBare() == true
             override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
                 runtime.tool(areaId)?.drawPanel(c, r, s)
             }
@@ -1222,11 +1259,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         if (mode != Mode.DESK) leaveMode()
         panel = p
         panelArea = areaId
-        val m = look.dp(24f)
-        val w = if (p.wide) width - 2 * m else minOf(width - 2 * m, look.dp(760f))
+        val m = if (p.bare) 0f else look.dp(24f)
+        val w = if (p.wide || p.bare) width - 2 * m else minOf(width - 2 * m, look.dp(760f))
         val h = height - 2 * m
         panelBox.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
-        val bar = look.text.fontSpacing * 1.8f
+        val bar = if (p.bare) 0f else look.text.fontSpacing * 1.8f
         panelClose.set(panelBox.right - bar, panelBox.top, panelBox.right, panelBox.top + bar)
         panelInner.set(panelBox.left, panelBox.top + bar, panelBox.right, panelBox.bottom)
         panelScroll = 0f
@@ -1290,6 +1327,17 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private fun drawPanel(canvas: Canvas) {
         val p = panel ?: return
+        if (p.bare) {
+            canvas.save()
+            canvas.clipRect(panelBox)
+            try {
+                p.draw(canvas, panelBox, styleFor(1f))
+            } catch (e: Exception) {
+                Log.e(TAG, "${p.title}: panel draw failed", e)
+            }
+            canvas.restore()
+            return
+        }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), look.outsideShade)
         canvas.drawRect(panelBox, panelSolid)
         canvas.drawRect(panelBox, look.panelLine)

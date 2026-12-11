@@ -17,6 +17,8 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.graphics.Rect
 import android.media.ImageReader
+import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -43,14 +45,17 @@ import java.util.Locale
  * A viewfinder and shutter. The picture comes from a camera of the device (BACK or
  * FRONT) through the system camera API, is turned upright for the screen as it is
  * now, and is fitted into the area; the round button takes a full-size JPEG into
- * the Camera folder of the datapad's storage, where the file browser shows it.
+ * the Camera folder of the datapad's storage, where the file browser and the GALLERY tool show it. Held
+ * down, the button takes a series as fast as the camera allows. A switch beside the button changes
+ * between PHOTO and VIDEO; in VIDEO the button starts and stops an MP4 (with sound when the
+ * microphone is allowed) in the same folder.
  *
  * The camera is open only while the tool runs, and Android closes it the moment
  * the desktop leaves the screen: the tool then says so and waits for the next
  * GO. Without a camera, or the permission, it says that and shows nothing made
  * up. The permission is asked only from the menu (ALLOW CAMERA).
  *
- * Accepts the commands "shoot" and "flip". Publishes: photo (the path of the last one).
+ * Accepts the commands "shoot" (a photo, or start/stop in VIDEO) and "flip". Publishes: photo, video (the path of the last one).
  */
 class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
@@ -89,7 +94,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     private var wb = 0 // index into WB_NAMES
     private var zoom = 1f
     private var quality = 92
-    private var grid = false
+    private var grid = 0 // 0 off, 1 thirds, 2 fine, 3 cross
+    private var video = false // VIDEO mode rather than PHOTO
     private var timer = 0 // seconds before the shutter fires
     private var mirror = true // front camera shown as a mirror
     private var countEnd = 0L
@@ -114,6 +120,19 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     private var shutter: RectF? = null
     private var flip: RectF? = null
+    private var photoBtn: RectF? = null
+    private var videoBtn: RectF? = null
+    private var gridBtn: RectF? = null
+
+    // A held shutter takes a series; a video is recorded by a MediaRecorder fed by its own surface.
+    private var burst = false
+    private var burstSaved = 0
+    private var inFlight = 0
+    private var recorder: MediaRecorder? = null
+    private var recFile: File? = null
+    private var recStart = 0L
+    @Volatile private var recording = false
+    private val startBurst = Runnable { beginBurst() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
 
@@ -130,7 +149,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             wb = o.optInt("wb", 0).coerceIn(0, WB_NAMES.size - 1)
             zoom = o.optDouble("zoom", 1.0).toFloat().coerceAtLeast(1f)
             quality = o.optInt("quality", 92).coerceIn(50, 100)
-            grid = o.optBoolean("grid", false)
+            grid = when (val g = o.opt("grid")) { is Boolean -> if (g) 1 else 0; is Number -> g.toInt().coerceIn(0, GRID_NAMES.size - 1); else -> 0 }
+            video = o.optBoolean("video", false)
             timer = o.optInt("timer", 0).coerceIn(0, 30)
             mirror = o.optBoolean("mirror", true)
         } catch (_: Exception) {
@@ -142,7 +162,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         ctx.saveConfig(
             JSONObject().put("lens", lens).put("prevW", prevW).put("stillMp", stillMp).put("wide", wide)
                 .put("fixedFocus", focusFixed).put("flash", flash).put("ev", ev).put("wb", wb).put("zoom", zoom.toDouble())
-                .put("quality", quality).put("grid", grid).put("timer", timer).put("mirror", mirror).toString(),
+                .put("quality", quality).put("grid", grid).put("video", video).put("timer", timer).put("mirror", mirror).toString(),
         )
     }
 
@@ -385,6 +405,9 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     }
 
     private fun close(why: String?) {
+        burst = false
+        main.removeCallbacks(startBurst)
+        if (recorder != null) finishRecording(restart = false)
         generation++
         try { session?.close() } catch (_: Exception) {}
         try { device?.close() } catch (_: Exception) {}
@@ -442,7 +465,11 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         val cam = device
         val s = session
         val sr = stillReader
-        if (cam == null || s == null || sr == null || status != null) return say("NO PICTURE TO TAKE")
+        if (recorder != null) return say("STOP THE VIDEO FIRST")
+        if (cam == null || s == null || sr == null || status != null) {
+            burst = false
+            return say("NO PICTURE TO TAKE")
+        }
         try {
             val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(sr.surface)
@@ -453,15 +480,16 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             s.capture(req.build(), object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureBufferLost(session: CameraCaptureSession, request: CaptureRequest, target: android.view.Surface, frameNumber: Long) {
                     Log.w(TAG, "capture buffer lost")
-                    main.post { say("COULD NOT TAKE A PICTURE") }
+                    main.post { inFlight = (inFlight - 1).coerceAtLeast(0); say("COULD NOT TAKE A PICTURE") }
                 }
 
                 override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) {
                     Log.w(TAG, "capture failed, reason ${failure.reason}")
-                    main.post { say("COULD NOT TAKE A PICTURE") }
+                    main.post { inFlight = (inFlight - 1).coerceAtLeast(0); burst = false; say("COULD NOT TAKE A PICTURE") }
                 }
             }, handler)
-            say("...")
+            inFlight++
+            if (!burst) say("...")
         } catch (e: Exception) {
             Log.w(TAG, "capture failed", e)
             say("COULD NOT TAKE A PICTURE")
@@ -485,8 +513,15 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
                 while (f.exists()) f = File(dir, "${stamp}_${n++}.jpg")
                 FileOutputStream(f).use { it.write(bytes) }
                 main.post {
+                    inFlight = (inFlight - 1).coerceAtLeast(0)
                     ctx.publish("photo", f.path)
-                    say("SAVED ${f.name}")
+                    if (burst) {
+                        burstSaved++
+                        ctx.redraw(0)
+                        pumpBurst()
+                    } else {
+                        say("SAVED ${f.name}")
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "save failed", e)
@@ -495,6 +530,160 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
                 img.close()
             }
         }
+    }
+
+    /** A held shutter: shoot, and shoot again as each picture is saved, two in flight at most. */
+    private fun beginBurst() {
+        if (video || recorder != null || status != null) return
+        burst = true
+        burstSaved = 0
+        pumpBurst()
+    }
+
+    private fun pumpBurst() {
+        while (burst && inFlight < 2 && device != null) shoot()
+    }
+
+    /** The shutter went up: a short press is one photo (or the start/stop of a video), a long one has ended a series. */
+    private fun released(long: Boolean) {
+        main.removeCallbacks(startBurst)
+        if (burst) {
+            burst = false
+            say("$burstSaved PHOTOS")
+        } else if (!long) {
+            if (video) toggleRecord() else shootSoon()
+        }
+        ctx.redraw(0)
+    }
+
+    // ------------------------------------------------------------ video
+
+    private fun toggleRecord() {
+        if (recorder != null) finishRecording(restart = true) else startRecording()
+    }
+
+    private fun startRecording() {
+        val cam = device
+        val pr = previewReader
+        val ch = chars
+        if (cam == null || pr == null || ch == null || status != null) return say("NO PICTURE TO RECORD")
+        val sizes = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(MediaRecorder::class.java)?.map { it.width to it.height }.orEmpty()
+        val size = CameraMath.pickVideo(sizes, aspect) ?: return say("CAMERA CANNOT RECORD")
+        val dir = File(ctx.app.getExternalFilesDir(null) ?: ctx.app.filesDir, "Camera")
+        dir.mkdirs()
+        val stamp = "VID_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        var file = File(dir, "$stamp.mp4")
+        var n = 1
+        while (file.exists()) file = File(dir, "${stamp}_${n++}.mp4")
+        val sound = micAllowed()
+        @Suppress("DEPRECATION")
+        val rec = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx.app) else MediaRecorder()
+        try {
+            if (sound) rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setVideoSource(MediaRecorder.VideoSource.SURFACE)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setOutputFile(file.path)
+            rec.setVideoEncodingBitRate(if (size.first.toLong() * size.second > 1280L * 720) 10_000_000 else 5_000_000)
+            rec.setVideoFrameRate(30)
+            rec.setVideoSize(size.first, size.second)
+            rec.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            if (sound) {
+                rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                rec.setAudioEncodingBitRate(128_000)
+                rec.setAudioSamplingRate(44_100)
+            }
+            rec.setOrientationHint(CameraMath.rotationFor(sensorOrientation, CameraMath.degrees(DisplayRotation.rotation), front))
+            rec.prepare()
+        } catch (e: Exception) {
+            Log.w(TAG, "recorder not ready", e)
+            try { rec.release() } catch (_: Exception) {}
+            file.delete()
+            return say("COULD NOT START VIDEO")
+        }
+        recorder = rec
+        recFile = file
+        val gen = generation
+        try {
+            session = null // a new session replaces the preview one
+            @Suppress("DEPRECATION")
+            cam.createCaptureSession(listOf(pr.surface, rec.surface), object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(s: CameraCaptureSession) {
+                    if (gen != generation || recorder !== rec) { s.close(); return }
+                    session = s
+                    try {
+                        val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                            addTarget(pr.surface)
+                            addTarget(rec.surface)
+                            applyControls(this, false)
+                        }
+                        s.setRepeatingRequest(req.build(), null, handler)
+                        rec.start()
+                        recStart = SystemClock.uptimeMillis()
+                        recording = true
+                        main.post {
+                            say(if (sound) "RECORDING" else "RECORDING, NO SOUND")
+                            tickRec()
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "recording did not start", e)
+                        main.post { finishRecording(restart = true, keep = false, why = "COULD NOT START VIDEO") }
+                    }
+                }
+
+                override fun onConfigureFailed(s: CameraCaptureSession) {
+                    main.post { finishRecording(restart = true, keep = false, why = "COULD NOT START VIDEO") }
+                }
+            }, handler)
+        } catch (e: Exception) {
+            Log.w(TAG, "video session failed", e)
+            finishRecording(restart = true, keep = false, why = "COULD NOT START VIDEO")
+        }
+        ctx.redraw(0)
+    }
+
+    /** Ends the recording and, unless the camera is closing, puts the viewfinder and shutter session back. */
+    private fun finishRecording(restart: Boolean, keep: Boolean = true, why: String? = null) {
+        val rec = recorder ?: return
+        val file = recFile
+        val started = recording
+        recording = false
+        recorder = null
+        recFile = null
+        try { session?.stopRepeating() } catch (_: Exception) {}
+        var ok = keep && started
+        if (started) {
+            try { rec.stop() } catch (e: RuntimeException) { Log.w(TAG, "recording too short", e); ok = false }
+        }
+        try { rec.release() } catch (_: Exception) {}
+        if (file != null) {
+            if (ok) {
+                ctx.publish("video", file.path)
+                say(why ?: "SAVED ${file.name}")
+            } else {
+                file.delete()
+                say(why ?: "TOO SHORT - NOT SAVED")
+            }
+        }
+        val cam = device
+        if (restart && cam != null) startSession(cam, generation)
+        ctx.redraw(0)
+    }
+
+    private fun tickRec() {
+        if (recorder == null) return
+        ctx.redraw(0)
+        main.postDelayed({ tickRec() }, 500)
+    }
+
+    private fun micAllowed() =
+        ContextCompat.checkSelfPermission(ctx.app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun setVideo(on: Boolean) {
+        if (recorder != null) return say("STOP THE VIDEO FIRST")
+        video = on
+        save()
+        say(if (on) "VIDEO" else "PHOTO")
     }
 
     /** The shutter button and menu: after the timer when one is set. */
@@ -536,18 +725,37 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     // ------------------------------------------------------------ the tool
 
+    override fun claimsPress(x: Float, y: Float) = shutter?.contains(x, y) == true
+
+    private var pressedAt = 0L
+
+    override fun onPress(down: Boolean, x: Float, y: Float) {
+        if (down) {
+            pressedAt = SystemClock.uptimeMillis()
+            // Held past the time a tap takes, a photo shutter becomes a series.
+            if (!video && timer <= 0) main.postDelayed(startBurst, BURST_AFTER_MS)
+        } else {
+            released(false)
+        }
+    }
+
     override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
         if (kind != TouchKind.TAP) return false
         when {
-            shutter?.contains(x, y) == true -> shootSoon()
             flip?.contains(x, y) == true -> switchLens()
+            photoBtn?.contains(x, y) == true -> setVideo(false)
+            videoBtn?.contains(x, y) == true -> setVideo(true)
+            gridBtn?.contains(x, y) == true -> { grid = (grid + 1) % GRID_NAMES.size; save(); ctx.redraw(0) }
         }
         return false
     }
 
     override fun menuItems(): List<Pair<String, String>> = buildList {
         if (hasCamera() && !permitted()) add("allow" to "ALLOW CAMERA")
-        add("shoot" to "TAKE PHOTO")
+        if (video && !micAllowed()) add("allowmic" to "ALLOW MICROPHONE")
+        add("shoot" to (if (video) (if (recorder != null) "STOP VIDEO" else "START VIDEO") else "TAKE PHOTO"))
+        add("mode" to "MODE: " + (if (video) "VIDEO > PHOTO" else "PHOTO > VIDEO"))
+        add("grid" to "GRID: ${GRID_NAMES[grid]} > ${GRID_NAMES[(grid + 1) % GRID_NAMES.size]}")
         if (ids().size > 1) add("flip" to "NEXT CAMERA")
         add("settings" to "CAMERA SETTINGS")
     }
@@ -555,7 +763,10 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     override fun onMenu(id: String): Boolean {
         when (id) {
             "allow" -> if (!ctx.askPermissions(Manifest.permission.CAMERA)) status = "OPEN THE DESKTOP TO ALLOW"
-            "shoot" -> shootSoon()
+            "allowmic" -> if (!ctx.askPermissions(Manifest.permission.RECORD_AUDIO)) say("OPEN THE DESKTOP TO ALLOW")
+            "shoot" -> if (video) toggleRecord() else shootSoon()
+            "mode" -> { setVideo(!video); return true }
+            "grid" -> { grid = (grid + 1) % GRID_NAMES.size; save(); ctx.redraw(0); return true }
             "flip" -> switchLens()
             "settings" -> ctx.openPanel()
         }
@@ -564,7 +775,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onCommand(name: String, args: Map<String, Any?>) {
         when (name) {
-            "shoot" -> shoot()
+            "shoot" -> if (video) toggleRecord() else shoot()
             "flip" -> switchLens()
         }
     }
@@ -597,20 +808,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
                 c.save()
                 c.clipRect(r)
                 c.drawBitmap(f, matrix, null)
-                if (grid) {
-                    val gw = iw * k
-                    val gh = ih * k
-                    paint.style = Paint.Style.STROKE
-                    paint.color = Color.WHITE
-                    paint.alpha = 110
-                    paint.strokeWidth = 1.5f
-                    for (n in 1..2) {
-                        c.drawLine(r.centerX() - gw / 2 + gw * n / 3, r.centerY() - gh / 2, r.centerX() - gw / 2 + gw * n / 3, r.centerY() + gh / 2, paint)
-                        c.drawLine(r.centerX() - gw / 2, r.centerY() - gh / 2 + gh * n / 3, r.centerX() + gw / 2, r.centerY() - gh / 2 + gh * n / 3, paint)
-                    }
-                    paint.alpha = 255
-                    paint.style = Paint.Style.FILL
-                }
+                if (grid != 0) drawGrid(c, r.centerX(), r.centerY(), iw * k, ih * k)
                 c.restore()
                 shown = true
             }
@@ -621,32 +819,76 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             c.drawText(t, r.centerX() - tw / 2, r.centerY(), s.dim)
             c.drawText("CAMERA", r.left + pad, r.top + pad - s.dim.ascent(), s.dim)
         }
-        // The round shutter, and the lens switch when there is a second camera.
+        // The round shutter, the PHOTO/VIDEO switch, the grid button and the lens switch.
+        photoBtn = null
+        videoBtn = null
+        gridBtn = null
         val rad = minOf(r.width(), r.height()) * 0.07f
         if (rad >= 12f && shown) {
             val cx = r.centerX()
             val cy = r.bottom - pad - rad
+            val rec = recorder != null
             paint.style = Paint.Style.STROKE
             paint.color = Color.WHITE
             paint.strokeWidth = rad * 0.12f
             c.drawCircle(cx, cy, rad, paint)
             paint.style = Paint.Style.FILL
-            paint.color = Color.WHITE
-            paint.alpha = 200
-            c.drawCircle(cx, cy, rad * 0.78f, paint)
+            if (video) {
+                paint.color = 0xFFE02828.toInt()
+                paint.alpha = 230
+                if (rec) c.drawRoundRect(cx - rad * 0.45f, cy - rad * 0.45f, cx + rad * 0.45f, cy + rad * 0.45f, rad * 0.12f, rad * 0.12f, paint)
+                else c.drawCircle(cx, cy, rad * 0.78f, paint)
+            } else {
+                paint.color = Color.WHITE
+                paint.alpha = if (burst) 255 else 200
+                c.drawCircle(cx, cy, rad * (if (burst) 0.62f else 0.78f), paint)
+            }
             paint.alpha = 255
             shutter = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
+            // Round PHOTO and VIDEO buttons with icons beside the shutter, the one in use lit.
+            val rb = rad * 0.62f
+            val px = cx + rad * 2.4f
+            val vx = px + rb * 2.5f
+            if (vx + rb < r.right - pad) {
+                roundButton(c, s, px, cy, rb, !video)
+                cameraIcon(c, px, cy, rb * 0.55f)
+                roundButton(c, s, vx, cy, rb, video)
+                camcorderIcon(c, vx, cy, rb * 0.55f)
+                photoBtn = RectF(px - rb, cy - rb, px + rb, cy + rb)
+                videoBtn = RectF(vx - rb, cy - rb, vx + rb, cy + rb)
+            }
+            // GRID at the top right, naming the grid that is on.
+            val gl = "GRID " + GRID_NAMES[grid]
+            val gwd = s.dim.measureText(gl) + pad
+            val gb = RectF(r.right - pad - gwd, r.top + pad, r.right - pad, r.top + pad * 2 + s.dim.fontSpacing)
+            paint.color = Color.BLACK
+            paint.alpha = 150
+            c.drawRect(gb, paint)
+            paint.alpha = 255
+            c.drawRect(gb, s.line)
+            c.drawText(gl, gb.left + pad / 2, gb.centerY() - (s.dim.ascent() + s.dim.descent()) / 2, s.dim)
+            gridBtn = gb
             if (ids().size > 1) {
-                val label = "FLIP"
-                val tw = s.text.measureText(label)
-                val fl = RectF(r.left + pad, r.bottom - pad - rad * 1.2f, r.left + pad * 3 + tw, r.bottom - pad)
+                val fx = r.left + pad + rb0(rad)
+                roundButton(c, s, fx, cy, rb0(rad), false)
+                flipIcon(c, fx, cy, rb0(rad) * 0.55f)
+                flip = RectF(fx - rb0(rad), cy - rb0(rad), fx + rb0(rad), cy + rb0(rad))
+            }
+            // The state of a recording or a series, at the top.
+            val live = when {
+                rec -> "REC " + CameraMath.clock(SystemClock.uptimeMillis() - recStart)
+                burst -> "BURST $burstSaved"
+                else -> null
+            }
+            if (live != null) {
+                val lw = s.text.measureText(live)
                 paint.color = Color.BLACK
-                paint.alpha = 150
-                c.drawRect(fl, paint)
+                paint.alpha = 170
+                c.drawRect(r.centerX() - lw / 2 - pad * 2, r.top + pad, r.centerX() + lw / 2 + pad, r.top + pad * 2 + s.text.fontSpacing, paint)
+                paint.color = 0xFFE02828.toInt()
                 paint.alpha = 255
-                c.drawRect(fl, s.line)
-                c.drawText(label, fl.centerX() - tw / 2, fl.centerY() - (s.text.ascent() + s.text.descent()) / 2, s.text)
-                flip = fl
+                c.drawCircle(r.centerX() - lw / 2 - pad, r.top + pad * 1.5f + s.text.fontSpacing / 2, pad * 0.5f, paint)
+                c.drawText(live, r.centerX() - lw / 2, r.top + pad * 1.5f + s.text.fontSpacing / 2 - (s.text.ascent() + s.text.descent()) / 2, s.text)
             }
         }
         if (countEnd != 0L) {
@@ -669,6 +911,106 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             paint.alpha = 255
             c.drawText(n, r.left + pad * 2, r.top + pad * 2 - s.text.ascent(), s.text)
         }
+    }
+
+    private fun rb0(rad: Float) = rad * 0.62f
+
+    private fun roundButton(c: Canvas, s: ToolStyle, x: Float, y: Float, rb: Float, lit: Boolean) {
+        paint.style = Paint.Style.FILL
+        paint.color = Color.BLACK
+        paint.alpha = 150
+        c.drawCircle(x, y, rb, paint)
+        if (lit) {
+            paint.color = s.fill.color
+            paint.alpha = 130
+            c.drawCircle(x, y, rb, paint)
+        }
+        paint.alpha = 255
+        c.drawCircle(x, y, rb, s.line)
+    }
+
+    private fun iconPaint(w: Float): Paint {
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.WHITE
+        paint.alpha = 255
+        paint.strokeWidth = w
+        return paint
+    }
+
+    /** A still camera: body, lens and viewfinder bump. */
+    private fun cameraIcon(c: Canvas, x: Float, y: Float, k: Float) {
+        val p = iconPaint(k * 0.16f)
+        c.drawRoundRect(x - k, y - k * 0.6f, x + k, y + k * 0.8f, k * 0.2f, k * 0.2f, p)
+        c.drawCircle(x, y + k * 0.1f, k * 0.4f, p)
+        c.drawLine(x - k * 0.4f, y - k * 0.6f, x - k * 0.2f, y - k * 0.9f, p)
+        c.drawLine(x - k * 0.2f, y - k * 0.9f, x + k * 0.3f, y - k * 0.9f, p)
+        c.drawLine(x + k * 0.3f, y - k * 0.9f, x + k * 0.5f, y - k * 0.6f, p)
+    }
+
+    /** A video camera: body and the lens horn. */
+    private fun camcorderIcon(c: Canvas, x: Float, y: Float, k: Float) {
+        val p = iconPaint(k * 0.16f)
+        c.drawRoundRect(x - k, y - k * 0.6f, x + k * 0.35f, y + k * 0.6f, k * 0.2f, k * 0.2f, p)
+        val path = android.graphics.Path().apply {
+            moveTo(x + k * 0.35f, y - k * 0.15f); lineTo(x + k, y - k * 0.6f)
+            lineTo(x + k, y + k * 0.6f); lineTo(x + k * 0.35f, y + k * 0.15f)
+        }
+        c.drawPath(path, p)
+    }
+
+    /** Two arrows chasing each other round a circle. */
+    private fun flipIcon(c: Canvas, x: Float, y: Float, k: Float) {
+        val p = iconPaint(k * 0.16f)
+        val o = RectF(x - k * 0.8f, y - k * 0.8f, x + k * 0.8f, y + k * 0.8f)
+        c.drawArc(o, 200f, 130f, false, p)
+        c.drawArc(o, 20f, 130f, false, p)
+        p.style = Paint.Style.FILL
+        for (a in doubleArrayOf(330.0, 150.0)) {
+            val rad = Math.toRadians(a)
+            val tx = x + (k * 0.8f * Math.cos(rad)).toFloat()
+            val ty = y + (k * 0.8f * Math.sin(rad)).toFloat()
+            val d = Math.toRadians(a + 90)
+            val ux = Math.cos(d).toFloat(); val uy = Math.sin(d).toFloat()
+            val vx = Math.cos(rad).toFloat(); val vy = Math.sin(rad).toFloat()
+            val h = k * 0.4f
+            val path = android.graphics.Path().apply {
+                moveTo(tx + ux * h, ty + uy * h)
+                lineTo(tx + vx * h * 0.7f, ty + vy * h * 0.7f)
+                lineTo(tx - vx * h * 0.7f, ty - vy * h * 0.7f)
+                close()
+            }
+            c.drawPath(path, p)
+        }
+        p.style = Paint.Style.STROKE
+    }
+
+    /** The framing grid over the picture, [gw] by [gh] around ([cx], [cy]). */
+    private fun drawGrid(c: Canvas, cx: Float, cy: Float, gw: Float, gh: Float) {
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.WHITE
+        paint.alpha = 120
+        paint.strokeWidth = 1.5f
+        val l = cx - gw / 2
+        val t = cy - gh / 2
+        when (grid) {
+            1, 2 -> {
+                val n = if (grid == 1) 3 else 6
+                val m = if (grid == 1) 3 else 4
+                for (i in 1 until n) c.drawLine(l + gw * i / n, t, l + gw * i / n, t + gh, paint)
+                for (j in 1 until m) c.drawLine(l, t + gh * j / m, l + gw, t + gh * j / m, paint)
+            }
+            3 -> {
+                val a = minOf(gw, gh) * 0.06f
+                c.drawLine(cx - a, cy, cx + a, cy, paint)
+                c.drawLine(cx, cy - a, cx, cy + a, paint)
+                c.drawLine(l, t, l + gw, t + gh, paint)
+                c.drawLine(l + gw, t, l, t + gh, paint)
+                c.drawLine(l, cy, l + gw * 0.35f, cy, paint)
+                c.drawLine(l + gw * 0.65f, cy, l + gw, cy, paint)
+            }
+        }
+        paint.alpha = 255
+        paint.style = Paint.Style.FILL
     }
 
     // ------------------------------------------------------------ the settings panel
@@ -716,7 +1058,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
         if (wbs.size > 1) form.choices(c, s, "WHITE    ", wbs.map { WB_NAMES[it] }, wbs.indexOf(wb).coerceAtLeast(0)) { n -> pick { wb = wbs[n]; updatePreview() } }
         val zs = CameraMath.zoomSteps(i.maxZoom)
         if (zs.size > 1) form.choices(c, s, "ZOOM     ", zs.map { "${it.toInt()}X" }, zs.indexOfLast { it <= zoom }.coerceAtLeast(0)) { n -> pick { zoom = zs[n]; updatePreview() } }
-        form.choices(c, s, "GRID     ", listOf("OFF", "THIRDS"), if (grid) 1 else 0) { n -> pick { grid = n == 1 } }
+        form.choices(c, s, "GRID     ", GRID_NAMES, grid) { n -> pick { grid = n } }
+        form.choices(c, s, "MODE     ", listOf("PHOTO", "VIDEO"), if (video) 1 else 0) { n -> pick { if (recorder == null) video = n == 1 } }
         form.choices(c, s, "TIMER    ", listOf("OFF", "3S", "10S"), listOf(0, 3, 10).indexOf(timer).coerceAtLeast(0)) { n -> pick { timer = listOf(0, 3, 10)[n] } }
         if (front) form.choices(c, s, "FRONT    ", listOf("MIRROR", "TRUE"), if (mirror) 0 else 1) { n -> pick { mirror = n == 0 } }
         form.text(c, "BIG VIEW SIZES COST SPEED ON AN OLD DEVICE; PHOTOS ARE ALWAYS THEIR OWN SIZE", s.dim)
@@ -743,5 +1086,7 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
             CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT,
         )
         private const val FRAME_GAP_MS = 66L
+        private const val BURST_AFTER_MS = 450L
+        private val GRID_NAMES = listOf("OFF", "THIRDS", "FINE", "CROSS")
     }
 }

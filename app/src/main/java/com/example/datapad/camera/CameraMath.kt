@@ -65,6 +65,22 @@ object CameraMath {
     }
 
     /**
+     * The video size: the biggest of the preview's shape within [maxPixels] (1080p by default), or the
+     * biggest within it of any shape. Even sides only; encoders refuse odd ones.
+     */
+    fun pickVideo(sizes: List<Pair<Int, Int>>, aspect: Float, maxPixels: Int = 1920 * 1080): Pair<Int, Int>? {
+        val ok = sizes.filter { it.first % 2 == 0 && it.second % 2 == 0 && it.first.toLong() * it.second <= maxPixels }
+        val same = ok.filter { Math.abs(it.first.toFloat() / it.second - aspect) < 0.02f }
+        return (same.ifEmpty { ok }).maxByOrNull { it.first.toLong() * it.second }
+    }
+
+    /** m:ss for a length of time in milliseconds. */
+    fun clock(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60)
+    }
+
+    /**
      * Preview width targets worth offering: the distinct widths of the sizes
      * with the wanted shape, from 320 up to 1920, at most [max] of them.
      */

@@ -186,6 +186,9 @@ class SplashScreen(
                 Row("TONE / FREQ GENERATOR", "tap the icon: pick a sound, PLAY"),
                 Row("SSH", "tap: keyboard; bar: ESC TAB CTRL ^C ARROWS"),
                 Row("RED DOT", "record a voice note; again stops"),
+                Row("CAMERA SHUTTER", "tap: photo; hold: series; PHOTO/VIDEO, GRID"),
+                Row("GALLERY", "drag: scroll; tap: open; menu: PHOTO FRAME"),
+                Row("PHOTO FRAME", "touch: < > flip, < BACK exits"),
                 Row("KEYS, NOTES, SERIAL, MEDIA", "taps are theirs: STOP in the menu"),
             )),
             Section("IN FILES", listOf(
