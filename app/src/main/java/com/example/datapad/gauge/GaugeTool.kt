@@ -118,6 +118,35 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
 
     private val main = Handler(Looper.getMainLooper())
 
+    // The graph survives a restart of the app: saved every ten minutes while running, and when it stops.
+    private var restored = false
+    private val file get() = java.io.File(ctx.app.filesDir, "gauge-${ctx.areaId}-${javaClass.simpleName}.txt")
+
+    private fun restore() {
+        if (restored) return
+        restored = true
+        try {
+            val f = file
+            if (f.isFile) history.import(f.readText(), SystemClock.elapsedRealtime(), System.currentTimeMillis(), KEEP_MS)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun persist() {
+        try {
+            val text = history.export(SystemClock.elapsedRealtime(), System.currentTimeMillis(), KEEP_MS)
+            if (text.isNotEmpty()) file.writeText(text)
+        } catch (_: Exception) {
+        }
+    }
+
+    private val persister = object : Runnable {
+        override fun run() {
+            persist()
+            main.postDelayed(this, PERSIST_MS)
+        }
+    }
+
     init {
         try {
             val o = JSONObject(ctx.config)
@@ -169,10 +198,14 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         val run = new.run == Run.RUNNING
         if (run != (old.run == Run.RUNNING)) {
             if (run) {
+                restore()
+                main.postDelayed(persister, PERSIST_MS)
                 onRun(true)
                 if (repeatLast) main.postDelayed(repeater, sampleMs)
             } else {
                 main.removeCallbacks(repeater)
+                main.removeCallbacks(persister)
+                persist()
                 onRun(false)
             }
         }
@@ -183,6 +216,8 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
 
     override fun onDestroy() {
         main.removeCallbacks(repeater)
+        main.removeCallbacks(persister)
+        if (restored) persist()
     }
 
     // ------------------------------------------------------------- the menu
@@ -269,6 +304,13 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
             com.example.datapad.ui.TextFit.draw(c, line, x, y, room, s.text)
             y += s.text.textSize * 1.3f
         }
+        // A big area has room to spare: the graph fills it, so the barograph is always in sight.
+        if (GaugeView.GRAPH in views && r.bottom - pad - y >= s.text.textSize * 3f) {
+            val plot = RectF(r.left + pad, y, r.right - pad, r.bottom - pad)
+            drawPlot(c, plot, s, pad)
+            val label = SPANS[spanIdx].second.uppercase(Locale.US)
+            c.drawText(label, plot.right - pad * 0.4f - s.dim.measureText(label), plot.top - s.dim.ascent() + pad * 0.2f, s.dim)
+        }
     }
 
     // A graph is recomputed only when new data arrives or the size changes.
@@ -288,8 +330,13 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
         c.drawText(spanLabel, r.right - pad - s.dim.measureText(spanLabel), y0, s.dim)
         c.drawText(head, x + s.dim.measureText("$title  "), y0, s.text)
 
-        val plot = RectF(r.left + pad, y0 + s.text.descent() + pad, r.right - pad, r.bottom - pad)
+        drawPlot(c, RectF(r.left + pad, y0 + s.text.descent() + pad, r.right - pad, r.bottom - pad), s, pad)
+    }
+
+    /** The graph itself, in [plot]: the time graph view, and what fills the spare room under the text of a big area. */
+    private fun drawPlot(c: Canvas, plot: RectF, s: ToolStyle, pad: Float) {
         if (plot.width() < 8f || plot.height() < 8f) return
+        val span = SPANS[spanIdx]
         c.drawRect(plot, s.line)
 
         val n = max(2, (plot.width() / (s.text.textSize * 0.25f)).toInt())
@@ -413,6 +460,9 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
     protected abstract fun drawIcon(c: Canvas, box: RectF, s: ToolStyle, stroke: Paint)
 
     companion object {
+        private const val KEEP_MS = 24 * 60 * 60_000L
+        private const val PERSIST_MS = 10 * 60_000L
+
         /** Graph spans offered, as (milliseconds, label). */
         val SPANS = listOf(
             15 * 60_000L to "15m",

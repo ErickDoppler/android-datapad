@@ -51,6 +51,50 @@ class History(val bucketMs: Long = 10_000L, val capacity: Int = 8_640) {
         version++
     }
 
+    /**
+     * The history as text to keep across a restart: one "wall-clock ms,value" line per [resMs], the readings
+     * of the last [maxAgeMs]. [nowElapsed] and [nowWall] are the same instant on the two clocks.
+     */
+    @Synchronized
+    fun export(nowElapsed: Long, nowWall: Long, maxAgeMs: Long, resMs: Long = 60_000L): String {
+        val sb = StringBuilder()
+        if (newestId < 0) return ""
+        val firstId = max(oldestId, (nowElapsed - maxAgeMs) / bucketMs)
+        var id = max(firstId, 0L)
+        var slot = Long.MIN_VALUE
+        var sum = 0.0
+        var count = 0
+        fun flush() {
+            if (count > 0) sb.append(slot * resMs + resMs / 2).append(',').append((sum / count).toFloat()).append('\n')
+        }
+        while (id <= newestId) {
+            val i = (id % capacity).toInt()
+            if (ids[i] == id && counts[i] > 0) {
+                val wall = nowWall - (nowElapsed - (id * bucketMs + bucketMs / 2))
+                val s = wall / resMs
+                if (s != slot) { flush(); slot = s; sum = 0.0; count = 0 }
+                sum += sums[i] / counts[i]
+                count++
+            }
+            id++
+        }
+        flush()
+        return sb.toString()
+    }
+
+    /** Takes back what [export] wrote; lines from the future or older than [maxAgeMs] are dropped. */
+    fun import(text: String, nowElapsed: Long, nowWall: Long, maxAgeMs: Long) {
+        for (line in text.lineSequence()) {
+            val k = line.indexOf(',')
+            if (k <= 0) continue
+            val wall = line.substring(0, k).toLongOrNull() ?: continue
+            val v = line.substring(k + 1).toFloatOrNull() ?: continue
+            val age = nowWall - wall
+            if (age < 0 || age > maxAgeMs) continue
+            add(nowElapsed - age, v)
+        }
+    }
+
     /** Start of the oldest bucket still held, or null when empty. */
     @Synchronized
     fun oldest(): Long? = if (oldestId < 0) null else oldestId * bucketMs
