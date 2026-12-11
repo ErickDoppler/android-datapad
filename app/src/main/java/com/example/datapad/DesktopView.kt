@@ -870,7 +870,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private fun selectItems(areaId: Int): List<ContextMenu.Item> {
         val current = layout!!.area(areaId)!!.tool
-        val items = ToolRegistry.types.map {
+        // A to Z by name, the help last.
+        val items = ToolRegistry.types.sortedWith(compareBy({ it.id == "help" }, { it.label })).map {
             ContextMenu.Item("pick:${it.id}", (if (it.id == current) "> " else "  ") + it.label)
         }
         return items + ContextMenu.Item("pick:", (if (current == null) "> " else "  ") + "EMPTY") +
@@ -896,6 +897,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             item.id == "zoom_out" -> zoomArea(areaId, 1f / ZOOM_STEP)
             item.id == "split" -> enterSplit(areaId)
             item.id == "rotate" -> rotateArea(areaId)
+            item.id == ContextMenu.MORE -> { menu.nextPage(); invalidate() }
             item.id == "select" -> menu.reopen("AREA $areaId  SELECT TOOL", selectItems(areaId))
             item.id == "triggers" -> menu.reopen("AREA $areaId  HOLD WHEN", triggerItems(areaId))
             item.id == "back" -> menu.reopen(header(areaId), mainItems(areaId))

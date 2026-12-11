@@ -22,6 +22,10 @@ class ContextMenu(private val look: Look) {
     private var header = ""
     private var items: List<Item> = emptyList()
 
+    /** Everything the menu was given; [items] is the page of it that fits the screen. */
+    private var all: List<Item> = emptyList()
+    private var page = 0
+
     val box = RectF()
     private var rowH = 0f
     private var headerH = 0f
@@ -57,8 +61,20 @@ class ContextMenu(private val look: Look) {
 
     /** Replaces the contents (a submenu, a toggled item) at the same place. */
     fun reopen(header: String, items: List<Item>) {
+        all = items
+        page = 0
+        layout(header)
+    }
+
+    /** Shows the next page of a menu too long for the screen (the last page returns to the first). */
+    fun nextPage() {
+        page++
+        layout(header)
+    }
+
+    private fun layout(header: String) {
         this.header = header
-        this.items = items
+        val items = all
         pressed = -1
         deleteArmed = false
 
@@ -73,8 +89,22 @@ class ContextMenu(private val look: Look) {
         val textW = items.maxOfOrNull { look.text.measureText(it.label) } ?: 0f
         colW = textW + pad * 2
         val fitRows = ((viewH - 2 * margin - deleteRoom - headerH) / rowH).toInt().coerceAtLeast(1)
-        val cols = ceil(items.size / fitRows.toFloat()).toInt().coerceAtLeast(1)
-        rows = ceil(items.size / cols.toFloat()).toInt().coerceAtLeast(1)
+        // More columns than the screen holds: the rest goes on pages, each ending in MORE and the way back.
+        val maxCols = ((viewW - 2 * margin) / colW).toInt().coerceAtLeast(1)
+        val perPage = fitRows * maxCols
+        var shown = items
+        if (items.size > perPage && perPage > 3) {
+            val back = items.lastOrNull { it.label.startsWith("< ") }
+            val body = if (back != null) items - back else items
+            val room = perPage - 1 - (if (back != null) 1 else 0)
+            val pages = (body.size + room - 1) / room
+            page %= pages
+            shown = body.drop(page * room).take(room) +
+                Item(MORE, "PAGE ${page + 1} OF $pages  MORE >") + listOfNotNull(back)
+        }
+        this.items = shown
+        val cols = ceil(shown.size / fitRows.toFloat()).toInt().coerceAtLeast(1)
+        rows = ceil(shown.size / cols.toFloat()).toInt().coerceAtLeast(1)
         val w = maxOf(colW * cols, look.textSmall.measureText(header) + pad * 2)
         if (w > colW * cols) colW = w / cols
         val h = headerH + rowH * rows
@@ -90,6 +120,11 @@ class ContextMenu(private val look: Look) {
             // Its own button above the menu's right edge, apart from the items.
             RectF(box.right - deleteS, box.top - deleteRoom, box.right, box.top - deleteRoom + deleteS)
         } else null
+    }
+
+    companion object {
+        /** The id of the item that turns to the next page; the desktop answers it with [nextPage]. */
+        const val MORE = "~more"
     }
 
     fun itemAt(x: Float, y: Float): Int {
