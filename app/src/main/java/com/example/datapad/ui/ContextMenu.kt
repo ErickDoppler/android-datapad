@@ -15,7 +15,8 @@ import kotlin.math.ceil
  */
 class ContextMenu(private val look: Look) {
 
-    data class Item(val id: String, val label: String, val enabled: Boolean = true)
+    /** [color] draws the label in that colour instead of the theme's (the help entry). */
+    data class Item(val id: String, val label: String, val enabled: Boolean = true, val color: Int? = null)
 
     var areaId = -1
         private set
@@ -147,6 +148,8 @@ class ContextMenu(private val look: Look) {
         return false
     }
 
+    private val tinted = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
     fun draw(c: Canvas) {
         c.drawRect(box, look.panel)
         c.drawRect(box, look.panelLine)
@@ -159,7 +162,13 @@ class ContextMenu(private val look: Look) {
             val left = box.left + (i / rows) * colW
             val top = box.top + headerH + (i % rows) * rowH
             if (i == pressed && it.enabled) c.drawRect(left, top, left + colW, top + rowH, look.pressed)
-            c.drawText(it.label, left + pad, top + base, if (it.enabled) look.text else look.textDim)
+            val paint = if (it.enabled) look.text else look.textDim
+            val tint = it.color
+            if (tint != null) {
+                tinted.set(paint)
+                tinted.color = tint
+                c.drawText(it.label, left + pad, top + base, tinted)
+            } else c.drawText(it.label, left + pad, top + base, paint)
         }
         for (col in 1 until ceil(items.size / rows.toFloat()).toInt()) {
             val x = box.left + col * colW

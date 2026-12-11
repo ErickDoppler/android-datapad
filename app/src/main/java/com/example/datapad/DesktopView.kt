@@ -870,9 +870,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private fun selectItems(areaId: Int): List<ContextMenu.Item> {
         val current = layout!!.area(areaId)!!.tool
-        // A to Z by name, the help last.
-        val items = ToolRegistry.types.sortedWith(compareBy({ it.id == "help" }, { it.label })).map {
-            ContextMenu.Item("pick:${it.id}", (if (it.id == current) "> " else "  ") + it.label)
+        // The help first, in bright yellow, then A to Z by name.
+        val items = ToolRegistry.types.sortedWith(compareBy({ it.id != "help" }, { it.label })).map {
+            ContextMenu.Item("pick:${it.id}", (if (it.id == current) "> " else "  ") + it.label,
+                color = if (it.id == "help") 0xFFFFEB00.toInt() else null)
         }
         return items + ContextMenu.Item("pick:", (if (current == null) "> " else "  ") + "EMPTY") +
             ContextMenu.Item("back", "< BACK")
