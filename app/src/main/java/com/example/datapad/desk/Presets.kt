@@ -79,17 +79,17 @@ object Presets {
     )
 
     val all: List<Preset> = listOf(
-        Preset("launchpad", "LAUNCHPAD", "every tool as a square icon to tap, and down the right edge the few that stay live: battery, clock, level, compass. Nothing here listens to a sensor but those") { s ->
+        Preset("launchpad", "LAUNCHPAD", "every tool as a square icon to tap, and down the right edge the few that stay live: battery, clock, level, compass, zooda. Nothing here listens to a sensor but those") { s ->
             // Square areas all through, so a tool too big for its square shows its icon (the file browser, code
             // editor, runner and generators are icons at every size). The live column at the right edge is the
             // cheap ones; the GPS tool is not among them, and the map is only an icon here.
             val icons = listOf(
-                "help", "files", "code", "runner", "tonegen", "freqgen", "zooda", "camera", "gallery", "player",
+                "help", "files", "code", "runner", "tonegen", "freqgen", "camera", "gallery", "player",
                 "playlist", "map", "waterfall", "weather", "notepad", "serial", "ssh", "sms", "draw", "keypad",
                 "sdr", "adsb", "spectrum", "sensors", "forecast",
             )
             val live = listOf(
-                "battery" to "{}", "clock" to """{"face":"analog"}""", "level" to "{}", "compass" to """{"view":0}""",
+                "battery" to "{}", "clock" to """{"face":"analog"}""", "level" to "{}", "compass" to """{"view":0}""", "zooda" to "{}",
             )
             // Rows of squares: five on a wide screen, more on a tall one until the icon columns and the live
             // column fit. Whole cells both ways; the rows left over go to the last row.
@@ -110,6 +110,9 @@ object Presets {
             val out = ArrayList<Slot>()
             val used = Math.ceil(icons.size / ic.toDouble()).toInt()
             for ((i, t) in icons.withIndex()) out += slot(t, (i % ic) * w, (i / ic) * h, w, if (i / ic == used - 1) 1 - (i / ic) * h else h)
+            // The cells a short last row leaves are one empty area.
+            val rem = icons.size % ic
+            if (rem != 0) out += slot(null, rem * w, (used - 1) * h, (ic - rem) * w, 1 - (used - 1) * h)
             // The gap between is left empty, as one area.
             val gap = 1 - (ic + 1) * w
             if (gap > 0.001) out += slot(null, ic * w, 0.0, gap, 1.0)
