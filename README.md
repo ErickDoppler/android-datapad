@@ -16,6 +16,10 @@ Taken on a Samsung Galaxy Note 3 (Android 11):
 | **Launchpad**: square icons by use; battery, clock, level, compass and Zooda live on the right | **Swipe from the left edge**: the list of desktops |
 | ![Help](docs/screenshots/help.jpg) | ![USB OTG](docs/screenshots/otg.jpg) |
 | **Help**: the guide, opened from the ? icon | **USB OTG**: the drive plugged into the tablet, tap to open it |
+| ![Time tools](docs/screenshots/timetools.jpg) | ![Save / load desktop](docs/screenshots/saves-panel.jpg) |
+| **Time tools**: the TIME TOOLS desktop, a world clock, a stopwatch with laps and a timer, each with its own neon look | **Save / Load Desktop**: named copies of the desktop; load, add to the menu, rename, delete, restore |
+| ![Video panel](docs/screenshots/video-panel.jpg) | |
+| **Video panel**: full screen, the controls fade after three seconds and come back on a tap (a test pattern here) | |
 
 Older ready-made desktops from **DESKTOPS** in any area's menu, drawn on an Android
 emulator. The radio, the ADS-B aircraft and their **SIMULATED** captions are the
