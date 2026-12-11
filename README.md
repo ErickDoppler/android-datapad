@@ -84,7 +84,7 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
   hold 2 s to apply, Back to cancel. Up to 50 areas.
 - The red **✕** beside the menu deletes the area (tap twice).
 - **Double Volume Up** rotates the screen a quarter turn; landscape by default.
-- The layout is saved after every change; **Save All / Load All** keep a snapshot.
+- The layout is saved after every change; **Save / Load Desktop** keeps named copies (Launchpad-11-12-26) you can load, add to the desktops menu, rename or delete.
 - A foreground service keeps the datapad running until you choose **Quit** in
   its notification.
 - **Select Tool** puts a tool in an area:
@@ -278,7 +278,7 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     tech radio, marine, GPS map, levels, camera) and five blank ones (three columns, one
     whole area, two rows, a 3 by 2 grid, a 4 by 2 grid), each with the battery
     in a 10% strip down the right edge. Asks first, because it replaces the desktop;
-    SAVE ALL keeps the one you have. The ones with a battery put it small in
+    SAVE / LOAD DESKTOP keeps the one you have. The ones with a battery put it small in
     the top right corner.
   - **ROTATE 90** — in every area's menu: the tool is shown turned a quarter,
     clockwise each time, touches included. Saved with the desktop.
