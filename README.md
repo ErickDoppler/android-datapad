@@ -54,6 +54,16 @@ Phase 1, all eight steps: the shell, the desktop, the tool runtime, the gauges,
 the microphone analysers, media playback and ADD COOLNESS; ahead of the plan,
 Zooda, the file browser, the code editor, the BASIC runner and the lock.
 
+- **Flashlight** — the LED as a torch, an icon on the Launchpad. A tap lights or darkens it, two taps are SOS. The
+  menu sets the mode: plain, an irritating blink, strobe (pulse 0.1 s and pause 2 s to begin with, both
+  adjustable), SOS, a camera buster that slides its pulse rate across the range of camera shutters, 50 Hz and 60 Hz.
+  The phone's LED is switched through the camera service, which is slow on some phones (about 3 switches a second on
+  the Note 3), so the fast modes run as fast as the LED goes and the area shows the rate it reached. Flashing light can
+  trigger seizures.
+- **USB OTG** — the drives and devices plugged into the USB port: flash drives and SD cards with the space left (tap
+  one to open it in the file browser) and other devices. A camera the system offers opens in the camera tool after
+  SCAN CAMERAS; a raw USB camera shows as NO DRIVER.
+
 - A **launch screen** lists every gesture and button; tap anywhere to start.
   **SHOW AT LAUNCH** turns it off, **HELP** in the menu brings it back.
 - **Hold 2 s** anywhere, then **swipe out of the ring** to open the menu (lift

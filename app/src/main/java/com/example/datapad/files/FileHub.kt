@@ -146,6 +146,9 @@ class FileHub(context: Context) {
 
     // ---------------------------------------------------------------- memory
 
+    /** A folder the next opening of the browser shows in the left pane (a drive just plugged in), once. */
+    @Volatile var goTo: String? = null
+
     class PaneMemory(val path: String, val sort: SortKey, val reverse: Boolean)
 
     fun pane(index: Int): PaneMemory {

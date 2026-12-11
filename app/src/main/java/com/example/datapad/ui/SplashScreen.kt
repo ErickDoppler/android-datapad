@@ -175,6 +175,8 @@ class SplashScreen(
                 Row("GAUGE PANEL", "a graph over time; SPAN in the menu sets the step"),
                 Row("A PANEL OPEN", "tools that are not graphing, logging or playing sleep until it closes"),
                 Row("HELP ICON", "on the LAUNCHPAD: opens this guide"),
+                Row("FLASHLIGHT", "tap: light or dark, even as an icon; two taps: SOS; hold, swipe out: mode and strobe timing"),
+                Row("USB OTG", "tap a drive: open it in the file browser; a mounted drive shows the tool over the desktop"),
                 Row("DOUBLE TAP", "recalibrate a gauge or compass, or set the level bubble to centre, and detect how it is held"),
                 Row("TRIPLE TAP", "stop / go the area's tool"),
                 Row("QUADRUPLE TAP", "halt / wake it (stops ZOODA)"),

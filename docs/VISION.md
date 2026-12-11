@@ -449,3 +449,10 @@ Each step ends installable and runnable on a device with no sensors.
 - The wait is restarted only by the user or by a change to the saver's own settings; any other desktop change used to restart it, so a tool that saved its config could keep it from ever starting.
 - It does not start while the radio is on, a map (GPS, ADS-B) or an aviation / marine instrument is running; it asks again every 10 s (`SaverGate`).
 - On battery a black screen at the lowest brightness replaces it: the moving picture costs power. With music playing the saver has stop and volume buttons.
+
+## Decisions: flashlight and USB OTG (2026-12-11)
+
+- **The flashlight is an icon that works as a button**: a tap lights it even in icon mode (the desktop does not open a panel for it), two taps are SOS. Modes and the strobe timing are in the area's menu. The torch needs no permission (`CameraManager.setTorchMode`).
+- **The LED's speed is the phone's.** `setTorchMode` goes through the camera service and costs about 330 ms a call on the Note 3, so there it switches about 3 times a second: 50 Hz, 60 Hz, the irritating blink and the camera buster cannot reach their rates there, and a strobe pulse is stretched. The tool times each step from a deadline, does not queue lateness, and shows (and logs, `datapad.flash`) the switches a second it reached, so it never claims a rate it did not make. Faster phones get closer. A faster driver would need an open camera session and per-frame flash requests, which takes the camera away from the camera tool; not done.
+- **The LED goes dark when the tool is halted or the camera tool opens the camera**, and the tool says so.
+- **USB OTG** lists mounted removable volumes (`StorageManager`) and USB devices by interface class, reads only and asks for no permission. A drive tap sets `FileHub.goTo` and opens the file browser on it. A raw UVC camera cannot be read from Java (no isochronous transfers), so it is listed as NO DRIVER unless the system offers it as an external camera.

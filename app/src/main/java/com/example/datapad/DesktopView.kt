@@ -611,6 +611,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         if (!helpBox.isEmpty && helpBox.contains(x, y)) { showHelp(); return }
         val type = runtime.type(areaId) ?: return
         if (type.id == "help") return showHelp()
+        // The flashlight lights on a tap even as an icon: it is the tool, not a door to it.
+        if (type.id == "flashlight") { touchTool(areaId, TouchKind.TAP, x, y); return }
         if (isIcon(areaId)) return openHosted(areaId)
         if (!type.desktopTaps) {
             touchTool(areaId, TouchKind.TAP, x, y)

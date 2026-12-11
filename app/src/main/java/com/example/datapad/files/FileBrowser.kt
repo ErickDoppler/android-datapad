@@ -88,6 +88,11 @@ class FileBrowser(private val activity: Activity) : FrameLayout(activity), Brows
             p.reverse = m.reverse
             if (p.items.isEmpty()) load(p, m.path) else load(p, p.path, keep = p.current?.name)
         }
+        hub.goTo?.let {
+            hub.goTo = null
+            active = 0
+            load(panes[0], it)
+        }
         view.requestFocus()
         if (hub.job != null) showProgress()
     }

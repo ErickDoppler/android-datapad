@@ -1,6 +1,8 @@
 package com.example.datapad.tool
 
 import com.example.datapad.desk.Trigger
+import com.example.datapad.tools.FlashlightTool
+import com.example.datapad.tools.OtgTool
 import com.example.datapad.tools.BatteryTool
 import com.example.datapad.tools.AltimeterTool
 import com.example.datapad.tools.DistanceTool
@@ -160,6 +162,17 @@ object ToolRegistry {
             // Always active: a warning that sleeps with the screen is no warning.
             defaultTriggers = emptySet(),
         ) { ZoodaTool(it) },
+        ToolType(
+            "flashlight", "FLASHLIGHT", PowerClass.SLEEPY,
+            icon = ToolIcon.FLASHLIGHT,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap lights it, two taps are SOS
+        ) { FlashlightTool(it) },
+        ToolType(
+            "otg", "USB OTG", PowerClass.TIMER,
+            defaultTriggers = emptySet(),
+            desktopTaps = false, // a tap on a drive opens the files
+        ) { OtgTool(it) },
         ToolType(
             "help", "HELP", PowerClass.SLEEPY,
             icon = ToolIcon.HELP,

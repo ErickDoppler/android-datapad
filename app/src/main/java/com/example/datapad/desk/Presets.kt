@@ -89,7 +89,7 @@ object Presets {
                 "ssh", "serial", "sms", "keypad", "draw",
                 "tonegen", "freqgen", "sdr", "spectrum", "waterfall",
                 "map", "adsb", "weather", "forecast", "sensors",
-                "camera", "gallery", "player", "playlist",
+                "camera", "gallery", "player", "playlist", "flashlight",
             )
             val live = listOf(
                 "battery" to "{}", "clock" to """{"face":"analog"}""", "level" to "{}", "compass" to """{"view":0}""", "zooda" to "{}",
@@ -119,8 +119,8 @@ object Presets {
             // The gap between is left empty, as one area.
             val gap = 1 - (ic + 1) * w
             if (gap > 0.001) out += slot(null, ic * w, 0.0, gap, 1.0)
-            for ((row, t) in live.withIndex()) out += slot(t.first, 1 - w, row * h, w, rowH(row), t.second)
-            if (live.size < nr) out += slot(null, 1 - w, live.size * h, w, 1 - live.size * h)
+            // The last live area runs to the bottom when the screen has more rows than live tools.
+            for ((row, t) in live.withIndex()) out += slot(t.first, 1 - w, row * h, w, if (row == live.size - 1) 1 - row * h else rowH(row), t.second)
             out
         },
         Preset("dictaphone", "DICTAPHONE", "voice notes, level meter, player, battery") { s ->

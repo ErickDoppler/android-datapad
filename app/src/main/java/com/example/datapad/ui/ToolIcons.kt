@@ -52,6 +52,7 @@ object ToolIcons {
             ToolIcon.DRAWING -> drawing(c, cx, cy, k, s)
             ToolIcon.KEYPAD -> keypad(c, cx, cy, k)
             ToolIcon.HELP -> help(c, cx, cy, k)
+            ToolIcon.FLASHLIGHT -> flashlight(c, cx, cy, k)
         }
         if (label != null) {
             word.textSize = k * 0.34f
@@ -248,6 +249,19 @@ object ToolIcons {
         c.drawCircle(x, y, k * 0.95f, line)
         word.textSize = k * 1.5f
         c.drawText("?", x - word.measureText("?") / 2, y - (word.ascent() + word.descent()) / 2, word)
+    }
+
+    /** A torch seen from the side: the head, the body, a switch, and rays from the lens. */
+    private fun flashlight(c: Canvas, x: Float, y: Float, k: Float) {
+        path.reset()
+        path.moveTo(x - k * 0.55f, y - k * 0.1f); path.lineTo(x - k * 0.3f, y - k * 0.1f)
+        path.lineTo(x - k * 0.3f, y + k * 0.95f); path.lineTo(x + k * 0.3f, y + k * 0.95f)
+        path.lineTo(x + k * 0.3f, y - k * 0.1f); path.lineTo(x + k * 0.55f, y - k * 0.1f)
+        path.lineTo(x + k * 0.4f, y - k * 0.5f); path.lineTo(x - k * 0.4f, y - k * 0.5f)
+        path.close()
+        c.drawPath(path, line)
+        c.drawLine(x, y + k * 0.15f, x, y + k * 0.45f, line)
+        for (a in -1..1) c.drawLine(x + a * k * 0.5f, y - k * 0.7f - Math.abs(a) * 0.0f, x + a * k * 0.85f, y - k * 1.0f, line)
     }
 
     private fun keypad(c: Canvas, x: Float, y: Float, k: Float) {
