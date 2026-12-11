@@ -460,6 +460,8 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 }
                 pulse(e.x, e.y)
                 startHold(e.x, e.y)
+                sweepX = if (e.x < width * SWEEP_EDGE) e.x else -1f
+                sweepY = e.y
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (hold != null) Log.d(TAG, "hold cancelled: second finger")
@@ -470,6 +472,22 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 if (dragArea >= 0) {
                     touchTool(dragArea, TouchKind.DRAG, e.x, e.y)
                     return
+                }
+                if (sweepX >= 0f && hold?.armed != true) {
+                    // Started at the left edge: a swipe right across the whole screen calls the desktops.
+                    // Until it is one or the other, the finger belongs to no tool.
+                    if (e.x - sweepX > width * SWEEP_REACH && abs(e.y - sweepY) < height * SWEEP_SLACK) {
+                        sweepX = -1f
+                        cancelHold()
+                        ignoreUntilUp = true
+                        openDesktops()
+                        return
+                    }
+                    if (abs(e.y - sweepY) > height * SWEEP_SLACK || e.x < sweepX - holdSlop) sweepX = -1f
+                    else {
+                        if (hypot(e.x - sweepX, e.y - sweepY) > holdSlop) cancelHold()
+                        return
+                    }
                 }
                 val h = hold ?: return
                 val d = hypot(e.x - h.x, e.y - h.y)
@@ -535,6 +553,23 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         }
     }
 
+    /** Where a swipe that began at the left edge began (x), or -1 when this touch is not one. */
+    private var sweepX = -1f
+    private var sweepY = 0f
+
+    /** The list of desktops, called by the swipe across the screen: pick one, confirm, and it replaces the layout. */
+    private fun openDesktops() {
+        val l = layout ?: return
+        dropKeyboard()
+        val a = areaAt(width / 2f, height / 2f).takeIf { it >= 0 } ?: l.areas.firstOrNull()?.id ?: return
+        menu.open(a, "DESKTOPS", presetItems(), false, width / 2f, height / 2f, width, height)
+        targetOutline = FloatArray(0)
+        mode = Mode.MENU
+        menuOpenedByHold = false
+        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        invalidate()
+    }
+
     /** The area a drag is being handed to, or -1. */
     private var dragArea = -1
 
@@ -575,6 +610,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
     private fun onTap(areaId: Int, x: Float, y: Float) {
         if (!helpBox.isEmpty && helpBox.contains(x, y)) { showHelp(); return }
         val type = runtime.type(areaId) ?: return
+        if (type.id == "help") return showHelp()
         if (isIcon(areaId)) return openHosted(areaId)
         if (!type.desktopTaps) {
             touchTool(areaId, TouchKind.TAP, x, y)
@@ -1700,6 +1736,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private companion object {
         const val TAG = "DesktopView"
+        /** The swipe that calls the desktops: starts in the left 6% of the width, reaches 70% of it, strays under 30% of the height. */
+        const val SWEEP_EDGE = 0.06f
+        const val SWEEP_REACH = 0.7f
+        const val SWEEP_SLACK = 0.3f
         /** Keys that edit rather than type. */
         val EDIT_KEYS = setOf(
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL,

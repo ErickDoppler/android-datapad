@@ -441,7 +441,9 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             if (ang > 90f) ang -= 180f
             if (ang < -90f) ang += 180f
             val main = k % 4 == 0
-            val size = s.text.textSize * (if (main) 1.5f else 0.95f) * (0.45f + 0.55f * sv[2])
+            // Sizes in steps of a tenth: a size that changes every frame makes the text engine build new glyphs
+            // for sixteen labels every frame, which was most of this view's cost.
+            val size = s.text.textSize * (if (main) 1.5f else 0.95f) * (Math.round((0.45f + 0.55f * sv[2]) * 10f) / 10f)
             lab.textSize = size
             lab.color = if (main) (if (k == 0) s.needle.color else s.fill.color) else 0xFFE6EBED.toInt()
             lab.alpha = (255 * sv[2].coerceIn(0.25f, 1f)).toInt()
@@ -583,9 +585,10 @@ class CompassTool(ctx: ToolContext) : Tool(ctx) {
             }
             val ux = cos(a).toFloat()
             val uy = sin(a).toFloat()
-            c.drawLine(cx + ux * rad * (1 - len), cy + uy * rad * (1 - len), cx + ux * rad, cy + uy * rad,
-                if (k % 18 == 0) stroke else s.line)
+            if (k % 18 == 0) c.drawLine(cx + ux * rad * (1 - len), cy + uy * rad * (1 - len), cx + ux * rad, cy + uy * rad, stroke)
+            else seg(cx + ux * rad * (1 - len), cy + uy * rad * (1 - len), cx + ux * rad, cy + uy * rad)
         }
+        flushSegs(c, s.line)
         val labels = arrayOf("N", "E", "S", "W")
         for (k in 0 until 4) {
             val a = Math.toRadians((k * 90f - h - 90f).toDouble())

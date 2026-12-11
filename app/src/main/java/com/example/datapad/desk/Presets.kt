@@ -80,15 +80,15 @@ object Presets {
 
     val all: List<Preset> = listOf(
         Preset("launchpad", "LAUNCHPAD", "every tool that turns into an icon when its area is small, as a launchpad: tap one to open it full screen") { _ ->
-            // Seven by four equal areas, each too small for its tool, so each shows its icon (the file browser,
+            // Six by five equal areas, each too small for its tool, so each shows its icon (the file browser,
             // code editor, runner and generators are icons at every size).
             val tools = listOf(
-                "files" to "{}", "code" to "{}", "runner" to "{}", "tonegen" to "{}", "freqgen" to "{}", "zooda" to "{}", "sdr" to "{}",
+                "help" to "{}", "files" to "{}", "code" to "{}", "runner" to "{}", "tonegen" to "{}", "freqgen" to "{}", "zooda" to "{}", "sdr" to "{}",
                 "camera" to "{}", "gallery" to "{}", "player" to "{}", "playlist" to "{}", "adsb" to """{"src":"AUTO"}""", "map" to "{}", "battery" to "{}",
                 "spectrum" to "{}", "waterfall" to "{}", "sensors" to "{}", "forecast" to "{}", "weather" to "{}", "notepad" to "{}", "clock" to """{"face":"analog"}""",
-                "serial" to "{}", "ssh" to "{}", "sms" to "{}", "draw" to "{}", "keypad" to "{}", "level" to "{}", "compass" to "{}",
+                "serial" to "{}", "ssh" to "{}", "sms" to "{}", "draw" to "{}", "keypad" to "{}", "level" to "{}", "compass" to "{}", "gps" to "{}",
             )
-            tools.mapIndexed { i, (t, c) -> slot(t, (i % 7) / 7.0, (i / 7) / 4.0, 1.0 / 7, 1.0 / 4, c) }
+            tools.mapIndexed { i, (t, c) -> slot(t, (i % 6) / 6.0, (i / 6) / 5.0, 1.0 / 6, 1.0 / 5, c) }
         },
         Preset("dictaphone", "DICTAPHONE", "voice notes, level meter, player, battery") { s ->
             val m = 1 - s.strip

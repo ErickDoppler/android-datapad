@@ -13,6 +13,7 @@ import com.example.datapad.tools.TurnTool
 import com.example.datapad.tools.VsiTool
 import com.example.datapad.tools.CameraTool
 import com.example.datapad.tools.GalleryTool
+import com.example.datapad.tools.HelpTool
 import com.example.datapad.tools.ClockTool
 import com.example.datapad.tools.CompassTool
 import com.example.datapad.tools.CodeTool
@@ -159,6 +160,12 @@ object ToolRegistry {
             // Always active: a warning that sleeps with the screen is no warning.
             defaultTriggers = emptySet(),
         ) { ZoodaTool(it) },
+        ToolType(
+            "help", "HELP", PowerClass.SLEEPY,
+            icon = ToolIcon.HELP,
+            defaultTriggers = emptySet(),
+            desktopPower = false, // nothing runs: a tap opens the help
+        ) { HelpTool(it) },
         ToolType(
             "notepad", "NOTEPAD", PowerClass.SLEEPY,
             icon = ToolIcon.NOTEPAD,

@@ -236,6 +236,10 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     20 kHz) as a sine, square, triangle or saw wave; the frequency generator
     sweeps between two frequencies, up, down or both ways, on a log or linear
     scale. Both start at a quiet level and play on the alarm stream.
+  - **SWITCH DESKTOPS FAST** — swipe from the left edge across the whole screen
+    (keeping level) and the list of desktops opens; tap one and confirm.
+  - **HELP ICON** — a tool that is only a button: tap it and the help opens.
+    The launchpad has one.
   - **DESKTOPS** — in any area's menu: fifteen ready-made layouts (launchpad, dictaphone,
     player, radio, coding, hacker tools, analysis, gyro, hiking, aviation,
     tech radio, marine, GPS map, levels, camera) and five blank ones (three columns, one

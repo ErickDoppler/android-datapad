@@ -51,6 +51,7 @@ object ToolIcons {
             ToolIcon.SMS -> bubble(c, cx, cy, k)
             ToolIcon.DRAWING -> drawing(c, cx, cy, k, s)
             ToolIcon.KEYPAD -> keypad(c, cx, cy, k)
+            ToolIcon.HELP -> help(c, cx, cy, k)
         }
         if (label != null) {
             word.textSize = k * 0.34f
@@ -241,6 +242,12 @@ object ToolIcons {
         c.drawPath(path, line)
         line.color = s.text.color
         c.restore()
+    }
+
+    private fun help(c: Canvas, x: Float, y: Float, k: Float) {
+        c.drawCircle(x, y, k * 0.95f, line)
+        word.textSize = k * 1.5f
+        c.drawText("?", x - word.measureText("?") / 2, y - (word.ascent() + word.descent()) / 2, word)
     }
 
     private fun keypad(c: Canvas, x: Float, y: Float, k: Float) {
