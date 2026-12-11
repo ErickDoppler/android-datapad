@@ -41,7 +41,8 @@ import kotlin.math.sin
  * ADS-B: the aircraft round you, on a map. A source (menu) feeds a table of aircraft; the map is
  * raster tiles fetched while the tool runs (and cached), drawn under the aircraft.
  *
- * Sources: a simulation (default, always captioned SIMULATED), the dongle's samples from an
+ * Sources: a simulation (default, always captioned SIMULATED), the adsb.lol public API (the aircraft
+ * within 100 nm of the map's centre, polled over the internet), the dongle's samples from an
  * rtl_tcp server demodulated here, or dump1090's raw / BaseStation feeds from another machine.
  * Nothing is opened until the area runs, and a real source says so when it cannot connect.
  *
@@ -141,7 +142,7 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
     }
 
     private fun startSource() {
-        rx.start(src, host, port, lat, lon)
+        rx.start(src, host, port, lat, lon) { doubleArrayOf(lat, lon) }
     }
 
     // ------------------------------------------------------------------ geometry
@@ -417,7 +418,7 @@ open class AdsbTool(ctx: ToolContext, private val mapOnly: Boolean = false) : To
             return items
         }
         items += "src" to "SOURCE: ${src.label} > ${AdsbSource.values()[(src.ordinal + 1) % AdsbSource.values().size].label}"
-        if (src != AdsbSource.SIM) items += "server" to "SERVER: $host:$port"
+        if (src != AdsbSource.SIM && src != AdsbSource.ONLINE) items += "server" to "SERVER: $host:$port"
         items += "style" to "MAP: ${style.label} > ${TileStyle.of(style.ordinal + 1).let { if (it == style) TileStyle.DARK else it }.label}"
         items += "trails" to (if (trails) "TRAILS: ON > OFF" else "TRAILS: OFF > ON")
         items += "uspeed" to Units.speedItem()

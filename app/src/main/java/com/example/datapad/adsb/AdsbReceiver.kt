@@ -14,6 +14,8 @@ import kotlin.math.sin
 /** Where the aircraft come from. */
 enum class AdsbSource(val label: String, val defaultPort: Int) {
     SIM("SIMULATED", 0),
+    /** The adsb.lol public API (api.adsb.lol/v2/point): aircraft around the map's centre, polled over the internet. */
+    ONLINE("ADSB.LOL", 0),
     /** The dongle's raw samples from an rtl_tcp server, demodulated here. */
     RTL("RTL-TCP 1090", 1234),
     /** dump1090's raw output: one "*8D...;" line per frame. */
@@ -46,7 +48,7 @@ class AdsbReceiver(val table: AdsbTable = AdsbTable(), private val onChange: () 
     @Volatile private var generation = 0
 
     @Synchronized
-    fun start(source: AdsbSource, host: String, port: Int, refLat: Double, refLon: Double) {
+    fun start(source: AdsbSource, host: String, port: Int, refLat: Double, refLon: Double, centre: (() -> DoubleArray)? = null) {
         stop()
         this.source = source
         frames = 0
@@ -54,7 +56,7 @@ class AdsbReceiver(val table: AdsbTable = AdsbTable(), private val onChange: () 
         status = Status.CONNECTING
         problem = ""
         val g = ++generation
-        thread = Thread({ run(g, source, host, port, refLat, refLon) }, "adsb").also { it.isDaemon = true; it.start() }
+        thread = Thread({ run(g, source, host, port, refLat, refLon, centre) }, "adsb").also { it.isDaemon = true; it.start() }
         onChange()
     }
 
@@ -77,10 +79,11 @@ class AdsbReceiver(val table: AdsbTable = AdsbTable(), private val onChange: () 
         onChange()
     }
 
-    private fun run(g: Int, src: AdsbSource, host: String, port: Int, refLat: Double, refLon: Double) {
+    private fun run(g: Int, src: AdsbSource, host: String, port: Int, refLat: Double, refLon: Double, centre: (() -> DoubleArray)?) {
         try {
             when (src) {
                 AdsbSource.SIM -> simulate(g, refLat, refLon)
+                AdsbSource.ONLINE -> online(g, centre ?: { doubleArrayOf(refLat, refLon) })
                 AdsbSource.RTL -> rtl(g, host, port)
                 AdsbSource.RAW -> lines(g, host, port) { line ->
                     ModeS.fromHex(line)?.let { ModeS.decode(it) }?.let { table.add(it, SystemClock.elapsedRealtime()); frames++ }
@@ -108,6 +111,66 @@ class AdsbReceiver(val table: AdsbTable = AdsbTable(), private val onChange: () 
 
     private fun on(g: Int) {
         if (live(g)) { status = Status.ON; onChange() }
+    }
+
+    // ---------------------------------------------------------------- adsb.lol
+
+    /**
+     * Asks the adsb.lol API for the aircraft within [RADIUS_NM] of the map's centre every [POLL_MS]; the
+     * rate limit is dynamic, so a refusal is shown and retried later rather than hammered.
+     */
+    private fun online(g: Int, centre: () -> DoubleArray) {
+        while (live(g)) {
+            val c = centre()
+            try {
+                val url = java.net.URL(String.format(Locale.US, "https://api.adsb.lol/v2/point/%.4f/%.4f/%d", c[0], c[1], RADIUS_NM))
+                val con = url.openConnection() as java.net.HttpURLConnection
+                con.connectTimeout = 8_000
+                con.readTimeout = 10_000
+                con.setRequestProperty("User-Agent", "Datapad-Android")
+                con.setRequestProperty("Accept", "application/json")
+                val body = try {
+                    if (con.responseCode != 200) throw IOException("HTTP ${con.responseCode}")
+                    con.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
+                } finally { con.disconnect() }
+                if (!live(g)) return
+                val n = ingest(body)
+                frames += n
+                problem = ""
+                status = Status.ON
+                onChange()
+                Thread.sleep(POLL_MS)
+            } catch (e: IOException) {
+                if (!live(g)) return
+                problem = (e.message ?: "NO CONNECTION").uppercase(Locale.US).take(60)
+                status = Status.ERROR
+                onChange()
+                Thread.sleep(RETRY_MS)
+            }
+        }
+    }
+
+    /** Puts the aircraft of an adsb.lol / readsb JSON reply into the table; returns how many. */
+    fun ingest(json: String, now: Long = SystemClock.elapsedRealtime()): Int {
+        val list = try { org.json.JSONObject(json).optJSONArray("ac") } catch (e: org.json.JSONException) { throw IOException("BAD REPLY") } ?: return 0
+        var n = 0
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            val icao = o.optString("hex").removePrefix("~").toIntOrNull(16) ?: continue
+            val alt = o.opt("alt_baro")
+            val track = if (o.has("track")) o.optDouble("track") else o.optDouble("true_heading", Double.NaN)
+            table.put(
+                icao, now,
+                callsign = o.optString("flight").trim().ifEmpty { null },
+                lat = o.optDouble("lat", Double.NaN), lon = o.optDouble("lon", Double.NaN),
+                altitudeFt = (alt as? Number)?.toInt() ?: if (alt == "ground") 0 else null,
+                speedKt = o.optDouble("gs", Double.NaN).toFloat(),
+                trackDeg = track.toFloat(),
+                vrateFpm = if (o.has("baro_rate")) o.optInt("baro_rate") else if (o.has("geom_rate")) o.optInt("geom_rate") else null,
+            )
+            n++
+        }
+        return n
     }
 
     // ---------------------------------------------------------------- rtl_tcp
@@ -204,6 +267,9 @@ class AdsbReceiver(val table: AdsbTable = AdsbTable(), private val onChange: () 
     }
 
     companion object {
+        const val RADIUS_NM = 100
+        const val POLL_MS = 5_000L
+        const val RETRY_MS = 15_000L
         /** 2 mega-samples a second: a bit is 1 microsecond, two samples. */
         const val RATE = 2_000_000
         const val CHUNK = 65_536

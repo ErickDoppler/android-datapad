@@ -425,3 +425,8 @@ Each step ends installable and runnable on a device with no sensors.
 - **Tools that hold the camera, microphone or network are halted while only an icon** (`ToolType.haltAsIcon`: camera, spectrum, waterfall, ADS-B map, GPS map) and wake when opened. Players, serial, SSH and SMS keep their state, so music keeps playing and a session stays up behind an icon.
 - **Left alone on purpose:** the readouts and gauges, ZOODA (it works as an icon already), and every SDR area (the radio panel is a tool at all sizes).
 - Not tried: the icons on the phones and tablets. They were drawn and opened on the emulator.
+
+## Decisions: online ADS-B
+
+- **ADSB.LOL is a fourth source** (`AdsbSource.ONLINE`): the public adsb.lol API (`api.adsb.lol/v2/point/{lat}/{lon}/{nm}`, readsb JSON), polled every 5 s for the aircraft within 100 nm of the map's centre, so panning moves the query. It needs no key and no hardware; a refusal (the rate limit is dynamic) is shown and retried after 15 s. Nothing is requested until the area runs.
+- Checked against the live API from the emulator (20 aircraft round Berlin); the parser is unit-tested on a sample reply.
