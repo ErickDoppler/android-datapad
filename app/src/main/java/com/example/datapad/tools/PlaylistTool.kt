@@ -41,7 +41,7 @@ import org.json.JSONObject
  */
 class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
 
-    private enum class Tab(val label: String) { MUSIC("MY TRACKS"), ARCHIVE("MOD ARCHIVE"), RECORDINGS("RECORDINGS") }
+    private enum class Tab(val label: String) { MUSIC("MY TRACKS"), VIDEOS("VIDEO"), ARCHIVE("MOD ARCHIVE"), RECORDINGS("RECORDINGS") }
 
     private class Pane {
         /** Everything the scan found; [tracks] is what the quick filter lets through, in order. */
@@ -104,11 +104,12 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     init {
         val o = try { JSONObject(ctx.config) } catch (_: Exception) { JSONObject() }
         target = o.optInt("player", -1)
-        if (o.optString("tab") == Tab.RECORDINGS.name) tab = Tab.RECORDINGS
+        tab = Tab.values().firstOrNull { it.name == o.optString("tab") && it != Tab.ARCHIVE } ?: Tab.MUSIC
         sortBy = SortBy.of(o.optString("sort"))
         recorder.addListener(recChanged)
         scan(Tab.MUSIC)
         scan(Tab.RECORDINGS)
+        if (tab == Tab.VIDEOS) scan(Tab.VIDEOS)
     }
 
     private fun scan(which: Tab) {
@@ -116,7 +117,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             if (!closed) {
                 val p = panes.getValue(which)
                 // The recordings keep their order, newest first; the music is ordered as chosen.
-                p.source = list
+                p.source = if (which == Tab.MUSIC) list.filter { !MediaLibrary.isVideo(it) } else list
                 if (p.filter != null && types(p).none { it == p.filter }) p.filter = null
                 arrange(which, p)
                 p.scanned = true
@@ -124,7 +125,11 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                 ctx.redraw(0)
             }
         }
-        if (which == Tab.MUSIC) MediaLibrary.scan(ctx.app, done) else MediaLibrary.scanRecordings(ctx.app, done)
+        when (which) {
+            Tab.MUSIC -> MediaLibrary.scan(ctx.app, done)
+            Tab.VIDEOS -> MediaLibrary.scanVideos(ctx.app, done)
+            else -> MediaLibrary.scanRecordings(ctx.app, done)
+        }
     }
 
     /** The extension of a track's file, lower case; empty when it has none. */
@@ -139,7 +144,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     /** What a pane shows: the source through the filter; the music in the chosen order, the recordings newest first. */
     private fun arrange(which: Tab, p: Pane) {
         val kept = p.filter?.let { f -> p.source.filter { ext(it) == f } } ?: p.source
-        p.tracks = if (which == Tab.MUSIC) TrackOrder.sorted(kept, sortBy) else kept
+        p.tracks = if (which == Tab.MUSIC || which == Tab.VIDEOS) TrackOrder.sorted(kept, sortBy) else kept
     }
 
     private fun save() {
@@ -376,7 +381,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
     override fun menuItems(): List<Pair<String, String>> = buildList {
         add("record" to if (recorder.recording) "STOP RECORDING" else "RECORD")
         if (players().size > 1) add("player" to "PLAYER: AREA ${player()}")
-        if (tab == Tab.MUSIC || tab == Tab.RECORDINGS) {
+        if (tab != Tab.ARCHIVE) {
             add("shuffle" to "SHUFFLE")
             add("sort" to "SORT: ${sortBy.label} > ${sortBy.next().label}")
             val all = types(pane)
@@ -386,7 +391,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             }
         }
         add("rescan" to if (tab == Tab.ARCHIVE) "REFRESH ARCHIVE" else "RESCAN")
-        if (!MediaLibrary.permitted(ctx.app)) add("allow" to "ALLOW MUSIC LIBRARY")
+        if (!MediaLibrary.permitted(ctx.app) || !MediaLibrary.videoPermitted(ctx.app)) add("allow" to "ALLOW MUSIC LIBRARY")
     }
 
     override fun onMenu(id: String): Boolean {
@@ -411,7 +416,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             "sort" -> {
                 sortBy = sortBy.next()
                 save()
-                for (t in listOf(Tab.MUSIC, Tab.RECORDINGS)) {
+                for (t in listOf(Tab.MUSIC, Tab.VIDEOS, Tab.RECORDINGS)) {
                     val p = panes.getValue(t)
                     p.tracks = TrackOrder.sorted(p.tracks, sortBy)
                     p.scroll = 0
@@ -433,7 +438,7 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
                 return true
             }
             "rescan" -> if (tab == Tab.ARCHIVE) loadArchive(true) else scan(tab)
-            "allow" -> ctx.askPermissions(MediaLibrary.permission)
+            "allow" -> ctx.askPermissions(*MediaLibrary.permissions)
         }
         return false
     }
@@ -504,6 +509,8 @@ class PlaylistTool(ctx: ToolContext) : Tool(ctx) {
             val lines = when {
                 !pane.scanned -> listOf("SCANNING...")
                 tab == Tab.RECORDINGS -> listOf("NO RECORDINGS YET")
+                tab == Tab.VIDEOS && MediaLibrary.videoPermitted(ctx.app) -> listOf("NO VIDEOS FOUND")
+                tab == Tab.VIDEOS -> listOf("NO VIDEOS YET", "MENU: ALLOW MUSIC LIBRARY", "OR COPY FILES INTO THE", "DATAPAD'S MUSIC FOLDER")
                 MediaLibrary.permitted(ctx.app) -> listOf("NO MUSIC FOUND")
                 else -> listOf("NO MUSIC YET", "MENU: ALLOW MUSIC LIBRARY", "OR COPY FILES INTO THE", "DATAPAD'S MUSIC FOLDER")
             }

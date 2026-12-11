@@ -144,6 +144,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
     private fun apply() {
         if (state.run != Run.RUNNING) return
         val t = queue.current ?: return
+        if (tryVideo(t)) return
         if (wantPlaying && !deck.loaded) deck.open(t.uri, resumeAtMs)
         deck.run(wantPlaying)
         watch()
@@ -154,25 +155,31 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
         main.post(tick)
     }
 
-    private fun isVideo(t: Track) = com.example.datapad.files.FileKind.of(t.path.ifEmpty { t.title }) == com.example.datapad.files.FileKind.VIDEO
+    private fun isVideo(t: Track) = MediaLibrary.isVideo(t)
+
+    /**
+     * A video plays in the full-screen video panel, over the queue's videos; the player steps aside.
+     * True when it went there. Only while running and wanted: a halted player (the playlist's panel is up) tries again on starting.
+     */
+    private fun tryVideo(t: Track): Boolean {
+        if (!wantPlaying || state.run != Run.RUNNING || !isVideo(t)) return false
+        val videos = queue.tracks.filter { isVideo(it) }
+        if (!ctx.openVideo(videos, videos.indexOfFirst { it.uri == t.uri }.coerceAtLeast(0))) return false
+        PlayHistory.add(ctx.app, t)
+        wantPlaying = false
+        deck.close()
+        saveSoon()
+        watch()
+        ctx.refreshStates()
+        return true
+    }
 
     private fun load(t: Track?) {
         if (t == null) return
         deck.close()
         resumeAtMs = 0
         note = null
-        // A video plays in the full-screen video panel, over the queue's videos; the player steps aside.
-        if (wantPlaying && state.run == Run.RUNNING && isVideo(t)) {
-            val videos = queue.tracks.filter { isVideo(it) }
-            if (ctx.openVideo(videos, videos.indexOfFirst { it.uri == t.uri }.coerceAtLeast(0))) {
-                PlayHistory.add(ctx.app, t)
-                wantPlaying = false
-                saveSoon()
-                watch()
-                ctx.refreshStates()
-                return
-            }
-        }
+        if (tryVideo(t)) return
         if (state.run == Run.RUNNING) {
             deck.open(t.uri, 0)
             deck.run(wantPlaying)
@@ -388,7 +395,7 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
                 ctx.redraw(0)
                 return true
             }
-            "allow" -> ctx.askPermissions(MediaLibrary.permission)
+            "allow" -> ctx.askPermissions(*MediaLibrary.permissions)
         }
         return false
     }

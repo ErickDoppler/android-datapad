@@ -39,6 +39,20 @@ object MediaLibrary {
         get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
         else Manifest.permission.READ_EXTERNAL_STORAGE
 
+    /** What a media tool asks for: the audio library and, from Android 13, the video library too. */
+    val permissions: Array<String>
+        get() = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
+        else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    fun videoPermitted(c: Context) =
+        if (Build.VERSION.SDK_INT >= 33) c.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+        else permitted(c)
+
+    /** True for a track that is a video: by its file's type, or by coming from the video library. */
+    fun isVideo(t: Track): Boolean =
+        com.example.datapad.files.FileKind.of(t.path.ifEmpty { t.title }) == com.example.datapad.files.FileKind.VIDEO ||
+            t.uri.contains("/video/media/")
+
     fun permitted(c: Context) = c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     /** The datapad's own music folder (Android/data/.../files/Music over USB), created on first use. */
@@ -66,6 +80,39 @@ object MediaLibrary {
             val list = folders.flatMap { own(it) }.sortedByDescending { File(Uri.parse(it.uri).path ?: "").lastModified() }
             main.post { done(list) }
         }
+    }
+
+    /** The videos: those in the datapad's own folder and the device's video library once allowed. Main thread. */
+    fun scanVideos(c: Context, done: (List<Track>) -> Unit) {
+        val app = c.applicationContext
+        worker.execute {
+            val list = own(folder(app)).filter { isVideo(it) } + if (videoPermitted(app)) videoLibrary(app) else emptyList()
+            main.post { done(list) }
+        }
+    }
+
+    private fun videoLibrary(c: Context): List<Track> {
+        val out = ArrayList<Track>()
+        val base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val columns = arrayOf(
+            MediaStore.Video.Media._ID, MediaStore.Video.Media.TITLE, MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.DATA, MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+        )
+        try {
+            c.contentResolver.query(base, columns, null, null, "${MediaStore.Video.Media.TITLE} COLLATE NOCASE")?.use { q ->
+                while (q.moveToNext()) {
+                    out += Track(
+                        ContentUris.withAppendedId(base, q.getLong(0)).toString(),
+                        q.getString(1) ?: "?", "", q.getLong(2),
+                        album = q.getString(4) ?: "",
+                        file = q.getString(3) ?: "",
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "video library refused", e)
+        }
+        return out
     }
 
     /** Scans and hands the tracks to [done] on the main thread. */
