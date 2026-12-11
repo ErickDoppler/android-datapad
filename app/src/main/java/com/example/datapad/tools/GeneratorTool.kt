@@ -67,6 +67,8 @@ class GeneratorTool(ctx: ToolContext, private val sweep: Boolean) : Tool(ctx) {
 
     private val playing get() = engine.isPlaying
 
+    override fun keepsRunningInPanel() = engine.isPlaying
+
     private fun change(next: GenSetup) {
         setup = next
         gen.set(next)

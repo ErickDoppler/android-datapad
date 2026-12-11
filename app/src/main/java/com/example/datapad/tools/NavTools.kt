@@ -493,6 +493,8 @@ class TurnTool(ctx: ToolContext) : NavTool(ctx, "TURN RATE") {
 
 /** Distance, moving time and speeds from GPS fixes: a trip computer for a road, a flight or a passage. Kept while the tool runs. */
 class TripTool(ctx: ToolContext) : NavTool(ctx, "TRIP") {
+
+    override fun keepsRunningInPanel() = true // the trip is a log
     override val wantAccel = false
     override val wantGps = true
     override val redrawMs = 500L

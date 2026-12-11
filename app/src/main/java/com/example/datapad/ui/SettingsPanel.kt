@@ -321,6 +321,8 @@ class SettingsPanel(
         val out = ArrayList<String>()
         out += "STARTS AFTER ${cfg.waitMin} MIN WITHOUT A TOUCH OR A KEY."
         out += "ANY TOUCH OR KEY CLOSES IT. THE TOOLS KEEP RUNNING."
+        out += "NOT WHILE THE RADIO, A MAP OR AN INSTRUMENT IS RUNNING. ON BATTERY THE SCREEN GOES BLANK INSTEAD."
+        out += "WHILE MUSIC PLAYS IT HAS STOP AND VOLUME BUTTONS."
         val sys = systemTimeoutMs()
         val sysText = when {
             sys < 0 -> null

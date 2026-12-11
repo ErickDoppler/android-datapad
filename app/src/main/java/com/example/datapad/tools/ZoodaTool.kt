@@ -61,6 +61,8 @@ class ZoodaTool(ctx: ToolContext) : Tool(ctx) {
 
     @Volatile
     private var mode = Mode.IDLE
+
+    override fun keepsRunningInPanel() = mode == Mode.FIRING
     private var firedAt = 0L
     private var message: String? = null
 

@@ -123,7 +123,8 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
             sample() // read at the next tick: a reading arrives within milliseconds
             for (sn in sources) {
                 val f = config.format(sn.type)
-                if (f != Format.BARS && f != Format.GRAPH) continue
+                val g = config.shown(sn.type, true)
+                if (f != Format.BARS && f != Format.GRAPH && g != Format.BARS && g != Format.GRAPH) continue
                 val v = values[sn.type] ?: continue
                 history.getOrPut(sn.type) { History() }.push(v, Telemetry.axes(sn.type, v.size))
             }
@@ -247,8 +248,47 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
     private var dragY = 0f
     private var dragFrom = 0f
 
+    /** Where each listed line was drawn last: top, bottom and its sensor's type, for the double tap. */
+    private val rowSpans = ArrayList<FloatArray>()
+    private var tapType = -1
+    private var tapAt = 0L
+
+    private var inPanel = false
+
+    override fun keepsRunningInPanel() = sources.any { config.format(it.type).let { f -> f == Format.BARS || f == Format.GRAPH } }
+
+    override fun onPanelShown(hosted: Boolean) {
+        inPanel = hosted
+        tapType = -1
+        ctx.redraw(0)
+    }
+
+    /** In the panel only, a double tap on a line steps it NUMBERS, BARS, GRAPH and round again. */
+    private fun tapRow(y: Float) {
+        val hit = rowSpans.firstOrNull { y >= it[0] && y < it[1] }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (hit == null) { tapType = -1; return }
+        val type = hit[2].toInt()
+        if (type == tapType && now - tapAt < DOUBLE_TAP_MS) {
+            tapType = -1
+            if (sources.none { it.type == type }) return
+            if (config.format(type) == Format.OFF) return
+            val next = when (config.shown(type, true)) {
+                Format.NUMBERS -> Format.BARS
+                Format.BARS -> Format.GRAPH
+                else -> Format.NUMBERS
+            }
+            // The panel keeps its own choice: the area on the desktop is left as it was.
+            apply(config.copy(panelFormats = config.panelFormats + (type to next)))
+        } else {
+            tapType = type
+            tapAt = now
+        }
+    }
+
     override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
         when (kind) {
+            TouchKind.TAP -> if (inPanel) tapRow(y)
             TouchKind.DRAG_START -> { dragY = y; dragFrom = scroll }
             TouchKind.DRAG -> scroll = (dragFrom - (y - dragY)).coerceIn(0f, max(0f, content - view))
             else -> Unit
@@ -317,8 +357,10 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
         c.save()
         c.clipRect(r.left, top, r.right, r.bottom)
         var y = top - scroll
+        rowSpans.clear()
         for ((i, sn) in rows.withIndex()) {
             val h = rowHeight(sn, details, line, graphH, pad)
+            rowSpans.add(floatArrayOf(y, y + h, sn.type.toFloat()))
             if (y + h > top && y < r.bottom) drawRow(c, r, s, sn, i, y, details, graphH, pad)
             y += h
         }
@@ -330,7 +372,7 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
         var h = line
         if (sn in sources && running) {
             val n = values[sn.type]?.let { Telemetry.axes(sn.type, it.size) } ?: 0
-            when (config.format(sn.type)) {
+            when (config.shown(sn.type, inPanel)) {
                 Format.BARS -> h += n * small.fontSpacing * 1.15f
                 Format.GRAPH -> if (n > 0) h += graphH + pad * 0.5f
                 else -> Unit
@@ -357,7 +399,7 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
         y += s.text.descent()
         if (v != null) {
             val n = Telemetry.axes(sn.type, v.size)
-            when (config.format(sn.type)) {
+            when (config.shown(sn.type, inPanel)) {
                 Format.BARS -> y = drawBars(c, r, s, sn, v, n, y, pad)
                 Format.GRAPH -> if (n > 0) y = drawGraph(c, r, s, sn, n, y + pad * 0.5f, graphH, pad)
                 else -> Unit
@@ -482,6 +524,7 @@ class SensorsTool(ctx: ToolContext) : Tool(ctx) {
     override fun onDestroy() = quiet()
 
     companion object {
+        private const val DOUBLE_TAP_MS = 400L
         /** Sensors the system computes from others: listened to all along, never sampled. */
         private val FUSED = setOf(
             Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,

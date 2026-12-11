@@ -29,6 +29,9 @@ import org.json.JSONObject
  */
 class RunnerTool(ctx: ToolContext) : Tool(ctx) {
 
+    /** A program runs on in the background: nobody knows what it is for. */
+    override fun keepsRunningInPanel() = true
+
     private val hub = (ctx.app as DatapadApp).runner
     private val main = Handler(Looper.getMainLooper())
     private var sandbox: Sandbox? = null

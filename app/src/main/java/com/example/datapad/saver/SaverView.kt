@@ -38,7 +38,44 @@ class SaverView(context: Context) : View(context) {
     private var theme = Theme()
     private var t0 = 0L
 
-    val showing: Boolean get() = saver != null
+    val showing: Boolean get() = saver != null || blank
+
+    /** A black screen with nothing drawn and nothing animated: the saver for a datapad on battery. */
+    private var blank = false
+
+    /** What the buttons over the saver do. Set by the activity; null shows none. */
+    interface Controls {
+        fun toggle()
+        fun volume(up: Boolean)
+        fun playing(): Boolean
+    }
+
+    var controls: Controls? = null
+    private var showControls = false
+    private val btn = Array(3) { RectF() } // stop / play, volume down, volume up
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fillInk = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** True when a touch at ([x], [y]) landed on a button, which it has then pressed. */
+    fun pressControl(x: Float, y: Float): Boolean {
+        if (!showControls) return false
+        val c = controls ?: return false
+        for ((i, b) in btn.withIndex()) {
+            if (!b.contains(x, y)) continue
+            when (i) { 0 -> c.toggle(); 1 -> c.volume(false); else -> c.volume(true) }
+            invalidate()
+            return true
+        }
+        return false
+    }
+
+    fun startBlank() {
+        stop()
+        blank = true
+        setBackgroundColor(0xFF000000.toInt())
+        visibility = VISIBLE
+        invalidate()
+    }
 
     private val next = Runnable { invalidate() }
 
@@ -61,6 +98,7 @@ class SaverView(context: Context) : View(context) {
         }
         this.theme = theme
         this.clock = clock
+        showControls = controls?.playing() == true
         setBackgroundColor(theme.background)
         clockBig.color = theme.main
         clockSmall.color = theme.dim
@@ -75,6 +113,8 @@ class SaverView(context: Context) : View(context) {
         removeCallbacks(next)
         saver?.release()
         saver = null
+        blank = false
+        showControls = false
         visibility = GONE
     }
 
@@ -93,9 +133,45 @@ class SaverView(context: Context) : View(context) {
             Log.e(TAG, "saver draw failed", e)
         }
         if (clock) drawClock(canvas, t)
+        if (showControls) drawControls(canvas)
         // The next frame frameMs after this one began, however long this one took.
         val spent = SystemClock.uptimeMillis() - now
         postDelayed(next, (s.frameMs - spent).coerceAtLeast(1))
+    }
+
+    // --------------------------------------------------------------- buttons
+
+    /** Stop (or play), volume down, volume up: round buttons low on the screen, away from the drifting clock. */
+    private fun drawControls(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = minOf(w, h) * 0.07f
+        val gap = r * 0.7f
+        val cx = w / 2
+        val cy = h - r * 1.8f
+        val xs = floatArrayOf(cx, cx - 2 * r - gap, cx + 2 * r + gap)
+        ink.color = theme.main
+        ink.strokeWidth = r * 0.12f
+        fillInk.color = theme.main
+        val playing = controls?.playing() == true
+        for (i in 0..2) {
+            val x = xs[i]
+            btn[i].set(x - r, cy - r, x + r, cy + r)
+            c.drawCircle(x, cy, r, ink)
+            val k = r * 0.38f
+            when (i) {
+                0 -> if (playing) c.drawRect(x - k, cy - k, x + k, cy + k, fillInk) else {
+                    val p = android.graphics.Path()
+                    p.moveTo(x - k * 0.7f, cy - k); p.lineTo(x + k * 1.1f, cy); p.lineTo(x - k * 0.7f, cy + k); p.close()
+                    c.drawPath(p, fillInk)
+                }
+                1 -> c.drawLine(x - k, cy, x + k, cy, ink)
+                else -> {
+                    c.drawLine(x - k, cy, x + k, cy, ink)
+                    c.drawLine(x, cy - k, x, cy + k, ink)
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ clock

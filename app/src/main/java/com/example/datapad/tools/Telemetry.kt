@@ -27,17 +27,28 @@ object Telemetry {
         val details: Boolean = true,
         val others: Boolean = true,
         val formats: Map<Int, Format> = emptyMap(),
+        /** How a sensor is shown when the tool is opened whole as a panel, where it differs from the area. */
+        val panelFormats: Map<Int, Format> = emptyMap(),
     ) {
         fun format(type: Int): Format = formats[type] ?: Format.NUMBERS
+
+        /** How a sensor is drawn: the panel's own choice, if any, unless the area has it OFF. */
+        fun shown(type: Int, inPanel: Boolean): Format {
+            val f = format(type)
+            return if (inPanel && f != Format.OFF) panelFormats[type] ?: f else f
+        }
 
         fun toJson(): String {
             val f = JSONObject()
             for ((type, fmt) in formats) f.put(type.toString(), fmt.name)
+            val pf = JSONObject()
+            for ((type, fmt) in panelFormats) pf.put(type.toString(), fmt.name)
             return JSONObject()
                 .put("rateMs", rateMs)
                 .put("details", details)
                 .put("others", others)
                 .put("formats", f)
+                .put("panelFormats", pf)
                 .toString()
         }
 
@@ -46,21 +57,26 @@ object Telemetry {
             fun parse(json: String): Config = try {
                 val o = JSONObject(json)
                 val rate = o.optLong("rateMs", DEFAULT_RATE_MS)
-                val formats = HashMap<Int, Format>()
-                o.optJSONObject("formats")?.let { f ->
-                    val keys = f.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        val type = k.toIntOrNull() ?: continue
-                        val fmt = Format.values().firstOrNull { it.name == f.optString(k) } ?: continue
-                        formats[type] = fmt
+                fun read(name: String): Map<Int, Format> {
+                    val out = HashMap<Int, Format>()
+                    o.optJSONObject(name)?.let { f ->
+                        val keys = f.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val type = k.toIntOrNull() ?: continue
+                            val fmt = Format.values().firstOrNull { it.name == f.optString(k) } ?: continue
+                            out[type] = fmt
+                        }
                     }
+                    return out
                 }
+                val formats = read("formats")
                 Config(
                     rateMs = if (rate in RATES_MS) rate else DEFAULT_RATE_MS,
                     details = o.optBoolean("details", true),
                     others = o.optBoolean("others", true),
                     formats = formats,
+                    panelFormats = read("panelFormats"),
                 )
             } catch (_: Exception) {
                 Config()

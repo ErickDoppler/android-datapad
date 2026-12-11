@@ -46,6 +46,8 @@ import java.util.Locale
  */
 class SerialTool(ctx: ToolContext) : Tool(ctx) {
 
+    override fun keepsRunningInPanel() = true // an open connection
+
     private val usb = ctx.app.getSystemService(Context.USB_SERVICE) as UsbManager?
     private val main = Handler(Looper.getMainLooper())
     private val tx = HandlerThread("serial-tx").apply { start() }

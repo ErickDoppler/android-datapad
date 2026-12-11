@@ -54,6 +54,8 @@ private class JsonOpts(private val ctx: ToolContext, private val prefix: String)
 class RadioTool(ctx: ToolContext) : Tool(ctx) {
 
     private val rx = ctx.sensors.sdr
+
+    override fun keepsRunningInPanel() = rx.power
     private val main = Handler(Looper.getMainLooper())
 
     private val changes = rx.addChangeListener { main.post(::changed) }
@@ -445,6 +447,8 @@ class RadioTool(ctx: ToolContext) : Tool(ctx) {
 abstract class SdrViewTool(ctx: ToolContext, make: (SdrReceiver, Opts) -> SdrView) : Tool(ctx) {
 
     protected val rx = ctx.sensors.sdr
+
+    override fun keepsRunningInPanel() = rx.power
     private val view = make(rx, JsonOpts(ctx, ""))
     private var frames: AutoCloseable? = null
     private val changes = rx.addChangeListener { ctx.redraw(0) }

@@ -79,7 +79,7 @@ class SpectrumTool(ctx: ToolContext) : MicTool(ctx) {
         curve.set(s.fill)
         curve.style = Paint.Style.STROKE
         curve.strokeWidth = max(1.5f, s.text.textSize * 0.08f)
-        curve.strokeJoin = Paint.Join.ROUND
+        curve.strokeJoin = Paint.Join.BEVEL // round joins cost a conic per point
         area.set(s.fill); area.style = Paint.Style.FILL; area.alpha = 60
         hold.set(s.text); hold.style = Paint.Style.STROKE; hold.strokeWidth = 1f; hold.alpha = 150
     }
@@ -123,7 +123,7 @@ class SpectrumTool(ctx: ToolContext) : MicTool(ctx) {
         c.save()
         c.clipRect(plot)
         // Fewer points than columns where the plot is narrow: each takes the loudest it covers.
-        val pts = minOf(n, max(2, plot.width().toInt()))
+        val pts = minOf(n, max(2, plot.width().toInt() / 2))
         path.reset()
         for (p in 0 until pts) {
             val v = bandMax(shown, p, pts)

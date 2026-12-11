@@ -103,6 +103,19 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
     private var view = GaugeView.TEXT
     private var spanIdx = 1
 
+    /** Opened whole from an icon: it shows the time graph, over the span the menu sets. */
+    private var inPanel = false
+
+    /** A graph is a log: it keeps taking readings while a panel is open. */
+    override fun keepsRunningInPanel() = shownView() == GaugeView.GRAPH
+
+    private fun shownView() = if (inPanel && GaugeView.GRAPH in views) GaugeView.GRAPH else view
+
+    override fun onPanelShown(hosted: Boolean) {
+        inPanel = hosted
+        ctx.redraw(0)
+    }
+
     private val main = Handler(Looper.getMainLooper())
 
     init {
@@ -177,7 +190,7 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
     override fun menuItems(): List<Pair<String, String>> {
         if (view !in views) view = GaugeView.TEXT
         val items = arrayListOf("view" to "VIEW: " + (if (view == GaugeView.RAW) rawLabel else view.label))
-        if (view == GaugeView.GRAPH) items += "span" to "SPAN: ${SPANS[spanIdx].second.uppercase(Locale.US)}"
+        if (shownView() == GaugeView.GRAPH) items += "span" to "SPAN: ${SPANS[spanIdx].second.uppercase(Locale.US)}"
         return items + extraMenuItems() + ("held" to Units.heldItem())
     }
 
@@ -212,7 +225,7 @@ abstract class GaugeTool(ctx: ToolContext) : Tool(ctx) {
     // -------------------------------------------------------------- drawing
 
     override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
-        when (view) {
+        when (shownView()) {
             GaugeView.TEXT -> drawText(c, r, s)
             GaugeView.GRAPH -> drawGraph(c, r, s)
             GaugeView.ICON -> drawIconView(c, r, s)

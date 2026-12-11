@@ -132,6 +132,8 @@ class CameraTool(ctx: ToolContext) : Tool(ctx) {
     private var recFile: File? = null
     private var recStart = 0L
     @Volatile private var recording = false
+
+    override fun keepsRunningInPanel() = recording
     private val startBurst = Runnable { beginBurst() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()

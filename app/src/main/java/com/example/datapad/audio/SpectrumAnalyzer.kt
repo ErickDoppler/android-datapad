@@ -47,7 +47,12 @@ class SpectrumAnalyzer(
     val fMax: Float = min(fMax, sampleRate / 2f)
     private val df = sampleRate.toFloat() / n
 
-    private val fft = Fft(n)
+    // The input is real, so one n/2-point complex FFT of the even/odd samples does the
+    // work of an n-point one in about half the time: the microphone thread is the
+    // second-biggest cost on a spectrum desktop.
+    private val fft = Fft(n / 2)
+    private val twC = FloatArray(n / 2 + 1) { cos(2 * PI * it / n).toFloat() }
+    private val twS = FloatArray(n / 2 + 1) { kotlin.math.sin(2 * PI * it / n).toFloat() }
     private val window = FloatArray(n) { (0.5 - 0.5 * cos(2 * PI * it / n)).toFloat() }
     private val ring = FloatArray(n)
     private var pos = 0
@@ -95,16 +100,25 @@ class SpectrumAnalyzer(
 
     private fun analyze(): SpectrumFrame {
         var sumSq = 0.0
-        for (i in 0 until n) {
-            val s = ring[(pos + i) % n] // oldest first
-            sumSq += s * s
-            re[i] = s * window[i]
-            im[i] = 0f
+        val h = n / 2
+        for (i in 0 until h) {
+            val s0 = ring[(pos + 2 * i) % n] // oldest first
+            val s1 = ring[(pos + 2 * i + 1) % n]
+            sumSq += (s0 * s0 + s1 * s1).toDouble()
+            re[i] = s0 * window[2 * i]
+            im[i] = s1 * window[2 * i + 1]
         }
         fft.transform(re, im)
         var peakK = 1
-        for (k in 0..n / 2) {
-            power[k] = (re[k] * re[k] + im[k] * im[k]) / fullScale
+        for (k in 0..h) {
+            val a = re[k % h]; val b = im[k % h]
+            val m = (h - k) % h
+            val c = re[m]; val d = im[m]
+            val er = (a + c) * 0.5f; val ei = (b - d) * 0.5f
+            val or = (b + d) * 0.5f; val oi = (c - a) * 0.5f
+            val xr = er + twC[k] * or + twS[k] * oi
+            val xi = ei + twC[k] * oi - twS[k] * or
+            power[k] = (xr * xr + xi * xi) / fullScale
             if (k >= 1 && power[k] > power[peakK]) peakK = k
         }
 

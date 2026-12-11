@@ -98,6 +98,8 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     SETTINGS** in its menu: how often to update (0.2 to 5 s), whether to show
     the details line and the alternate sensors, and for each sensor OFF,
     NUMBERS, BARS or GRAPH. A sensor set to OFF is not listened to at all.
+    In the panel (opened from an icon) a double tap on a sensor's line steps it NUMBERS, BARS,
+    GRAPH and round again; the panel keeps its own choices, apart from the area's.
   - **WI-FI** — the networks around: signal, channel, band, security, and the
     one you are on. Android shows scans only with location allowed and on:
     **ALLOW LOCATION** in its menu. **SORT** by signal, name or channel.
@@ -234,9 +236,9 @@ Zooda, the file browser, the code editor, the BASIC runner and the lock.
     20 kHz) as a sine, square, triangle or saw wave; the frequency generator
     sweeps between two frequencies, up, down or both ways, on a log or linear
     scale. Both start at a quiet level and play on the alarm stream.
-  - **DESKTOPS** — in any area's menu: fifteen ready-made layouts (dictaphone,
+  - **DESKTOPS** — in any area's menu: fifteen ready-made layouts (launchpad, dictaphone,
     player, radio, coding, hacker tools, analysis, gyro, hiking, aviation,
-    tech radio, marine, GPS map, levels, camera, icons) and five blank ones (three columns, one
+    tech radio, marine, GPS map, levels, camera) and five blank ones (three columns, one
     whole area, two rows, a 3 by 2 grid, a 4 by 2 grid), each with the battery
     in a 10% strip down the right edge. Asks first, because it replaces the desktop;
     SAVE ALL keeps the one you have. The ones with a battery put it small in

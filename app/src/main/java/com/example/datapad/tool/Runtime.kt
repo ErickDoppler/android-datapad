@@ -3,6 +3,7 @@ package com.example.datapad.tool
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.example.datapad.bus.Bus
 import com.example.datapad.desk.Area
@@ -77,6 +78,15 @@ class Runtime(
 
     private var panelHosted = false
 
+    /** Any panel is open. Set by the desktop view. */
+    private var panelShowing = false
+
+    fun setPanelShowing(on: Boolean) {
+        if (on == panelShowing) return
+        panelShowing = on
+        applyStates()
+    }
+
     fun setPanelArea(id: Int, hosted: Boolean = false) {
         if (id == panelArea && hosted == panelHosted) return
         val old = panelArea
@@ -108,8 +118,10 @@ class Runtime(
     }
 
     private var redrawPosted = false
+    private var lastFrame = 0L
     private val redrawNow = Runnable {
         redrawPosted = false
+        lastFrame = SystemClock.uptimeMillis()
         onRedraw?.invoke()
     }
 
@@ -129,6 +141,15 @@ class Runtime(
     }
 
     fun tool(areaId: Int): Tool? = instances[areaId]?.tool
+
+    /** True when a tool of one of these types is running: not halted, stopped or held. Main thread. */
+    fun anyRunning(typeIds: Set<String>): Boolean =
+        instances.values.any { it.type.id in typeIds && it.tool.state.run == Run.RUNNING }
+
+    /** The media player that is playing now, if any. Main thread. */
+    fun playingPlayer(): com.example.datapad.tools.PlayerTool? =
+        instances.values.map { it.tool }.filterIsInstance<com.example.datapad.tools.PlayerTool>()
+            .firstOrNull { it.state.run == Run.RUNNING && it.isPlaying }
 
     fun type(areaId: Int): ToolType? = instances[areaId]?.type
 
@@ -204,6 +225,8 @@ class Runtime(
             if (st.run == Run.RUNNING && inst.type.haltAsIcon && (!iconsKnown || inst.area.id in iconified) && inst.area.id != panelArea) st = ToolState.HALTED
             // An ADS-B panel has the dongle: nothing else may listen to it.
             if (st.run == Run.RUNNING && inst.type.usesSdr && sensors.sdr.dongleOwner >= 0) st = ToolState.HALTED
+            // A panel has the user's attention: whatever is not logging, playing or holding a connection sleeps.
+            if (st.run == Run.RUNNING && panelShowing && inst.area.id != panelArea && !inst.tool.keepsRunningInPanel()) st = ToolState.HALTED
             setState(inst, st)
             // Keep watching while a FACE_DOWN hold is in force, or nothing would wake it.
             if (inst.area.power == Power.RUN && Trigger.FACE_DOWN in trig) faceDownNeeded = true
@@ -241,10 +264,17 @@ class Runtime(
             if (redrawPosted) return
             redrawPosted = true
         }
-        main.post(redrawNow)
+        // The whole desktop is one View, so every redraw repaints every area. Cap the
+        // rate (10 fps across the desktop, 30 fps with one tool full-screen in a panel)
+        // and let the last change through on a trailing post, so nothing is lost.
+        val gap = if (panelShowing) PANEL_FRAME_MS else DESKTOP_FRAME_MS
+        val wait = lastFrame + gap - SystemClock.uptimeMillis()
+        if (wait > 0) main.postDelayed(redrawNow, wait) else main.post(redrawNow)
     }
 
     private companion object {
         const val TAG = "Runtime"
+        const val DESKTOP_FRAME_MS = 100L
+        const val PANEL_FRAME_MS = 33L
     }
 }

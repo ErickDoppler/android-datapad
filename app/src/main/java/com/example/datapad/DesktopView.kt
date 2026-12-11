@@ -418,7 +418,12 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 applySplit()
             }
-            Mode.MENU, Mode.PANEL, Mode.SPLASH -> hold = null
+            Mode.PANEL -> if (panel?.hosted == true) {
+                h.armed = true
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                invalidate()
+            } else hold = null
+            Mode.MENU, Mode.SPLASH -> hold = null
         }
     }
 
@@ -775,6 +780,9 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         invalidate()
     }
 
+    /** The menu was opened by holding a tool shown whole (a panel); closing it returns to that tool. */
+    private var menuOverPanel = false
+
     /** True from opening the menu with a hold until that finger lifts. */
     private var menuOpenedByHold = false
 
@@ -1033,10 +1041,20 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
 
     private fun leaveMode() {
         cancelHold()
+        if (mode == Mode.MENU && menuOverPanel && panel != null) {
+            // The menu was held up over a tool shown whole: back to the tool.
+            menuOverPanel = false
+            targetOutline = FloatArray(0)
+            mode = Mode.PANEL
+            invalidate()
+            return
+        }
+        menuOverPanel = false
         if (mode == Mode.PANEL) {
             panel?.onClosed()
             panel = null
             runtime.setPanelArea(-1)
+            runtime.setPanelShowing(false)
         }
         mode = Mode.DESK
         split = null
@@ -1281,10 +1299,35 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             override val title = "AREA $areaId  $label"
             override val wide get() = true
             override val hosted get() = true
-            override fun draw(c: Canvas, r: RectF, s: ToolStyle) { tool.draw(c, r, s) }
-            override fun onTouch(kind: TouchKind, x: Float, y: Float) = tool.onTouch(kind, x, y)
+            // The tool follows its area's turn: ROTATE 90 in the panel's menu turns what is shown, not only the area.
+            override fun draw(c: Canvas, r: RectF, s: ToolStyle) {
+                val turn = (layout?.area(areaId)?.turn ?: 0) and 3
+                if (turn == 0) { tool.draw(c, r, s); return }
+                val cx = r.centerX(); val cy = r.centerY()
+                val tb = if (turn % 2 == 1) RectF(cx - r.height() / 2, cy - r.width() / 2, cx + r.height() / 2, cy + r.width() / 2) else r
+                c.save()
+                c.rotate(turn * 90f, cx, cy)
+                tool.draw(c, tb, s)
+                c.restore()
+            }
+            override fun onTouch(kind: TouchKind, x: Float, y: Float): Boolean {
+                val p = hostedPoint(areaId, x, y)
+                return tool.onTouch(kind, p[0], p[1])
+            }
             override fun onClosed() { dropKeyboard() }
         })
+    }
+
+    private val hostedPt = FloatArray(2)
+
+    /** A touch on a hosted panel as its tool sees it, undoing the area's turn about the panel's centre. */
+    private fun hostedPoint(areaId: Int, x: Float, y: Float): FloatArray {
+        val turn = (layout?.area(areaId)?.turn ?: 0) and 3
+        val cx = panelInner.centerX(); val cy = panelInner.centerY()
+        if (turn == 0) { hostedPt[0] = x; hostedPt[1] = y; return hostedPt }
+        com.example.datapad.desk.Turn.toTool(turn, x - cx, y - cy, hostedPt)
+        hostedPt[0] += cx; hostedPt[1] += cy
+        return hostedPt
     }
 
     private fun showPanel(areaId: Int, p: Panel) {
@@ -1300,6 +1343,7 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
         panelInner.set(panelBox.left, panelBox.top + bar, panelBox.right, panelBox.bottom)
         panelScroll = 0f
         mode = Mode.PANEL
+        runtime.setPanelShowing(true)
         runtime.setPanelArea(areaId, p.hosted)
         invalidate()
     }
@@ -1319,14 +1363,16 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                     ignoreUntilUp = true
                     return
                 }
-                if (tool.hosted && panelArea >= 0 && runtime.tool(panelArea)?.claimsPress(e.x, e.y) == true) {
+                if (tool.hosted && panelArea >= 0 && hostedPoint(panelArea, e.x, e.y).let { runtime.tool(panelArea)?.claimsPress(it[0], it[1]) } == true) {
                     panelPress = true
-                    runtime.tool(panelArea)?.onPress(true, e.x, e.y)
+                    hostedPoint(panelArea, e.x, e.y).let { runtime.tool(panelArea)?.onPress(true, it[0], it[1]) }
                     return
                 }
                 panelDownX = e.x
                 panelDownY = e.y
                 panelDown = true
+                // A tool shown whole has the desktop's menu gesture: hold 2 s, then swipe out of the ring.
+                if (tool.hosted && panelArea >= 0) startHold(e.x, e.y)
                 panelScrolling = false
                 panelScroll = panelScrolled(panelScroll)
                 panelScrollFrom = panelScroll
@@ -1334,6 +1380,23 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (panelPress || !panelDown) return
+                val h = hold
+                if (h != null && tool.hosted) {
+                    val d = hypot(e.x - h.x, e.y - h.y)
+                    if (h.armed) {
+                        if (d > ringR) {
+                            hold = null
+                            panelDown = false
+                            panelDrag = false
+                            val a = panelArea
+                            openMenu(a, e.x, e.y)
+                            menuOverPanel = true
+                            targetOutline = FloatArray(0)
+                        }
+                        return
+                    }
+                    if (d > holdSlop) cancelHold()
+                }
                 if (panelScrolling) {
                     panelScroll = panelScrolled(panelScrollFrom + panelDownY - e.y)
                 } else if (panelDrag) {
@@ -1348,9 +1411,11 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP -> {
+                if (hold?.armed == true) { cancelHold(); panelDown = false; return } // let go inside the ring: nothing chosen
+                cancelHold()
                 if (panelPress) {
                     panelPress = false
-                    runtime.tool(panelArea)?.onPress(false, e.x, e.y)
+                    hostedPoint(panelArea, e.x, e.y).let { runtime.tool(panelArea)?.onPress(false, it[0], it[1]) }
                     return
                 }
                 if (!panelDown) return
@@ -1360,9 +1425,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
                 panelDrag = false
             }
             MotionEvent.ACTION_CANCEL -> {
+                cancelHold()
                 if (panelPress) {
                     panelPress = false
-                    runtime.tool(panelArea)?.onPress(false, e.x, e.y)
+                    hostedPoint(panelArea, e.x, e.y).let { runtime.tool(panelArea)?.onPress(false, it[0], it[1]) }
                     return
                 }
                 if (panelDrag) tool.onTouch(TouchKind.DRAG_END, e.x, e.y + panelScroll)
@@ -1505,8 +1571,10 @@ class DesktopView(context: Context, app: DatapadApp) : View(context) {
             Mode.DESK -> drawHelpButton(canvas, l)
             Mode.MENU -> {
                 val id = menu.areaId
-                fillCells(canvas, look.targetFill) { c, r -> l.ownerAt(c, r) == id }
-                canvas.drawLines(targetOutline, look.targetLine)
+                if (menuOverPanel) drawPanel(canvas) else {
+                    fillCells(canvas, look.targetFill) { c, r -> l.ownerAt(c, r) == id }
+                    canvas.drawLines(targetOutline, look.targetLine)
+                }
                 menu.draw(canvas)
             }
             Mode.PANEL -> drawPanel(canvas)

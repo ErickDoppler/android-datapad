@@ -18,6 +18,7 @@ import com.example.datapad.files.FileBrowser
 import com.example.datapad.runner.RunnerRequest
 import com.example.datapad.runner.RunnerWindows
 import com.example.datapad.saver.SaverConfig
+import com.example.datapad.saver.SaverGate
 import com.example.datapad.saver.SaverView
 import com.example.datapad.security.AppWipe
 import com.example.datapad.security.LockView
@@ -84,6 +85,21 @@ class DesktopActivity : Activity() {
             addView(editor)
         }
         saverView = SaverView(this)
+        seenSaver = app.desktop.saver
+        saverView.controls = object : SaverView.Controls {
+            override fun playing() = (application as DatapadApp).runtime.playingPlayer() != null
+            override fun toggle() {
+                // The player that was playing when the screensaver came up, whether it is playing now or not.
+                saverPlayer?.toggleFromSaver()
+            }
+            override fun volume(up: Boolean) {
+                getSystemService(AudioManager::class.java).adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                    AudioManager.FLAG_SHOW_UI,
+                )
+            }
+        }
         lockView = LockView(this)
         zzzView = ZzzView(this)
         shadowView = ShadowView(this)
@@ -212,16 +228,32 @@ class DesktopActivity : Activity() {
     private var swallowTouch = false
     private val swallowKeys = HashSet<Int>()
 
-    private val idle = Runnable {
-        val c = (application as DatapadApp).desktop.saver
-        if (resumed && browser.watching) poke()
-        else if (resumed && c.kind != SaverConfig.Kind.OFF && !zzzView.showing && !shadowView.showing) showSaver(c.kind, fromIdle = true)
+    private val idle: Runnable = Runnable {
+        val app = application as DatapadApp
+        val c = app.desktop.saver
+        if (!resumed) return@Runnable
+        if (browser.watching) { poke(); return@Runnable }
+        if (c.kind == SaverConfig.Kind.OFF || zzzView.showing || shadowView.showing || saverView.showing) return@Runnable
+        val rt = app.runtime
+        when (SaverGate.decide(plugged, app.sensors.sdr.power, rt.anyRunning(SaverGate.MAPS), rt.anyRunning(SaverGate.INSTRUMENTS))) {
+            // In use: the wait is over, so look again soon rather than waiting it all out a second time.
+            SaverGate.Decision.LATER -> handler.postDelayed(idle, SaverGate.RECHECK_MS)
+            SaverGate.Decision.BLANK -> showSaver(c.kind, fromIdle = true, blank = true)
+            SaverGate.Decision.SHOW -> showSaver(c.kind, fromIdle = true)
+        }
     }
+
+    /** The saver settings as last seen: any other change to the desktop must not restart the wait. */
+    private var seenSaver: SaverConfig? = null
 
     private val saverChanged: () -> Unit = {
         applyKeepOn()
         lockView.applyTheme((application as DatapadApp).desktop.theme)
-        if (!saverView.showing) poke()
+        val now = (application as DatapadApp).desktop.saver
+        if (now != seenSaver) {
+            seenSaver = now
+            if (!saverView.showing) poke()
+        }
     }
 
     private val powerReceiver = object : android.content.BroadcastReceiver() {
@@ -252,19 +284,28 @@ class DesktopActivity : Activity() {
         if (resumed && app.security.secret != null && sc.idleLockMin > 0 && !app.locked) handler.postDelayed(idleLock, sc.idleLockMs)
     }
 
-    private fun showSaver(kind: SaverConfig.Kind, fromIdle: Boolean) {
+    private var saverPlayer: com.example.datapad.tools.PlayerTool? = null
+
+    private fun showSaver(kind: SaverConfig.Kind, fromIdle: Boolean, blank: Boolean = false) {
         val app = application as DatapadApp
+        saverPlayer = app.runtime.playingPlayer()
         handler.removeCallbacks(idle)
         // The screensaver is the desktop going to sleep: with a secret set, it comes back locked.
         // A preview from SETTINGS does not lock: you are looking at it on purpose.
         if (fromIdle && app.desktop.saver.lock && app.security.secret != null) app.locked = true
-        saverView.start(kind, app.desktop.saver)
+        if (blank) {
+            saverView.startBlank()
+            window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF }
+        } else {
+            saverView.start(kind, app.desktop.saver)
+        }
         if (saverView.showing) workspace.visibility = View.INVISIBLE
-        Log.i(TAG, "screensaver ${kind.id}")
+        Log.i(TAG, if (blank) "screen blanked (on battery)" else "screensaver ${kind.id}")
     }
 
     private fun hideSaver() {
         saverView.stop()
+        window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         if ((application as DatapadApp).locked && !lockView.showing) showLock()
         workspace.visibility = if (lockView.showing || (application as DatapadApp).locked) View.INVISIBLE else View.VISIBLE
         poke()
@@ -692,8 +733,11 @@ class DesktopActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (zzzView.showing) return super.dispatchTouchEvent(ev)
         if (saverView.showing && ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            hideSaver()
-            swallowTouch = true
+            // A button over the saver (stop, volume) works without waking the desktop.
+            if (saverView.pressControl(ev.x, ev.y)) swallowTouch = true else {
+                hideSaver()
+                swallowTouch = true
+            }
         }
         if (swallowTouch) {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowTouch = false

@@ -149,7 +149,7 @@ object ToolIcons {
     private fun gauges(c: Canvas, x: Float, y: Float, k: Float, s: ToolStyle) {
         val r = k * 0.5f
         val spots = arrayOf(floatArrayOf(-0.5f, -0.35f), floatArrayOf(0.5f, -0.35f), floatArrayOf(0f, 0.5f))
-        val angles = floatArrayOf(-50f, 30f, -110f)
+        val angles = floatArrayOf(-140f, -40f, -95f)
         for ((i, p) in spots.withIndex()) {
             val gx = x + p[0] * k * 1.2f
             val gy = y + p[1] * k * 1.2f

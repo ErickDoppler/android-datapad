@@ -437,3 +437,15 @@ Each step ends installable and runnable on a device with no sensors.
 - Explicit SIMULATED, ADSB.LOL, DUMP1090 sources are never overridden. A radio working near 1090 MHz is not given a shared stream: it counts as busy like any other.
 - When the panel closes the radio areas wake but the radio stays powered off: the user turns it on again.
 - Tested on the emulator with a stand-in rtl_tcp server on the host (the radio running, then ADS-B opened: radios halted, ADS-B connected to the dongle at 1090; no aircraft, as the stand-in sends noise). **Not tested on a real dongle.**
+
+## Decisions: panels put the desktop to sleep
+
+- **While any panel is open, a tool that is not logging, playing or holding a connection is halted**, and wakes when the panel closes unless the user had stopped or halted it (their word is the area's power, untouched). The tool whose panel it is stays up. `Tool.keepsRunningInPanel()` is the one question each tool answers: gauges drawing a graph, SENSORS with bars or a graph, spectrum and waterfall, the radio views while the radio is on, the player while playing or recording, the generators while sounding, ZOODA while firing, the camera while recording, TRIP, SERIAL and SSH.
+- **The BASIC RUNNER always goes on**: nobody can tell what its program is for.
+- Why: a panel has the user's whole attention, and every tool behind it was being redrawn and fed for nothing.
+
+## Decisions: the screensaver and the battery
+
+- The wait is restarted only by the user or by a change to the saver's own settings; any other desktop change used to restart it, so a tool that saved its config could keep it from ever starting.
+- It does not start while the radio is on, a map (GPS, ADS-B) or an aviation / marine instrument is running; it asks again every 10 s (`SaverGate`).
+- On battery a black screen at the lowest brightness replaces it: the moving picture costs power. With music playing the saver has stop and volume buttons.

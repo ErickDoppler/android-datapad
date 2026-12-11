@@ -220,6 +220,14 @@ class PlayerTool(ctx: ToolContext) : Tool(ctx) {
 
     private fun toggle() = if (wantPlaying) pause() else play()
 
+    override fun keepsRunningInPanel() = deck.playing || recorder.recording
+
+    /** Playing now. For the screensaver's buttons. */
+    val isPlaying: Boolean get() = deck.playing
+
+    /** Play or pause, as the transport button does. */
+    fun toggleFromSaver() = toggle()
+
     private fun toggleRecord() {
         note = null
         when {

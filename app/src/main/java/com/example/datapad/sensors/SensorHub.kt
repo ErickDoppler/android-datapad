@@ -76,7 +76,7 @@ class SensorHub(context: Context) {
 
     companion object {
         private const val TAG = "SensorHub"
-        const val RATE_UI_US = 20_000 // 50 Hz: smooth on screen
+        const val RATE_UI_US = 50_000 // 20 Hz: the desktop draws at most 10 fps (30 in a panel)
         const val RATE_SLOW_US = 200_000 // 5 Hz: background detection
     }
 }

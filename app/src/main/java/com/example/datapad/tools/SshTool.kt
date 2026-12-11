@@ -43,6 +43,8 @@ import java.util.Locale
  */
 class SshTool(ctx: ToolContext) : Tool(ctx) {
 
+    override fun keepsRunningInPanel() = true // an open session
+
     private enum class Phase { FORM, CONNECTING, ONLINE, ENDED }
 
     private val main = Handler(Looper.getMainLooper())

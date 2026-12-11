@@ -299,5 +299,12 @@ abstract class Tool(protected val ctx: ToolContext) {
     /** The area's tool is being shown whole over the desktop ([hosted] true) or that ended. Main thread. */
     open fun onPanelShown(hosted: Boolean) {}
 
+    /**
+     * True when this tool must go on while a panel is open: it is drawing a graph or logging, playing
+     * or recording something, making a sound, or holding a connection. Every other tool is halted
+     * for as long as a panel shows and wakes with it, unless the user had stopped it. Main thread.
+     */
+    open fun keepsRunningInPanel(): Boolean = false
+
     open fun onDestroy() {}
 }

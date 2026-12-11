@@ -28,6 +28,8 @@ import kotlin.math.ln
 abstract class MicTool(ctx: ToolContext) : Tool(ctx) {
 
     protected val mic = ctx.sensors.spectrum
+
+    override fun keepsRunningInPanel() = true // a spectrum or waterfall is a graph being drawn
     private var lease: AutoCloseable? = null
     private val main = Handler(Looper.getMainLooper())
 
